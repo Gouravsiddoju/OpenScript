@@ -257,6 +257,26 @@ export function createProject(
 
   saveProject(newProject);
   setActiveProjectId(id);
+
+  // Immediately seed document-scoped storage for the new project so it never falls back to previous script cache
+  try {
+    localStorage.setItem('openscript_draft_html_' + id, scriptHtml);
+    localStorage.setItem('openscript_draft_fountain_' + id, fountainText);
+    localStorage.setItem('openscript_title_metadata_' + id, JSON.stringify({
+      title: title.trim() || 'Untitled Screenplay',
+      author: author.trim() || 'Author Name',
+      credit: 'written by',
+      draftLabel,
+      draftColor: 'white',
+      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      showTitlePage: true,
+      contact: '',
+      basedOn: '',
+      showWatermark: false,
+      watermarkText: '',
+    }));
+  } catch {}
+
   return newProject;
 }
 
@@ -274,6 +294,15 @@ export function duplicateProject(id: string): ScreenplayProject {
   saveProject(copy);
 
   // Clone document-scoped metadata and notes to the duplicate
+  try {
+    if (copy.scriptHtml) {
+      localStorage.setItem('openscript_draft_html_' + newId, copy.scriptHtml);
+    }
+    if (copy.fountainText) {
+      localStorage.setItem('openscript_draft_fountain_' + newId, copy.fountainText);
+    }
+  } catch {}
+
   const savedMeta = localStorage.getItem('openscript_title_metadata_' + id);
   if (savedMeta) {
     try {
@@ -315,6 +344,9 @@ export function deleteProject(id: string): ScreenplayProject[] {
   localStorage.removeItem('openscript_scene_folders_' + id);
   localStorage.removeItem('openscript_scene_folder_map_' + id);
   localStorage.removeItem('openscript_rev_' + id);
+  localStorage.removeItem('openscript_loaded_doc_' + id);
+  localStorage.removeItem('openscript_scroll_' + id);
+  localStorage.removeItem('openscript_cursor_' + id);
 
   return projects;
 }
