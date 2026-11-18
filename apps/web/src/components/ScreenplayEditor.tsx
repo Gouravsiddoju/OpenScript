@@ -463,6 +463,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     content: (ydoc && collabProvider) ? undefined : initialContent,
     editorProps: {
       handleClick(view, pos) {
+        userInteractedRef.current = true;
+        isRestoredRef.current = true;
         try {
           sessionStorage.setItem(cursorStorageKey, String(pos));
           localStorage.setItem(cursorStorageKey, String(pos));
@@ -470,6 +472,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         return false;
       },
       handleKeyDown(view, event) {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key !== 'F5') {
+          userInteractedRef.current = true;
+          isRestoredRef.current = true;
+        }
         setTimeout(() => {
           if (!view.isDestroyed) {
             try {
@@ -603,8 +609,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       }
       const { selection } = editor.state;
 
-      // Persist cursor selection range keyed by document ID immediately
-      if (selection) {
+      // Persist cursor selection range keyed by document ID only when user has interacted (prevents initial pos 1 from overwriting saved cursor)
+      if (userInteractedRef.current && selection) {
         try {
           sessionStorage.setItem(cursorStorageKey, String(selection.from));
           localStorage.setItem(cursorStorageKey, String(selection.from));
@@ -946,7 +952,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
   // Listen for user interaction to prioritize manual input over automatic restoration
   useEffect(() => {
-    const handleUserInteraction = () => {
+    const handleUserInteraction = (e: Event) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F5' || e.key === 'Control' || e.key === 'Meta' || e.key === 'Shift') return;
+      }
       userInteractedRef.current = true;
       isRestoredRef.current = true;
     };
@@ -1019,20 +1028,29 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     const targetScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
     const targetCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
 
-    const focusEditor = () => {
-      if (!editor || editor.isDestroyed) return;
+    const focusEditor = (): boolean => {
+      if (!editor || editor.isDestroyed) return false;
       try {
         const docSize = editor.state.doc.content.size;
-        const pos = (targetCursor !== null && !isNaN(targetCursor) && targetCursor >= 0 && targetCursor <= docSize)
-          ? targetCursor
-          : editor.state.selection.from;
 
-        editor.chain().setTextSelection(pos).focus().run();
+        if (targetCursor !== null && !isNaN(targetCursor) && targetCursor > 1) {
+          if (docSize < targetCursor) {
+            // Document content has not finished parsing yet; wait for it instead of resetting to line 1!
+            return false;
+          }
+          editor.chain().setTextSelection(targetCursor).focus().run();
+        } else {
+          editor.commands.focus();
+        }
+
         const dom = editor.view?.dom;
         if (dom && typeof dom.focus === 'function') {
           dom.focus({ preventScroll: true });
         }
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     };
 
     let attempts = 0;
@@ -1055,9 +1073,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         scrollSatisfied = true;
       }
 
-      focusEditor();
+      const cursorSatisfied = focusEditor();
 
-      if (scrollSatisfied || attempts >= maxAttempts) {
+      if ((scrollSatisfied && (cursorSatisfied || attempts >= maxAttempts)) || attempts >= maxAttempts) {
         // Trigger page tracking and finalize restoration
         if (scrollContainer) {
           scrollContainer.dispatchEvent(new Event('scroll'));

@@ -1447,13 +1447,16 @@ export default function App() {
               fountainText.includes('Every story begins with a blank page') ||
               localStorage.getItem(`openscript_loaded_doc_${documentId}`) !== 'true';
 
-            if (isLocalBlank || isFountainContentIdentical(fountainText, sFountain)) {
+            if (isLocalBlank) {
               const newHtml = fountainToHtml(sFountain);
               setFountainText(sFountain);
               setScriptHtml(newHtml);
               if (editorInstance && (!ydoc || !collabProvider)) {
                 editorInstance.commands.setContent(newHtml);
               }
+            } else if (isFountainContentIdentical(fountainText, sFountain)) {
+              // Local content already matches server; avoid resetting editor content and writer's cursor position
+            }
               if (serverDoc.contentJson.metadata) {
                 const meta = serverDoc.contentJson.metadata;
                 setTitleMetadata((prev) => ({
