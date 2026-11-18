@@ -1040,8 +1040,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         const docSize = editor.state.doc.content.size;
         if (targetCursor >= 0 && targetCursor <= docSize) {
           try {
-            editor.commands.setTextSelection(targetCursor);
-          } catch {}
+            editor.chain().setTextSelection(targetCursor).focus().run();
+          } catch {
+            try {
+              editor.commands.setTextSelection(targetCursor);
+            } catch {}
+          }
         }
       }
 
