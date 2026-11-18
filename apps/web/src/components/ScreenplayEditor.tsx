@@ -982,11 +982,13 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           localStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
         } catch {}
       }
-      if (editorRef.current && !editorRef.current.isDestroyed) {
+      if (userInteractedRef.current && editorRef.current && !editorRef.current.isDestroyed) {
         try {
           const pos = editorRef.current.state.selection.from;
-          sessionStorage.setItem(cursorStorageKey, String(pos));
-          localStorage.setItem(cursorStorageKey, String(pos));
+          if (pos > 1) {
+            sessionStorage.setItem(cursorStorageKey, String(pos));
+            localStorage.setItem(cursorStorageKey, String(pos));
+          }
         } catch {}
       }
     };
@@ -995,7 +997,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (isRestoredRef.current) {
+      if (isRestoredRef.current && userInteractedRef.current) {
         const scrollElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
         if (scrollElem) {
           try {
@@ -1006,8 +1008,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         if (editorRef.current && !editorRef.current.isDestroyed) {
           try {
             const pos = editorRef.current.state.selection.from;
-            sessionStorage.setItem(cursorStorageKey, String(pos));
-            localStorage.setItem(cursorStorageKey, String(pos));
+            if (pos > 1) {
+              sessionStorage.setItem(cursorStorageKey, String(pos));
+              localStorage.setItem(cursorStorageKey, String(pos));
+            }
           } catch {}
         }
       }
@@ -1035,12 +1039,11 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
         if (targetCursor !== null && !isNaN(targetCursor) && targetCursor > 1) {
           if (docSize < targetCursor) {
-            // Document content has not finished parsing yet; wait for it instead of resetting to line 1!
+            // Document content has not finished parsing or syncing yet; wait for it instead of resetting to line 1!
             return false;
           }
-          editor.chain().setTextSelection(targetCursor).focus().run();
-        } else {
-          editor.commands.focus();
+          const safePos = Math.min(targetCursor, Math.max(1, docSize - 1));
+          editor.commands.setTextSelection(safePos);
         }
 
         const dom = editor.view?.dom;
@@ -1096,6 +1099,42 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       if (restoreTimer) clearTimeout(restoreTimer);
     };
   }, [editor, scrollStorageKey, cursorStorageKey]);
+
+  // If collaborative provider syncs or updates after mount, re-apply the writer's position
+  useEffect(() => {
+    if (!collabProvider || !editor) return;
+    const handleCollabSync = () => {
+      const savedScrollStr = sessionStorage.getItem(scrollStorageKey) || localStorage.getItem(scrollStorageKey);
+      const savedCursorStr = sessionStorage.getItem(cursorStorageKey) || localStorage.getItem(cursorStorageKey);
+      const tScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
+      const tCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
+
+      const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
+      if (scrollContainer && tScroll > 0) {
+        scrollContainer.scrollTop = tScroll;
+      }
+
+      if (tCursor !== null && !isNaN(tCursor) && tCursor > 1 && !editor.isDestroyed) {
+        const docSize = editor.state.doc.content.size;
+        if (docSize >= tCursor) {
+          const safePos = Math.min(tCursor, Math.max(1, docSize - 1));
+          editor.commands.setTextSelection(safePos);
+          const dom = editor.view?.dom;
+          if (dom && typeof dom.focus === 'function') {
+            dom.focus({ preventScroll: true });
+          }
+        }
+      }
+    };
+
+    if (collabProvider.isSynced) {
+      setTimeout(handleCollabSync, 100);
+    }
+    collabProvider.on('synced', handleCollabSync);
+    return () => {
+      collabProvider.off('synced', handleCollabSync);
+    };
+  }, [collabProvider, editor, scrollStorageKey, cursorStorageKey]);
 
   // Global typing catcher: If user begins typing after page reload, immediately focus the editor and accept the keystrokes without needing a mouse click
   useEffect(() => {
