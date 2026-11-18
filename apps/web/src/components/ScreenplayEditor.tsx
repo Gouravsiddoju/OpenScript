@@ -11,6 +11,7 @@ import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X } from 'lucide
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 interface ScreenplayEditorProps {
+  documentId?: string;
   initialContent?: string;
   ydoc?: Y.Doc | null;
   collabProvider?: any;
@@ -81,6 +82,7 @@ const SLUGLINE_PREFIXES = ['INT. ', 'EXT. ', 'INT/EXT. ', 'I/E. '];
 const STANDARD_TIMES = ['DAY', 'NIGHT', 'DUSK', 'DAWN', 'CONTINUOUS', 'LATER', 'SAME TIME', 'MOMENTS LATER'];
 
 export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
+  documentId,
   initialContent = DEFAULT_SCRIPT_HTML,
   onUpdate,
   onEditorReady,
@@ -110,6 +112,23 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   collabProvider = null,
   currentUser = null,
 }) => {
+  const effectiveDocId = useMemo(() => {
+    if (documentId && documentId.trim()) return documentId.trim();
+    if (typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem('openscript_doc_id');
+      if (stored && stored.trim()) return stored.trim();
+    }
+    return 'default';
+  }, [documentId]);
+
+  const scrollStorageKey = `openscript_scroll_${effectiveDocId}`;
+  const cursorStorageKey = `openscript_cursor_${effectiveDocId}`;
+
+  const isRestoredRef = useRef(false);
+  const userInteractedRef = useRef(false);
+  const scrollSaveTimerRef = useRef<any>(null);
+  const cursorSaveTimerRef = useRef<any>(null);
+
   const initialKnownChars = useMemo(() => {
     const chars = new Set<string>();
     try {
@@ -566,6 +585,19 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         onShowHeader();
       }
       const { selection } = editor.state;
+
+      // Persist cursor selection range keyed by document ID
+      if (isRestoredRef.current && selection) {
+        if (cursorSaveTimerRef.current) {
+          clearTimeout(cursorSaveTimerRef.current);
+        }
+        cursorSaveTimerRef.current = setTimeout(() => {
+          try {
+            sessionStorage.setItem(cursorStorageKey, String(selection.from));
+            localStorage.setItem(cursorStorageKey, String(selection.from));
+          } catch {}
+        }, 150);
+      }
       try {
         const blockPos = selection.$from.before(1);
         if (blockPos !== currentBlockPosRef.current) {
@@ -878,12 +910,162 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       if (onPageChange) {
         onPageChange(activePage, totalPages);
       }
+
+      // Persist scroll offset keyed by document ID
+      if (isRestoredRef.current) {
+        const scrollContainerElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
+        const currentTop = scrollContainerElem ? scrollContainerElem.scrollTop : window.scrollY;
+        if (scrollSaveTimerRef.current) {
+          clearTimeout(scrollSaveTimerRef.current);
+        }
+        scrollSaveTimerRef.current = setTimeout(() => {
+          try {
+            sessionStorage.setItem(scrollStorageKey, String(currentTop));
+            localStorage.setItem(scrollStorageKey, String(currentTop));
+          } catch {}
+        }, 150);
+      }
     };
 
     const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
     return () => scrollContainer.removeEventListener('scroll', handleScroll);
-  }, [totalPages, onPageChange]);
+  }, [totalPages, onPageChange, scrollStorageKey]);
+
+  // Listen for user interaction to prioritize manual input over automatic restoration
+  useEffect(() => {
+    const handleUserInteraction = () => {
+      userInteractedRef.current = true;
+      isRestoredRef.current = true;
+    };
+
+    window.addEventListener('wheel', handleUserInteraction, { passive: true });
+    window.addEventListener('touchstart', handleUserInteraction, { passive: true });
+    window.addEventListener('keydown', handleUserInteraction, { passive: true });
+
+    return () => {
+      window.removeEventListener('wheel', handleUserInteraction);
+      window.removeEventListener('touchstart', handleUserInteraction);
+      window.removeEventListener('keydown', handleUserInteraction);
+    };
+  }, []);
+
+  // Flush scroll and cursor to storage on beforeunload or component unmount
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (!isRestoredRef.current) return;
+      const scrollElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
+      if (scrollElem) {
+        try {
+          sessionStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
+          localStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
+        } catch {}
+      }
+      if (editorRef.current && !editorRef.current.isDestroyed) {
+        try {
+          const pos = editorRef.current.state.selection.from;
+          sessionStorage.setItem(cursorStorageKey, String(pos));
+          localStorage.setItem(cursorStorageKey, String(pos));
+        } catch {}
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (isRestoredRef.current) {
+        const scrollElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
+        if (scrollElem) {
+          try {
+            sessionStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
+            localStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
+          } catch {}
+        }
+        if (editorRef.current && !editorRef.current.isDestroyed) {
+          try {
+            const pos = editorRef.current.state.selection.from;
+            sessionStorage.setItem(cursorStorageKey, String(pos));
+            localStorage.setItem(cursorStorageKey, String(pos));
+          } catch {}
+        }
+      }
+      if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
+      if (cursorSaveTimerRef.current) clearTimeout(cursorSaveTimerRef.current);
+    };
+  }, [scrollStorageKey, cursorStorageKey]);
+
+  // Restore scroll position and cursor selection once editor is ready and content is mounted
+  useEffect(() => {
+    if (!editor) return;
+
+    const savedScrollStr = sessionStorage.getItem(scrollStorageKey) ||
+                           localStorage.getItem(scrollStorageKey);
+    const savedCursorStr = sessionStorage.getItem(cursorStorageKey) ||
+                           localStorage.getItem(cursorStorageKey);
+
+    const targetScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
+    const targetCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
+
+    if (targetScroll <= 0 && (targetCursor === null || isNaN(targetCursor))) {
+      isRestoredRef.current = true;
+      return;
+    }
+
+    let attempts = 0;
+    const maxAttempts = 15;
+    let restoreTimer: any = null;
+
+    const attemptRestore = () => {
+      if (userInteractedRef.current) {
+        isRestoredRef.current = true;
+        return;
+      }
+      attempts++;
+
+      const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
+      let scrollSatisfied = false;
+
+      if (scrollContainer && targetScroll > 0) {
+        scrollContainer.scrollTop = targetScroll;
+        const maxScroll = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+        if (Math.abs(scrollContainer.scrollTop - targetScroll) <= 5 || (maxScroll > 0 && Math.abs(scrollContainer.scrollTop - maxScroll) <= 5 && attempts >= 4)) {
+          scrollSatisfied = true;
+        }
+      } else {
+        scrollSatisfied = true;
+      }
+
+      if (targetCursor !== null && !isNaN(targetCursor) && editor && !editor.isDestroyed) {
+        const docSize = editor.state.doc.content.size;
+        if (targetCursor >= 0 && targetCursor <= docSize) {
+          try {
+            editor.commands.setTextSelection(targetCursor);
+          } catch {}
+        }
+      }
+
+      if (scrollSatisfied || attempts >= maxAttempts) {
+        // Trigger page tracking and finalize restoration
+        if (scrollContainer) {
+          scrollContainer.dispatchEvent(new Event('scroll'));
+        }
+        setTimeout(() => {
+          if (!userInteractedRef.current) {
+            isRestoredRef.current = true;
+          }
+        }, 100);
+      } else {
+        restoreTimer = setTimeout(attemptRestore, 60);
+      }
+    };
+
+    restoreTimer = setTimeout(attemptRestore, 40);
+
+    return () => {
+      if (restoreTimer) clearTimeout(restoreTimer);
+    };
+  }, [editor, scrollStorageKey, cursorStorageKey]);
 
   // Font loading & resize pagination triggers
   useEffect(() => {

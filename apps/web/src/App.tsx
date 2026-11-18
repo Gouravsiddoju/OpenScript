@@ -3085,6 +3085,7 @@ export default function App() {
           {activeMode === 'screenplay' && (
             <ScreenplayEditor
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
+              documentId={documentId}
               initialContent={scriptHtml}
               ydoc={ydoc}
               collabProvider={collabProvider}
