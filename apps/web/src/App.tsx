@@ -1447,16 +1447,14 @@ export default function App() {
               fountainText.includes('Every story begins with a blank page') ||
               localStorage.getItem(`openscript_loaded_doc_${documentId}`) !== 'true';
 
-            if (isLocalBlank) {
+            if (isLocalBlank || isFountainContentIdentical(fountainText, sFountain)) {
               const newHtml = fountainToHtml(sFountain);
               setFountainText(sFountain);
               setScriptHtml(newHtml);
-              if (editorInstance && (!ydoc || !collabProvider)) {
+              // Only reset editor content if local draft was truly blank, preserving writer's cursor and scroll on refresh
+              if (isLocalBlank && editorInstance && (!ydoc || !collabProvider)) {
                 editorInstance.commands.setContent(newHtml);
               }
-            } else if (isFountainContentIdentical(fountainText, sFountain)) {
-              // Local content already matches server; avoid resetting editor content and writer's cursor position
-            }
               if (serverDoc.contentJson.metadata) {
                 const meta = serverDoc.contentJson.metadata;
                 setTitleMetadata((prev) => ({
