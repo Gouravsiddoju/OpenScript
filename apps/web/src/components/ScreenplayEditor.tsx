@@ -462,7 +462,24 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     extensions: editorExtensions,
     content: (ydoc && collabProvider) ? undefined : initialContent,
     editorProps: {
+      handleClick(view, pos) {
+        try {
+          sessionStorage.setItem(cursorStorageKey, String(pos));
+          localStorage.setItem(cursorStorageKey, String(pos));
+        } catch {}
+        return false;
+      },
       handleKeyDown(view, event) {
+        setTimeout(() => {
+          if (!view.isDestroyed) {
+            try {
+              const pos = view.state.selection.from;
+              sessionStorage.setItem(cursorStorageKey, String(pos));
+              localStorage.setItem(cursorStorageKey, String(pos));
+            } catch {}
+          }
+        }, 10);
+
         // Broadcast active typing indicator to collaborators in real-time
         if (collabProvider?.awareness && !event.ctrlKey && !event.altKey && !event.metaKey && event.key !== 'Shift') {
           collabProvider.setAwarenessField('user', {
@@ -586,17 +603,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       }
       const { selection } = editor.state;
 
-      // Persist cursor selection range keyed by document ID
-      if (isRestoredRef.current && selection) {
-        if (cursorSaveTimerRef.current) {
-          clearTimeout(cursorSaveTimerRef.current);
-        }
-        cursorSaveTimerRef.current = setTimeout(() => {
-          try {
-            sessionStorage.setItem(cursorStorageKey, String(selection.from));
-            localStorage.setItem(cursorStorageKey, String(selection.from));
-          } catch {}
-        }, 150);
+      // Persist cursor selection range keyed by document ID immediately
+      if (selection) {
+        try {
+          sessionStorage.setItem(cursorStorageKey, String(selection.from));
+          localStorage.setItem(cursorStorageKey, String(selection.from));
+        } catch {}
       }
       try {
         const blockPos = selection.$from.before(1);
@@ -1007,20 +1019,27 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     const targetScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
     const targetCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
 
-    if (targetScroll <= 0 && (targetCursor === null || isNaN(targetCursor))) {
-      isRestoredRef.current = true;
-      return;
-    }
+    const focusEditor = () => {
+      if (!editor || editor.isDestroyed) return;
+      try {
+        const docSize = editor.state.doc.content.size;
+        const pos = (targetCursor !== null && !isNaN(targetCursor) && targetCursor >= 0 && targetCursor <= docSize)
+          ? targetCursor
+          : editor.state.selection.from;
+
+        editor.chain().setTextSelection(pos).focus().run();
+        const dom = editor.view?.dom;
+        if (dom && typeof dom.focus === 'function') {
+          dom.focus({ preventScroll: true });
+        }
+      } catch {}
+    };
 
     let attempts = 0;
     const maxAttempts = 15;
     let restoreTimer: any = null;
 
     const attemptRestore = () => {
-      if (userInteractedRef.current) {
-        isRestoredRef.current = true;
-        return;
-      }
       attempts++;
 
       const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
@@ -1036,40 +1055,53 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         scrollSatisfied = true;
       }
 
-      if (targetCursor !== null && !isNaN(targetCursor) && editor && !editor.isDestroyed) {
-        const docSize = editor.state.doc.content.size;
-        if (targetCursor >= 0 && targetCursor <= docSize) {
-          try {
-            editor.chain().setTextSelection(targetCursor).focus().run();
-          } catch {
-            try {
-              editor.commands.setTextSelection(targetCursor);
-            } catch {}
-          }
-        }
-      }
+      focusEditor();
 
       if (scrollSatisfied || attempts >= maxAttempts) {
         // Trigger page tracking and finalize restoration
         if (scrollContainer) {
           scrollContainer.dispatchEvent(new Event('scroll'));
         }
+        focusEditor();
         setTimeout(() => {
-          if (!userInteractedRef.current) {
-            isRestoredRef.current = true;
-          }
-        }, 100);
+          focusEditor();
+          isRestoredRef.current = true;
+        }, 80);
       } else {
-        restoreTimer = setTimeout(attemptRestore, 60);
+        restoreTimer = setTimeout(attemptRestore, 50);
       }
     };
 
-    restoreTimer = setTimeout(attemptRestore, 40);
+    restoreTimer = setTimeout(attemptRestore, 20);
 
     return () => {
       if (restoreTimer) clearTimeout(restoreTimer);
     };
   }, [editor, scrollStorageKey, cursorStorageKey]);
+
+  // Global typing catcher: If user begins typing after page reload, immediately focus the editor and accept the keystrokes without needing a mouse click
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!editor || editor.isDestroyed) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const activeEl = document.activeElement;
+      const isInput = activeEl instanceof HTMLInputElement ||
+                      activeEl instanceof HTMLTextAreaElement ||
+                      activeEl?.getAttribute('contenteditable') === 'true';
+      if (isInput) return;
+      if (activeEl?.closest('[role="dialog"]') || document.querySelector('[role="dialog"]')) return;
+
+      if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
+        const dom = editor.view?.dom;
+        if (dom && typeof dom.focus === 'function') {
+          dom.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [editor]);
 
   // Font loading & resize pagination triggers
   useEffect(() => {
