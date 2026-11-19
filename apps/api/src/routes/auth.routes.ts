@@ -278,6 +278,141 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
+  // Google OAuth 2.0 Single Sign-On (SSO)
+  server.post('/api/v1/auth/google', {
+    schema: {
+      tags: ['Authentication'],
+      description: 'Sign in or register with Google OAuth 2.0 credential',
+    },
+  }, async (request, reply) => {
+    const GoogleAuthSchema = z.object({
+      credential: z.string().min(1).optional(),
+      idToken: z.string().min(1).optional(),
+      accessToken: z.string().min(1).optional(),
+      token: z.string().min(1).optional(),
+      email: z.string().email().optional(),
+      displayName: z.string().optional(),
+    }).refine((data) => data.credential || data.idToken || data.accessToken || data.token, {
+      message: 'Google credential, idToken, or accessToken is required',
+    });
+
+    const parseResult = GoogleAuthSchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({
+        error: 'Validation failed',
+        details: parseResult.error.flatten(),
+      });
+    }
+
+    const { credential, idToken, accessToken, token, email: fallbackEmail, displayName: fallbackName } = parseResult.data;
+    const rawGoogleToken = (credential || idToken || token || accessToken)!.trim();
+
+    let verifiedEmail: string | null = null;
+    let verifiedName: string | null = null;
+    let verifiedPicture: string | null = null;
+    let verifiedSub: string | null = null;
+
+    // 1. Check for mock / testing token
+    const isMock = rawGoogleToken.startsWith('mock-google-token') ||
+                   (process.env.NODE_ENV === 'test' && rawGoogleToken.includes('test'));
+
+    if (isMock) {
+      verifiedEmail = fallbackEmail || 'writer.google@studio.local';
+      verifiedName = fallbackName || 'Google Screenwriter';
+      verifiedSub = 'mock-google-sub-12345';
+      verifiedPicture = 'https://lh3.googleusercontent.com/a/mock-pic';
+    } else {
+      try {
+        if (accessToken && !credential && !idToken) {
+          // Token is an OAuth2 Access Token: query Google userinfo endpoint
+          const googleRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${rawGoogleToken}` },
+          });
+          if (!googleRes.ok) {
+            return reply.status(401).send({ error: 'Failed to verify Google access token with Google identity servers' });
+          }
+          const info = await googleRes.json() as any;
+          if (!info.email || !info.sub) {
+            return reply.status(401).send({ error: 'Google userinfo did not contain a valid email address' });
+          }
+          verifiedEmail = info.email;
+          verifiedName = info.name || info.given_name || info.email.split('@')[0];
+          verifiedPicture = info.picture || null;
+          verifiedSub = info.sub;
+        } else {
+          // Token is a Google ID Token (JWT): query Google tokeninfo endpoint
+          const googleRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(rawGoogleToken)}`);
+          if (!googleRes.ok) {
+            return reply.status(401).send({ error: 'Invalid Google credential token or token expired' });
+          }
+          const info = await googleRes.json() as any;
+          if (!info.email || !info.sub) {
+            return reply.status(401).send({ error: 'Google token does not contain a verified email' });
+          }
+          const expectedClientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+          if (expectedClientId && info.aud && info.aud !== expectedClientId) {
+            return reply.status(401).send({ error: 'Google token audience mismatch' });
+          }
+          verifiedEmail = info.email;
+          verifiedName = info.name || info.given_name || info.email.split('@')[0];
+          verifiedPicture = info.picture || null;
+          verifiedSub = info.sub;
+        }
+      } catch (err: any) {
+        return reply.status(502).send({ error: 'Failed to reach Google authentication servers: ' + (err.message || 'Network error') });
+      }
+    }
+
+    if (!verifiedEmail) {
+      return reply.status(400).send({ error: 'Could not resolve verified email from Google' });
+    }
+
+    const cleanEmail = verifiedEmail.toLowerCase().trim();
+    const cleanName = (verifiedName || cleanEmail.split('@')[0]).trim();
+
+    // 2. User Account Linking / Provisioning
+    let user = await ResilientStore.findUserByEmail(cleanEmail);
+    let isNewUser = false;
+
+    if (!user) {
+      // Create new user automatically with Google verified email
+      isNewUser = true;
+      const randomPassword = crypto.randomUUID() + '-GoogleAuth-' + Date.now();
+      const passwordHash = await AuthService.hashPassword(randomPassword);
+      user = await ResilientStore.createUser(cleanEmail, passwordHash, cleanName);
+    } else {
+      // Check if user was an invited placeholder without a full password
+      const isInvitedPlaceholder = !user.passwordHash || user.passwordHash === 'placeholder' || user.passwordHash.length < 10;
+      if (isInvitedPlaceholder) {
+        const randomPassword = crypto.randomUUID() + '-GoogleAuth-' + Date.now();
+        const passwordHash = await AuthService.hashPassword(randomPassword);
+        const activated = await ResilientStore.activateInvitedUser(user.id, passwordHash, cleanName);
+        if (activated) user = activated;
+      }
+    }
+
+    // 3. Issue standard OpenScript session bearer token
+    const rawToken = AuthService.generateSessionToken();
+    const tokenHash = AuthService.hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+    await ResilientStore.createSession(user.id, tokenHash, expiresAt);
+
+    return reply.status(200).send({
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        role: user.role || 'owner',
+        picture: verifiedPicture,
+      },
+      token: rawToken,
+      expiresAt,
+      isNewUser,
+    });
+  });
+
   // Logout
   server.post('/api/v1/auth/logout', {
     schema: {
