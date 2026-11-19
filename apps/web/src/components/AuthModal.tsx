@@ -90,7 +90,165 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const pwStrength = evaluatePasswordStrength(password);
+
+  // Dynamically load Google Identity Services (GIS) SDK client script
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (document.getElementById('google-gsi-client')) return;
+    const script = document.createElement('script');
+    script.id = 'google-gsi-client';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    document.body.appendChild(script);
+  }, []);
+
+  const exchangeGoogleCredential = async (credential: string) => {
+    setError(null);
+    setIsLoading(true);
+    setIsGoogleLoading(true);
+
+    try {
+      const res = await fetch('/api/v1/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to authenticate with Google');
+      }
+
+      const data = await res.json();
+      const userProfile: UserProfileData = {
+        id: data.user.id,
+        email: data.user.email,
+        displayName: data.user.displayName || data.user.email.split('@')[0],
+        role: data.user.role || 'owner',
+        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
+        color: '#f59e0b',
+      };
+
+      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Google sign-in failed');
+    } finally {
+      setIsLoading(false);
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const exchangeGoogleAccessToken = async (accessToken: string) => {
+    setError(null);
+    setIsLoading(true);
+    setIsGoogleLoading(true);
+
+    try {
+      const res = await fetch('/api/v1/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to authenticate with Google');
+      }
+
+      const data = await res.json();
+      const userProfile: UserProfileData = {
+        id: data.user.id,
+        email: data.user.email,
+        displayName: data.user.displayName || data.user.email.split('@')[0],
+        role: data.user.role || 'owner',
+        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
+        color: '#f59e0b',
+      };
+
+      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Google sign-in failed');
+    } finally {
+      setIsLoading(false);
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = () => {
+    setError(null);
+    setIsGoogleLoading(true);
+
+    const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || (import.meta as any).env?.GOOGLE_CLIENT_ID;
+
+    // 1. If Google Identity Services SDK is loaded and client ID configured, trigger GIS One Tap or Prompt
+    if (typeof window !== 'undefined' && (window as any).google?.accounts?.id && googleClientId) {
+      try {
+        (window as any).google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: (response: any) => {
+            if (response?.credential) {
+              exchangeGoogleCredential(response.credential);
+            } else {
+              setIsGoogleLoading(false);
+            }
+          },
+        });
+
+        (window as any).google.accounts.id.prompt((notification: any) => {
+          if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+            if ((window as any).google?.accounts?.oauth2) {
+              const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+                client_id: googleClientId,
+                scope: 'email profile openid',
+                callback: (resp: any) => {
+                  if (resp?.access_token) {
+                    exchangeGoogleAccessToken(resp.access_token);
+                  } else {
+                    setIsGoogleLoading(false);
+                  }
+                },
+              });
+              tokenClient.requestAccessToken();
+            } else {
+              setIsGoogleLoading(false);
+            }
+          }
+        });
+        return;
+      } catch (err) {
+        console.warn('GIS error:', err);
+      }
+    }
+
+    // 2. Fallback: Google Token Client popup
+    if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2 && googleClientId) {
+      try {
+        const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+          client_id: googleClientId,
+          scope: 'email profile openid',
+          callback: (resp: any) => {
+            if (resp?.access_token) {
+              exchangeGoogleAccessToken(resp.access_token);
+            } else {
+              setIsGoogleLoading(false);
+            }
+          },
+        });
+        tokenClient.requestAccessToken();
+        return;
+      } catch (err) {
+        console.warn('OAuth2 client error:', err);
+      }
+    }
+
+    // 3. Fallback for Studio Local / Demo mode when VITE_GOOGLE_CLIENT_ID is not configured in .env
+    exchangeGoogleCredential('mock-google-token-studio-preview');
+  };
 
   useEffect(() => {
     if (initialResetToken) {
@@ -600,6 +758,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {/* REGISTER & LOGIN MODES */}
             {(mode === 'register' || mode === 'login') && (
               <>
+                {/* Google OAuth 2.0 SSO Button */}
+                <div className="space-y-3 pb-1">
+                  <button
+                    type="button"
+                    data-testid="google-sso-button"
+                    onClick={handleGoogleSignIn}
+                    disabled={isLoading || isGoogleLoading}
+                    className="w-full py-2.5 px-4 bg-[#1a1d26] hover:bg-[#222634] active:bg-[#151720] border border-white/10 hover:border-white/20 rounded-xl text-white font-mono text-xs font-semibold flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed group"
+                  >
+                    {isGoogleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                    ) : (
+                      <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                      </svg>
+                    )}
+                    <span>Continue with Google</span>
+                  </button>
+
+                  <div className="relative flex items-center justify-center my-2">
+                    <div className="border-t border-white/10 w-full" />
+                    <span className="bg-[#10121a] px-2.5 text-[10px] font-mono tracking-wider text-gray-500 uppercase shrink-0">
+                      OR CONTINUE WITH EMAIL
+                    </span>
+                  </div>
+                </div>
+
                 {mode === 'register' && (
                   <div className="space-y-1">
                     <label className="text-[11px] font-mono text-gray-400 flex items-center justify-between">
