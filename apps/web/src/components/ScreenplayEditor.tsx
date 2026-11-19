@@ -7,7 +7,7 @@ import type * as Y from 'yjs';
 import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
 import { TitlePageMetadata } from './TitlePageModal';
-import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X } from 'lucide-react';
+import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 // Soft haptic feedback helper for mobile touch interaction (Issue #33)
@@ -18,6 +18,25 @@ const triggerHaptic = (duration = 10) => {
     } catch {
       // Ignore vibration errors if blocked by browser policy
     }
+  }
+};
+
+// Suggestion type icon helper for mobile SmartType chips (Issue #34)
+const getSuggestionIcon = (type: string) => {
+  switch (type) {
+    case 'Character Match':
+      return <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+    case 'Scene Heading Prefix':
+    case 'Scene Location':
+      return <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
+    case 'Time of Day':
+      return <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
+    case 'Transition Match':
+      return <ArrowRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+    case 'Shot Match':
+      return <Camera className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+    default:
+      return <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
   }
 };
 
@@ -1357,8 +1376,71 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         )
       )}
 
-      {/* SmartType Floating Autocomplete Popup positioned right at the typing cursor */}
-      {activeSuggestion && (
+      {/* Mobile Horizontal SmartType Suggestion Ribbon (Figma Artboard 4:83 - Issue #34) */}
+      {isMobile && activeSuggestion && matchedSuggestions.length > 0 && (
+        <div
+          data-testid="mobile-smarttype-ribbon"
+          style={{
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
+            zIndex: 42,
+            transition: 'bottom 0.15s ease-out',
+          }}
+          className="no-print select-none bg-[#10131d]/95 backdrop-blur-xl border-t border-b border-amber-500/25 shadow-[0_-6px_25px_rgba(0,0,0,0.7)] px-2 py-1.5"
+        >
+          <div className="flex items-center gap-1.5">
+            {/* Suggestion Type Badge & Dismiss */}
+            <div className="flex items-center gap-1 shrink-0 pl-1 pr-1.5 border-r border-white/10">
+              <span className="flex items-center gap-1 text-[10px] font-mono font-semibold text-amber-400">
+                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
+                <span className="hidden xs:inline">{currentSuggestionType.replace(' Match', '')}</span>
+              </span>
+              <button
+                type="button"
+                data-testid="mobile-smarttype-dismiss"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setActiveSuggestion(null);
+                  setMatchedSuggestions([]);
+                }}
+                className="p-1 rounded-full text-gray-400 hover:text-white active:bg-white/10 cursor-pointer"
+                title="Dismiss suggestions"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+
+            {/* Horizontal Scrollable Chips Carousel */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 touch-pan-x flex-1">
+              {matchedSuggestions.map((suggestion, idx) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  data-testid={`mobile-smarttype-chip-${idx}`}
+                  onClick={() => {
+                    triggerHaptic(10);
+                    handleApplySuggestion(suggestion);
+                    setTimeout(scrollActiveLineIntoView, 60);
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation whitespace-nowrap shadow-sm ${
+                    idx === 0
+                      ? 'bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-amber-500/15 text-amber-200 border border-amber-400/60 shadow-amber-500/10 font-bold ring-1 ring-amber-400/30'
+                      : 'bg-[#1a1e2b] text-gray-200 border border-white/10 hover:border-white/20 active:bg-[#252c3f]'
+                  }`}
+                >
+                  {getSuggestionIcon(currentSuggestionType)}
+                  <span>{suggestion}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop Floating SmartType Autocomplete Popup positioned right at the typing cursor */}
+      {!isMobile && activeSuggestion && (
         <div
           style={{
             position: 'fixed',
@@ -1505,7 +1587,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           height: 'auto',
           backgroundColor: '#ffffff',
           color: '#000000',
-          paddingBottom: isMobile ? 'calc(6rem + env(safe-area-inset-bottom, 16px))' : undefined,
+          paddingBottom: isMobile ? (activeSuggestion && matchedSuggestions.length > 0 ? 'calc(9.5rem + env(safe-area-inset-bottom, 16px))' : 'calc(6rem + env(safe-area-inset-bottom, 16px))') : undefined,
         }}
         data-tour="paper-canvas"
         className={`screenplay-page font-screenplay select-text relative shrink-0 shadow-2xl ${isolatedCharacter ? 'isolating-active' : ''} ${selectedActId ? 'act-filter-active' : ''}`}
