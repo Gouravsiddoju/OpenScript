@@ -1497,7 +1497,8 @@ export default function App() {
               const newHtml = fountainToHtml(sFountain);
               setFountainText(sFountain);
               setScriptHtml(newHtml);
-              if (editorInstance && (!ydoc || !collabProvider)) {
+              // Only reset editor content if local draft was truly blank, preserving writer's cursor and scroll on refresh
+              if (isLocalBlank && editorInstance && (!ydoc || !collabProvider)) {
                 editorInstance.commands.setContent(newHtml);
               }
               if (serverDoc.contentJson.metadata) {
@@ -3131,6 +3132,7 @@ export default function App() {
           {activeMode === 'screenplay' && (
             <ScreenplayEditor
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
+              documentId={documentId}
               initialContent={scriptHtml}
               ydoc={ydoc}
               collabProvider={collabProvider}
