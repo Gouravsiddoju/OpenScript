@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
@@ -9,6 +9,17 @@ import { htmlToBlocks } from '../utils/exporter';
 import { TitlePageMetadata } from './TitlePageModal';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
+
+// Soft haptic feedback helper for mobile touch interaction (Issue #33)
+const triggerHaptic = (duration = 10) => {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(duration);
+    } catch {
+      // Ignore vibration errors if blocked by browser policy
+    }
+  }
+};
 
 interface ScreenplayEditorProps {
   initialContent?: string;
@@ -150,6 +161,84 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const [inlineCommentCategory, setInlineCommentCategory] = useState<ScriptNoteCategory>('general');
   const [inlineCommentText, setInlineCommentText] = useState('');
   const paperContainerRef = useRef<HTMLDivElement>(null);
+
+  // Mobile Viewport & Virtual Keyboard Accessory Toolbar State (Issue #33)
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 768;
+  });
+  const [viewportBottomOffset, setViewportBottomOffset] = useState<number>(0);
+
+  const scrollActiveLineIntoView = useCallback(() => {
+    const currentEditor = editorRef.current;
+    if (!currentEditor || currentEditor.isDestroyed) return;
+    try {
+      const { state, view } = currentEditor;
+      const { from } = state.selection;
+      const coords = view.coordsAtPos(from);
+
+      const toolbarHeight = 64;
+      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      const visibleHeight = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+      const effectiveBottom = visibleHeight - toolbarHeight;
+
+      if (coords.bottom > effectiveBottom) {
+        const overflowDistance = coords.bottom - effectiveBottom + 32;
+        const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
+        if (scrollContainer === window) {
+          window.scrollBy({ top: overflowDistance, behavior: 'smooth' });
+        } else {
+          (scrollContainer as HTMLElement).scrollBy({ top: overflowDistance, behavior: 'smooth' });
+        }
+      } else if (coords.top < 64) {
+        const overflowTop = 64 - coords.top + 20;
+        const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
+        if (scrollContainer === window) {
+          window.scrollBy({ top: -overflowTop, behavior: 'smooth' });
+        } else {
+          (scrollContainer as HTMLElement).scrollBy({ top: -overflowTop, behavior: 'smooth' });
+        }
+      }
+    } catch {
+      try {
+        currentEditor.commands.scrollIntoView();
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+
+    const vv = window.visualViewport;
+    const handleViewportChange = () => {
+      if (!vv) return;
+      const keyboardHeight = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+      setViewportBottomOffset(keyboardHeight);
+      if (keyboardHeight > 100) {
+        setTimeout(scrollActiveLineIntoView, 120);
+      }
+    };
+
+    if (vv) {
+      vv.addEventListener('resize', handleViewportChange);
+      vv.addEventListener('scroll', handleViewportChange);
+    }
+
+    return () => {
+      window.removeEventListener('resize', checkMobile);
+      if (vv) {
+        vv.removeEventListener('resize', handleViewportChange);
+        vv.removeEventListener('scroll', handleViewportChange);
+      }
+    };
+  }, [scrollActiveLineIntoView]);
 
   useEffect(() => {
     const handleSelectionChange = () => {
@@ -564,6 +653,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       checkSmartType(editor);
       if (onShowHeader) {
         onShowHeader();
+      }
+      if (isMobile) {
+        scrollActiveLineIntoView();
       }
       const { selection } = editor.state;
       try {
@@ -1013,7 +1105,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const isCurrentBlockMarked = Boolean(currentSelectionParent.attrs.revisionMark);
 
   return (
-    <div className="flex flex-col items-center w-full min-h-full pb-24">
+    <div className={`flex flex-col items-center w-full min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}>
       
       {/* Dynamic Act Filter Isolation Styles */}
       {selectedActId && (
@@ -1043,114 +1135,226 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         `}</style>
       )}
 
-      {/* 1. Sleek Floating Island / Pill Ribbon (Fixed to Viewport, always accessible) */}
+      {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Island (Issue #33) */}
       {canEditScreenplay(currentUserRole) && (
-      <div 
-        data-tour="format-bar" 
-        style={{
-          position: 'fixed',
-          left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-          top: isHeaderVisible ? 66 : 14,
-          transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
-          opacity: isToolbarVisible ? 1 : 0,
-          pointerEvents: isToolbarVisible ? 'auto' : 'none',
-          transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
-          zIndex: 35,
-        }}
-        className="no-print select-none"
-      >
-        <div className="bg-[#13151b]/95 backdrop-blur-md border border-[#272b38] rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 flex items-center gap-1 max-w-[96vw] overflow-x-auto scrollbar-none">
-          {[
-            { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
-            { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
-            { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
-            { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
-            { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
-            { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
-            { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
-          ].map(({ type, label, short, shortcut }) => {
-            const isActive = activeNodeType === type;
-            return (
+        isMobile ? (
+          <div 
+            data-tour="format-bar"
+            data-testid="mobile-keyboard-accessory-toolbar"
+            style={{
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
+              zIndex: 40,
+              transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
+              opacity: isToolbarVisible ? 1 : 0,
+              pointerEvents: isToolbarVisible ? 'auto' : 'none',
+              transition: 'bottom 0.15s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
+            }}
+            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-[#272b38] shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 pt-2 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
+          >
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 px-1 touch-pan-x">
+              {[
+                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
+                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
+                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
+                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
+                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
+                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
+                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
+              ].map(({ type, label, short, shortcut }) => {
+                const isActive = activeNodeType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    data-testid={`mobile-format-${type}`}
+                    onClick={() => {
+                      triggerHaptic(10);
+                      editor.chain().focus().setNode(type).run();
+                      setTimeout(scrollActiveLineIntoView, 50);
+                    }}
+                    title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
+                    className={`min-h-[44px] min-w-[50px] px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
+                      isActive
+                        ? 'bg-gradient-to-r from-amber-500 to-amber-400 text-black font-extrabold shadow-lg shadow-amber-500/30 border border-amber-300 ring-1 ring-amber-400/50'
+                        : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
+                    }`}
+                  >
+                    <span>{short}</span>
+                  </button>
+                );
+              })}
+
+              <div className="h-6 w-[1px] bg-[#272b3a] mx-1 shrink-0" />
+
+              {/* Dual Dialogue Quick Insert */}
               <button
-                key={type}
-                onClick={() => editor.chain().focus().setNode(type).run()}
-                title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1 sm:gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
-                  isActive
-                    ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/50 shadow-sm'
+                type="button"
+                data-testid="mobile-format-dual"
+                onClick={() => {
+                  triggerHaptic(10);
+                  handleInsertDualDialogue();
+                  setTimeout(scrollActiveLineIntoView, 50);
+                }}
+                className="min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 shrink-0 cursor-pointer active:scale-95 touch-manipulation"
+                title="Insert Dual Dialogue (Simultaneous Speech Columns)"
+              >
+                <Columns className="w-3.5 h-3.5 text-amber-400" />
+                <span>Dual</span>
+              </button>
+
+              {/* Revision Asterisk Toggle */}
+              <button
+                type="button"
+                data-testid="mobile-format-revision"
+                onClick={() => {
+                  triggerHaptic(10);
+                  editor.chain().focus().updateAttributes(activeNodeType, {
+                    revisionMark: !isCurrentBlockMarked,
+                    revisionColor: activeRevisionColor,
+                  }).run();
+                }}
+                className={`min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
+                  isCurrentBlockMarked
+                    ? 'bg-red-500/25 text-red-300 border border-red-500/50 shadow-md font-bold'
+                    : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
+                }`}
+                title="Toggle revision asterisk (*) on current block"
+              >
+                <span className="text-red-400 font-bold text-base leading-none">*</span>
+                <span>Rev</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div 
+            data-tour="format-bar" 
+            style={{
+              position: 'fixed',
+              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
+              top: isHeaderVisible ? 66 : 14,
+              transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
+              opacity: isToolbarVisible ? 1 : 0,
+              pointerEvents: isToolbarVisible ? 'auto' : 'none',
+              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
+              zIndex: 35,
+            }}
+            className="no-print select-none"
+          >
+            <div className="bg-[#13151b]/95 backdrop-blur-md border border-[#272b38] rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 flex items-center gap-1 max-w-[96vw] overflow-x-auto scrollbar-none">
+              {[
+                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
+                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
+                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
+                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
+                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
+                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
+                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
+              ].map(({ type, label, short, shortcut }) => {
+                const isActive = activeNodeType === type;
+                return (
+                  <button
+                    key={type}
+                    onClick={() => editor.chain().focus().setNode(type).run()}
+                    title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1 sm:gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
+                      isActive
+                        ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/50 shadow-sm'
+                        : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-amber-400 font-semibold' : 'text-gray-300'}>
+                      <span className="hidden sm:inline">{label}</span>
+                      <span className="sm:hidden">{short}</span>
+                    </span>
+                    <span className="hidden sm:inline text-[10px] text-gray-500 font-sans opacity-70">
+                      ⌘{shortcut}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <div className="h-4 w-[1px] bg-[#272b3a] mx-1" />
+
+              {/* Dual Dialogue Quick Insert */}
+              <button
+                onClick={handleInsertDualDialogue}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-[#1a1d26] whitespace-nowrap"
+                title="Insert Dual Dialogue (Simultaneous Speech Columns)"
+              >
+                <Columns className="w-3.5 h-3.5 text-amber-500/80" />
+                <span>Dual</span>
+              </button>
+
+              {/* Revision Asterisk Toggle */}
+              <button
+                onClick={() => {
+                  editor.chain().focus().updateAttributes(activeNodeType, {
+                    revisionMark: !isCurrentBlockMarked,
+                    revisionColor: activeRevisionColor,
+                  }).run();
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                  isCurrentBlockMarked
+                    ? 'bg-red-500/20 text-red-300 border border-red-500/40 shadow-sm font-semibold'
                     : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
                 }`}
+                title="Toggle revision asterisk (*) on current block (Alt+T)"
               >
-                <span className={isActive ? 'text-amber-400 font-semibold' : 'text-gray-300'}>
-                  <span className="hidden sm:inline">{label}</span>
-                  <span className="sm:hidden">{short}</span>
-                </span>
-                <span className="hidden sm:inline text-[10px] text-gray-500 font-sans opacity-70">
-                  ⌘{shortcut}
-                </span>
+                <span className="text-red-400 font-bold text-sm leading-none">*</span>
+                <span>Revision</span>
               </button>
-            );
-          })}
-
-          <div className="h-4 w-[1px] bg-[#272b3a] mx-1" />
-
-          {/* Dual Dialogue Quick Insert */}
-          <button
-            onClick={handleInsertDualDialogue}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-[#1a1d26] whitespace-nowrap"
-            title="Insert Dual Dialogue (Simultaneous Speech Columns)"
-          >
-            <Columns className="w-3.5 h-3.5 text-amber-500/80" />
-            <span>Dual</span>
-          </button>
-
-          {/* Revision Asterisk Toggle */}
-          <button
-            onClick={() => {
-              editor.chain().focus().updateAttributes(activeNodeType, {
-                revisionMark: !isCurrentBlockMarked,
-                revisionColor: activeRevisionColor,
-              }).run();
-            }}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              isCurrentBlockMarked
-                ? 'bg-red-500/20 text-red-300 border border-red-500/40 shadow-sm font-semibold'
-                : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
-            }`}
-            title="Toggle revision asterisk (*) on current block (Alt+T)"
-          >
-            <span className="text-red-400 font-bold text-sm leading-none">*</span>
-            <span>Revision</span>
-          </button>
-        </div>
-      </div>
+            </div>
+          </div>
+        )
       )}
 
       {/* Read-Only Mode Banner for Readers, Commenters and Guests */}
       {!canEditScreenplay(currentUserRole) && (
-        <div 
-          style={{
-            position: 'fixed',
-            left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-            top: isHeaderVisible ? 66 : 14,
-            transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
-            opacity: isToolbarVisible ? 1 : 0,
-            pointerEvents: isToolbarVisible ? 'auto' : 'none',
-            transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
-            zIndex: 35,
-          }}
-          className="no-print select-none"
-        >
-          <div className="bg-[#13151b]/95 backdrop-blur-md border border-amber-500/30 rounded-2xl px-4 py-2 shadow-2xl shadow-black/80 flex items-center gap-2.5">
-            <Eye className="w-4 h-4 text-amber-400" />
+        isMobile ? (
+          <div
+            data-testid="mobile-readonly-banner"
+            style={{
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 40,
+            }}
+            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-amber-500/30 shadow-2xl px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
+          >
+            <Eye className="w-4 h-4 text-amber-400 shrink-0" />
             <span className="text-xs font-mono font-semibold text-amber-300">
               Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
             </span>
-            <span className="text-[11px] text-gray-400 font-sans border-l border-white/10 pl-2.5">
-              {currentUserRole === 'commenter' ? 'You can highlight text to add notes & feedback' : 'Document editing is restricted'}
-            </span>
           </div>
-        </div>
+        ) : (
+          <div 
+            style={{
+              position: 'fixed',
+              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
+              top: isHeaderVisible ? 66 : 14,
+              transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
+              opacity: isToolbarVisible ? 1 : 0,
+              pointerEvents: isToolbarVisible ? 'auto' : 'none',
+              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
+              zIndex: 35,
+            }}
+            className="no-print select-none"
+          >
+            <div className="bg-[#13151b]/95 backdrop-blur-md border border-amber-500/30 rounded-2xl px-4 py-2 shadow-2xl shadow-black/80 flex items-center gap-2.5">
+              <Eye className="w-4 h-4 text-amber-400" />
+              <span className="text-xs font-mono font-semibold text-amber-300">
+                Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
+              </span>
+              <span className="text-[11px] text-gray-400 font-sans border-l border-white/10 pl-2.5">
+                {currentUserRole === 'commenter' ? 'You can highlight text to add notes & feedback' : 'Document editing is restricted'}
+              </span>
+            </div>
+          </div>
+        )
       )}
 
       {/* SmartType Floating Autocomplete Popup positioned right at the typing cursor */}
@@ -1301,6 +1505,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           height: 'auto',
           backgroundColor: '#ffffff',
           color: '#000000',
+          paddingBottom: isMobile ? 'calc(6rem + env(safe-area-inset-bottom, 16px))' : undefined,
         }}
         data-tour="paper-canvas"
         className={`screenplay-page font-screenplay select-text relative shrink-0 shadow-2xl ${isolatedCharacter ? 'isolating-active' : ''} ${selectedActId ? 'act-filter-active' : ''}`}
