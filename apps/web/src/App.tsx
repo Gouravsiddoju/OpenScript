@@ -905,7 +905,7 @@ export default function App() {
 
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
-    if (!documentId) return;
+    if (!documentId || !authToken) return;
 
     const doc = new Y.Doc();
     setYdoc(doc);
@@ -1108,6 +1108,7 @@ export default function App() {
 
   // 1. Initial backend sync for Notes & Collaborators (Isolated Per Project)
   useEffect(() => {
+    if (!authToken || !documentId) return;
     fetch(`/api/v1/documents/${documentId}/notes`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
@@ -1164,7 +1165,7 @@ export default function App() {
         const fallback = [owner];
         setCollaborators(fallback);
       });
-  }, [documentId, currentUser]);
+  }, [documentId, currentUser, authToken]);
 
   const presencePeers: LivePresence[] = useMemo(() => {
     const currentUserId = currentUser.id || 'default-owner';
@@ -1362,6 +1363,7 @@ export default function App() {
 
   // Real-time Collaborative Presence & Silent Live Document Sync (2s cadence)
   useEffect(() => {
+    if (!authToken || !documentId) return;
     let isCancelled = false;
 
     const sendHeartbeatAndSync = async () => {
@@ -1446,7 +1448,7 @@ export default function App() {
       window.removeEventListener('beforeunload', handleLeave);
       handleLeave();
     };
-  }, [currentUserRole, documentId, currentUser]);
+  }, [currentUserRole, documentId, currentUser, authToken]);
 
   // Sync state to localStorage (WITHOUT overriding isSaved!)
   useEffect(() => {
@@ -1462,6 +1464,10 @@ export default function App() {
 
   // Sync document revision with server when documentId changes
   useEffect(() => {
+    if (!authToken || !documentId) {
+      setIsInitialDocLoading(false);
+      return;
+    }
     let isMounted = true;
     async function syncDocumentRevision() {
       try {
@@ -1577,10 +1583,11 @@ export default function App() {
     }
     syncDocumentRevision();
     return () => { isMounted = false; };
-  }, [documentId, editorInstance]);
+  }, [documentId, editorInstance, authToken]);
 
   // Debounced API concurrency autosave (800ms)
   useEffect(() => {
+    if (!authToken) return;
     // Pause autosave while resolving a conflict to avoid infinite loops
     if (conflictModalOpen || isResolvingConflictRef.current || isInitialDocLoading) return;
     if (!isDirtyRef.current && isSaved) return;
