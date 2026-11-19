@@ -60,17 +60,17 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       {/* ScriptNotes Toggle Button */}
       <button
         onClick={onToggleNotesPanel}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono border transition-all ${
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono border transition-all ${
           isNotesPanelOpen
             ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
             : 'bg-[#181a1f] hover:bg-[#22252c] text-gray-400 hover:text-white border-[#2b2e36]'
         }`}
         title="Toggle ScriptNotes & Production Feedback (Alt+N)"
       >
-        <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-        <span className="hidden sm:inline">Notes</span>
+        <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="hidden xl:inline">Notes</span>
         {unresolvedNotesCount > 0 && (
-          <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-bold text-[10px] leading-tight">
+          <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-bold text-[10px] leading-tight shrink-0">
             {unresolvedNotesCount}
           </span>
         )}
@@ -79,11 +79,11 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       {/* Team / Share Button */}
       <button
         onClick={onOpenShareModal}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#181a1f] hover:bg-[#22252c] text-xs font-mono text-gray-300 hover:text-white border border-[#2b2e36] transition-colors"
+        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#181a1f] hover:bg-[#22252c] text-xs font-mono text-gray-300 hover:text-white border border-[#2b2e36] transition-colors shrink-0"
         title="Share screenplay & manage co-writers"
       >
-        <Users className="w-3.5 h-3.5 text-amber-400" />
-        <span className="hidden md:inline">Share</span>
+        <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="hidden lg:inline">Share</span>
       </button>
 
       {/* Role Pill */}
@@ -113,7 +113,7 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
         >
           {currentUser?.displayName?.charAt(0).toUpperCase() || 'S'}
         </span>
-        <div className="flex flex-col leading-tight hidden xl:flex">
+        <div className="flex flex-col leading-tight hidden 2xl:flex">
           <span className="text-xs font-semibold text-gray-200 group-hover:text-amber-300 transition-colors truncate max-w-[120px]">
             {currentUser?.displayName || 'Screenwriter'}
           </span>

@@ -266,25 +266,10 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
 
-  const handleWorkspaceScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const currentScrollTop = e.currentTarget.scrollTop;
-    const delta = currentScrollTop - lastScrollTopRef.current;
-
-    if (currentScrollTop <= 35) {
-      // Near top of document: always keep header & format bar visible
-      setIsHeaderVisible(true);
-      setIsToolbarVisible(true);
-    } else if (delta > 8) {
-      // Scrolling down: smoothly hide to maximize script reading canvas
-      setIsHeaderVisible(false);
-      setIsToolbarVisible(false);
-    } else if (delta < -4) {
-      // Scrolling up (towards top): immediately reveal both header and small format bar!
-      setIsHeaderVisible(true);
-      setIsToolbarVisible(true);
-    }
-
-    lastScrollTopRef.current = currentScrollTop;
+  const handleWorkspaceScroll = (_e: React.UIEvent<HTMLDivElement>) => {
+    // Top header bar and format toolbar remain constant and pinned at all times while scrolling
+    if (!isHeaderVisible) setIsHeaderVisible(true);
+    if (!isToolbarVisible) setIsToolbarVisible(true);
   };
 
 
@@ -2713,16 +2698,16 @@ export default function App() {
         className="flex-1 flex flex-col bg-[#111215] overflow-hidden"
       >
         {/* Top Header Bar */}
-        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-4 flex items-center justify-between transition-all duration-300 ease-in-out z-40 shrink-0 ${
+        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out z-40 shrink-0 overflow-hidden w-full max-w-full ${
           isHeaderVisible
             ? 'h-14 translate-y-0 opacity-100 shadow-xl'
             : 'h-0 -translate-y-full opacity-0 pointer-events-none border-transparent overflow-hidden'
         }`}>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
             {!focusMode && (
               <button
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition-colors shrink-0"
                 title="Toggle Navigator"
               >
                 {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -2734,67 +2719,68 @@ export default function App() {
                 saveCurrentProject();
                 setIsDashboardOpen(true);
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
               title="Open Project Dashboard (switch or create scripts)"
             >
-              <Layers className="w-3.5 h-3.5 text-amber-500" />
+              <Layers className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               <span className="hidden sm:inline">Projects</span>
             </button>
 
-            <div className="flex items-center gap-2 text-xs font-mono text-gray-400">
+            <div className="flex items-center gap-1.5 text-xs font-mono text-gray-400 min-w-0">
               <button
                 onClick={() => setIsTitleModalOpen(true)}
-                className="text-gray-200 font-semibold hover:text-amber-400 transition-colors uppercase truncate max-w-[120px] sm:max-w-[160px]"
+                className="text-gray-200 font-semibold hover:text-amber-400 transition-colors uppercase truncate max-w-[90px] sm:max-w-[130px] lg:max-w-[160px] shrink"
                 title="Click to edit Title Page"
               >
                 {titleMetadata.title}
               </button>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden sm:inline" />
-              <span className="text-gray-400 hidden sm:inline">{scenes[0]?.slugline || 'SCENE 1'}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden md:inline" />
-              <span className="text-amber-500/90 hidden md:flex items-center gap-1">
-                <Clock className="w-3 h-3" />
+              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden xl:inline shrink-0" />
+              <span className="text-gray-400 hidden xl:inline truncate max-w-[110px] shrink-0">{scenes[0]?.slugline || 'SCENE 1'}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden 2xl:inline shrink-0" />
+              <span className="text-amber-500/90 hidden 2xl:flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <Clock className="w-3 h-3 shrink-0" />
                 <span>Page {currentPage} of {documentTotalPages || metrics.estimatedPages} ({metrics.estimatedPages} mins)</span>
               </span>
             </div>
           </div>
 
           {/* Studio Header Toolbar & Action Clusters */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Desktop Action Clusters (Hidden on mobile < md) */}
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-1.5">
               {/* 1. Writing Ergonomics Cluster */}
-              <div className="hidden lg:flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm">
+              <div className="hidden xl:flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
                 <button
                   onClick={() => setIsSprintWidgetOpen(!isSprintWidgetOpen)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all ${
+                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
                     isSprintWidgetOpen
                       ? 'bg-amber-500/20 text-amber-300 font-semibold'
                       : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
                   }`}
                   title="Writing Sprint Stopwatch & Goals (Alt+W)"
                 >
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Sprint</span>
+                  <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="hidden 2xl:inline">Sprint</span>
                 </button>
 
                 <button
                   onClick={() => setIsTypewriterMode(!isTypewriterMode)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all ${
+                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
                     isTypewriterMode
                       ? 'bg-amber-500/20 text-amber-300 font-semibold'
                       : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
                   }`}
                   title="Typewriter Scrolling: Keep cursor vertically centered"
                 >
-                  <span>Typewriter</span>
+                  <span className="hidden 2xl:inline">Typewriter</span>
+                  <span className="2xl:hidden text-[11px]">Type</span>
                 </button>
 
                 {allScriptCharacters.length > 0 && (
                   <select
                     value={isolatedCharacter || ''}
                     onChange={(e) => setIsolatedCharacter(e.target.value || null)}
-                    className="px-2 py-1 bg-transparent text-gray-300 text-xs font-mono focus:outline-none cursor-pointer border-l border-[#242835] ml-0.5 pl-2"
+                    className="px-2 py-1 bg-transparent text-gray-300 text-xs font-mono focus:outline-none cursor-pointer border-l border-[#242835] ml-0.5 pl-2 hidden 2xl:inline-block"
                     title="Dialogue Voice Isolator: Highlight a single character's dialogue"
                   >
                     <option value="" className="bg-[#14161d]">Voice: All</option>
@@ -2806,20 +2792,20 @@ export default function App() {
               </div>
 
               {/* 2. Production Revision & Lock Cluster */}
-              <div className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm">
+              <div className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
                 {/* Revision Draft Dropdown */}
                 <div className="relative">
                   <button
                     onClick={() => setIsRevisionMenuOpen(!isRevisionMenuOpen)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono transition-colors"
+                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono transition-colors"
                     title="Select Revision Draft Color"
                   >
                     <span
-                      className="w-2.5 h-2.5 rounded-full border border-black/40"
+                      className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
                       style={{ backgroundColor: currentRevDraft.hex }}
                     />
-                    <span className="hidden sm:inline text-gray-300">{currentRevDraft.name.split(' (')[0]}</span>
-                    <ChevronDown className="w-3 h-3 text-gray-400" />
+                    <span className="hidden xl:inline text-gray-300">{currentRevDraft.name.split(' (')[0]}</span>
+                    <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
                   </button>
 
                   {isRevisionMenuOpen && (
@@ -2853,21 +2839,21 @@ export default function App() {
                 {/* Lock Script Mode Toggle */}
                 <button
                   onClick={() => setIsScriptLocked(!isScriptLocked)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all ${
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
                     isScriptLocked
                       ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40'
                       : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
                   }`}
                   title={isScriptLocked ? 'Script is locked: Scene numbers are frozen (Alt+L)' : 'Lock Script: Freeze scene numbers (Alt+L)'}
                 >
-                  {isScriptLocked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5" />}
-                  <span className="hidden md:inline">{isScriptLocked ? 'Locked' : 'Lock'}</span>
+                  {isScriptLocked ? <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="hidden xl:inline">{isScriptLocked ? 'Locked' : 'Lock'}</span>
                 </button>
 
                 {/* Track Revisions Toggle */}
                 <button
                   onClick={() => setIsTrackingRevisions(!isTrackingRevisions)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all ${
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
                     isTrackingRevisions
                       ? 'bg-red-500/20 text-red-300 font-semibold border border-red-500/40'
                       : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
@@ -2875,22 +2861,22 @@ export default function App() {
                   title={isTrackingRevisions ? 'Auto-marking edits with right-margin revision asterisks (*) (Alt+T)' : 'Track Revisions: Auto-mark asterisks (Alt+T)'}
                 >
                   <span className="text-red-400 font-bold leading-none text-base">*</span>
-                  <span className="hidden md:inline">{isTrackingRevisions ? 'Tracking' : 'Track'}</span>
+                  <span className="hidden xl:inline">{isTrackingRevisions ? 'Tracking' : 'Track'}</span>
                 </button>
               </div>
 
               {/* 3. Export & File Cluster */}
-              <div data-tour="header-actions" className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm">
+              <div data-tour="header-actions" className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
                 <button
                   onClick={() => {
                     setDroppedImportFile(null);
                     setIsImportModalOpen(true);
                   }}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 transition-colors"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
                   title="Import screenplay from Final Draft, Scrivener, Highland, or text"
                 >
-                  <Upload className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Import</span>
+                  <Upload className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span className="hidden lg:inline">Import</span>
                 </button>
 
                 <button
@@ -2898,27 +2884,27 @@ export default function App() {
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
                   title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Export</span>
+                  <Download className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span className="hidden lg:inline">Export</span>
                 </button>
 
                 {/* Save to Local Disk (Chromium File System Access / Native Disk Save) */}
                 <button
                   onClick={handleSaveToLocalDisk}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
+                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
                   title="Save directly to Local Disk (Ctrl+S / Chromium File System Access)"
                 >
-                  <Save className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Save Disk</span>
+                  <Save className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="hidden 2xl:inline">Save Disk</span>
                 </button>
 
                 {/* Primary PDF Export Button */}
                 <button
                   onClick={handleDownloadPdf}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-md shadow-amber-500/20 transition-all ml-0.5"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-md shadow-amber-500/20 transition-all ml-0.5 shrink-0"
                   title="Download formatted Screenplay PDF (.pdf)"
                 >
-                  <Download className="w-3.5 h-3.5 text-black" />
+                  <Download className="w-3.5 h-3.5 text-black shrink-0" />
                   <span>PDF</span>
                 </button>
               </div>
@@ -2926,22 +2912,22 @@ export default function App() {
               {/* Cloud Storage & Backup Snapshots */}
               <button
                 onClick={() => setIsCloudStorageModalOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm"
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
                 title="Cloud Storage & Backup Snapshots (S3 / Cloudflare R2 / Local)"
               >
-                <Cloud className="w-3.5 h-3.5 text-blue-400" />
-                <span className="hidden sm:inline">Cloud</span>
+                <Cloud className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <span className="hidden 2xl:inline">Cloud</span>
               </button>
 
               {/* 4. Single Definitive Keyboard Shortcuts Button */}
               <button
                 onClick={() => setIsShortcutsModalOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm"
+                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
                 title="View Complete Keyboard Shortcuts Guide (? or Alt+/)"
               >
-                <Keyboard className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden xl:inline">Shortcuts</span>
-                <kbd className="text-[10px] bg-[#0c0d11] text-amber-300 px-1.5 py-0.5 rounded border border-[#2b2e3b] font-mono">?</kbd>
+                <Keyboard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="hidden 2xl:inline">Shortcuts</span>
+                <kbd className="text-[10px] bg-[#0c0d11] text-amber-300 px-1 py-0.5 rounded border border-[#2b2e3b] font-mono">?</kbd>
               </button>
             </div>
 
