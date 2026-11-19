@@ -214,7 +214,7 @@ export default function App() {
         return cleanId;
       }
       const pathParts = window.location.pathname.split('/').filter(Boolean);
-      if (pathParts.length >= 2 && (pathParts[0] === 'join' || pathParts[0] === 'doc')) {
+      if (pathParts.length >= 2 && (pathParts[0] === 'join' || pathParts[0] === 'doc' || pathParts[0] === 'docs')) {
         const pathDocId = pathParts[1].trim();
         if (pathDocId && pathDocId.length > 5) {
           localStorage.setItem('openscript_doc_id', pathDocId);
@@ -653,6 +653,16 @@ export default function App() {
     const proj = getProject(projectId);
     if (!proj) return;
 
+    // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
+    if (collabProvider) {
+      try { collabProvider.destroy(); } catch {}
+      setCollabProvider(null);
+    }
+    if (ydoc) {
+      try { ydoc.destroy(); } catch {}
+      setYdoc(null);
+    }
+
     setActiveProjectId(projectId);
     setDocumentId(proj.id);
     localStorage.setItem('openscript_doc_id', proj.id);
@@ -689,6 +699,24 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
+
+    // Immediately persist scoped cache for this project
+    try {
+      localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
+      localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
+      localStorage.setItem(('openscript_title_metadata_' + proj.id), JSON.stringify({
+        title: proj.title || 'Untitled Screenplay',
+        author: proj.author || 'Screenwriter',
+        credit: proj.credit || 'written by',
+        draftLabel: proj.draftLabel || 'First Draft',
+        draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        showTitlePage: true,
+        contact: proj.contact || '',
+        basedOn: '',
+        showWatermark: false,
+        watermarkText: '',
+      }));
+    } catch {}
 
     setScriptHtml(resolvedHtml);
     setFountainText(resolvedFountain);
@@ -807,12 +835,16 @@ export default function App() {
     }
     if (result.sceneTakes && Array.isArray(result.sceneTakes)) {
       setSceneTakes(result.sceneTakes);
-      localStorage.setItem(('openscript_scene_takes_' + documentId), JSON.stringify(result.sceneTakes));
+      localStorage.setItem(('openscript_scene_takes_' + newProj.id), JSON.stringify(result.sceneTakes));
     }
     if (result.notes && Array.isArray(result.notes)) {
       setNotes(result.notes);
-      localStorage.setItem(('openscript_script_notes_' + documentId), JSON.stringify(result.notes));
+      localStorage.setItem(('openscript_script_notes_' + newProj.id), JSON.stringify(result.notes));
     }
+    try {
+      localStorage.setItem('openscript_draft_html_' + newProj.id, result.scriptHtml);
+      localStorage.setItem('openscript_draft_fountain_' + newProj.id, result.fountainText);
+    } catch {}
     setIsSaved(false);
     setIsDashboardOpen(false);
   };
@@ -1259,6 +1291,21 @@ export default function App() {
         }
       } catch {}
     }
+    const activeProject = getProject(documentId);
+    if (activeProject) {
+      return {
+        title: activeProject.title || 'UNTITLED SCREENPLAY',
+        credit: activeProject.credit || 'written by',
+        author: activeProject.author || 'Author Name',
+        basedOn: '',
+        contact: activeProject.contact || '',
+        draftLabel: activeProject.draftLabel || 'First Draft',
+        draftDate: new Date(activeProject.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        showTitlePage: true,
+        watermarkText: 'CONFIDENTIAL',
+        showWatermark: false,
+      };
+    }
     return {
       title: 'UNTITLED SCREENPLAY',
       credit: 'written by',
@@ -1278,10 +1325,10 @@ export default function App() {
     if (activeProject?.scriptHtml) {
       return activeProject.scriptHtml;
     }
-    const saved = localStorage.getItem('openscript_draft_html_' + documentId) || localStorage.getItem('openscript_draft_html');
+    const saved = localStorage.getItem('openscript_draft_html_' + documentId);
     if (saved) {
       if (saved.includes('MAYA') && saved.includes('twenty minutes ago')) {
-        localStorage.removeItem('openscript_draft_html');
+        localStorage.removeItem('openscript_draft_html_' + documentId);
       } else {
         return saved;
       }
@@ -1294,10 +1341,10 @@ export default function App() {
     if (activeProject?.fountainText) {
       return activeProject.fountainText;
     }
-    const saved = localStorage.getItem('openscript_draft_fountain_' + documentId) || localStorage.getItem('openscript_draft_fountain');
+    const saved = localStorage.getItem('openscript_draft_fountain_' + documentId);
     if (saved) {
       if (saved.includes('MAYA') && saved.includes('twenty minutes ago')) {
-        localStorage.removeItem('openscript_draft_fountain');
+        localStorage.removeItem('openscript_draft_fountain_' + documentId);
       } else {
         return saved;
       }
@@ -1418,16 +1465,15 @@ export default function App() {
 
   // Sync state to localStorage (WITHOUT overriding isSaved!)
   useEffect(() => {
+    if (!documentId) return;
     localStorage.setItem('openscript_draft_html_' + documentId, scriptHtml);
-    localStorage.setItem('openscript_draft_html', scriptHtml);
     localStorage.setItem('openscript_draft_fountain_' + documentId, fountainText);
-    localStorage.setItem('openscript_draft_fountain', fountainText);
     localStorage.setItem(('openscript_title_metadata_' + documentId), JSON.stringify(titleMetadata));
     localStorage.setItem('openscript_is_locked', String(isScriptLocked));
     localStorage.setItem('openscript_tracking_revisions', String(isTrackingRevisions));
     localStorage.setItem('openscript_active_rev_color', activeRevisionColor);
     localStorage.setItem('openscript_revision_number', String(revisionNumber));
-  }, [scriptHtml, fountainText, titleMetadata, isScriptLocked, isTrackingRevisions, activeRevisionColor, revisionNumber]);
+  }, [documentId, scriptHtml, fountainText, titleMetadata, isScriptLocked, isTrackingRevisions, activeRevisionColor, revisionNumber]);
 
   // Sync document revision with server when documentId changes
   useEffect(() => {
@@ -1473,8 +1519,8 @@ export default function App() {
               setRevisionNumber(serverRev);
               revisionNumberRef.current = serverRev;
               localStorage.setItem(`openscript_rev_${documentId}`, String(serverRev));
-              localStorage.setItem('openscript_draft_fountain', sFountain);
-              localStorage.setItem('openscript_draft_html', newHtml);
+              localStorage.setItem('openscript_draft_fountain_' + documentId, sFountain);
+              localStorage.setItem('openscript_draft_html_' + documentId, newHtml);
               localStorage.setItem(`openscript_loaded_doc_${documentId}`, 'true');
               lastSavedFountainRef.current = sFountain;
               isDirtyRef.current = false;
@@ -1518,8 +1564,8 @@ export default function App() {
                 setRevisionNumber(serverRev);
                 revisionNumberRef.current = serverRev;
                 localStorage.setItem(`openscript_rev_${documentId}`, String(serverRev));
-                localStorage.setItem('openscript_draft_fountain', sFountain);
-                localStorage.setItem('openscript_draft_html', newHtml);
+                localStorage.setItem('openscript_draft_fountain_' + documentId, sFountain);
+                localStorage.setItem('openscript_draft_html_' + documentId, newHtml);
                 setIsSaved(true);
               } else {
                 // Non-destructive synchronization without comment markers
