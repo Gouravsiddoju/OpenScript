@@ -117,4 +117,13 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       updatedAt: (saveResult.doc as any)?.updatedAt || new Date(),
     };
   });
+
+  // Delete document (Protected)
+  server.delete<{ Params: { id: string } }>('/api/v1/documents/:id', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request, reply) => {
+    const { id } = request.params;
+    await ResilientStore.deleteDocument(id);
+    return { success: true, message: 'Document deleted successfully' };
+  });
 };

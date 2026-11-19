@@ -251,6 +251,18 @@ export class ResilientStore {
     return true;
   }
 
+  static async deleteDocument(id: string) {
+    if (isDbActive()) {
+      try {
+        await db.delete(documents).where(eq(documents.id, id));
+      } catch (e) {
+        handleDbErr(e);
+      }
+    }
+    memStore.documents.delete(id);
+    return true;
+  }
+
   static async checkProjectAccess(projectId: string, userId: string): Promise<{ hasAccess: boolean; role: string | null }> {
     if (isDbActive()) try {
       const p = await db.query.projects.findFirst({ where: eq(projects.id, projectId) });

@@ -1,4 +1,3 @@
-import { HoldButton } from './HoldButton';
 import React, { useState, useEffect } from 'react';
 import {
   Film,
@@ -21,7 +20,7 @@ import {
   LogIn,
   LogOut,
 } from 'lucide-react';
-import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject } from '../utils/projectStore';
+import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject, isProjectDeleted } from '../utils/projectStore';
 import { CollaboratorProfile, CollaboratorRole } from '@openscript/screenplay-schema';
 
 export interface ProjectDashboardProps {
@@ -67,6 +66,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             let hasNew = false;
             for (const srvProj of data.projects) {
               if (srvProj.id === '00000000-0000-0000-0000-000000000000' || srvProj.description === 'Default Studio Project') continue;
+              if (isProjectDeleted(srvProj.id)) continue;
               const existing = getProject(srvProj.id);
               if (!existing) {
                 // If a local project with the same name already exists, do not create a duplicate blank entry
@@ -167,14 +167,17 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       refreshProjects();
 
       const token = localStorage.getItem('openscript_auth_token');
-      if (token) {
-        fetch(`/api/v1/projects/${id}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }).catch((err) => console.warn('Server project delete:', err));
-      }
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
+      fetch(`/api/v1/projects/${id}`, {
+        method: 'DELETE',
+        headers,
+      }).catch((err) => console.warn('Server project delete:', err));
+
+      fetch(`/api/v1/documents/${id}`, {
+        method: 'DELETE',
+        headers,
+      }).catch((err) => console.warn('Server document delete:', err));
     }
   };
 
@@ -503,17 +506,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
-                      <HoldButton
-                        onHold={() => {
-                          deleteProject(project.id);
-                          refreshProjects();
-                        }}
-                        holdTime={1200}
-                        title="Hold to Delete Project"
+                      <button
+                        onClick={(e) => handleDelete(project.id, project.title, e)}
                         className="p-1.5 rounded-lg hover:bg-red-500/20 text-gray-400 hover:text-red-400 transition-colors"
+                        title="Delete Project"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </HoldButton>
+                      </button>
                       <div className="w-7 h-7 rounded-lg bg-amber-500/10 group-hover:bg-amber-500 flex items-center justify-center text-amber-400 group-hover:text-black transition-all ml-1">
                         <ChevronRight className="w-4 h-4" />
                       </div>
