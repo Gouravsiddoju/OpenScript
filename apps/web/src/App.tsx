@@ -55,7 +55,7 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
-import { listProjects, getProject, saveProject, createProject, getActiveProjectId, setActiveProjectId } from './utils/projectStore';
+import { listProjects, getProject, saveProject, createProject, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
 import { htmlToBlocks, exportScreenplayPdf, saveScreenplayToLocalDisk } from './utils/exporter';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
@@ -201,8 +201,6 @@ function extractScenes(html: string): SceneItem[] {
   return scenes;
 }
 
-const DEFAULT_STUDIO_DOC_ID = '6fcf7386-76c4-44a8-a24c-c11a1f21f353';
-
 export default function App() {
   const [documentId, setDocumentId] = useState<string>(() => {
     try {
@@ -210,13 +208,15 @@ export default function App() {
       const urlDocId = params.get('doc') || params.get('documentId') || params.get('id') || params.get('docId');
       if (urlDocId && urlDocId.trim()) {
         const cleanId = urlDocId.trim();
-        localStorage.setItem('openscript_doc_id', cleanId);
-        return cleanId;
+        if (!isProjectDeleted(cleanId)) {
+          localStorage.setItem('openscript_doc_id', cleanId);
+          return cleanId;
+        }
       }
       const pathParts = window.location.pathname.split('/').filter(Boolean);
       if (pathParts.length >= 2 && (pathParts[0] === 'join' || pathParts[0] === 'doc' || pathParts[0] === 'docs')) {
         const pathDocId = pathParts[1].trim();
-        if (pathDocId && pathDocId.length > 5) {
+        if (pathDocId && pathDocId.length > 5 && !isProjectDeleted(pathDocId)) {
           localStorage.setItem('openscript_doc_id', pathDocId);
           return pathDocId;
         }
@@ -224,8 +224,8 @@ export default function App() {
     } catch {}
 
     let id = localStorage.getItem('openscript_doc_id');
-    if (!id || id === '00000000-0000-0000-0000-000000000000') {
-      id = DEFAULT_STUDIO_DOC_ID;
+    if (!id || id === '00000000-0000-0000-0000-000000000000' || isProjectDeleted(id)) {
+      id = getActiveProjectId();
       localStorage.setItem('openscript_doc_id', id);
     }
     return id;
@@ -601,7 +601,7 @@ export default function App() {
       const docPayload = {
         schemaVersion: 2,
         id: targetDocId,
-        projectId: targetDocId || DEFAULT_STUDIO_DOC_ID,
+        projectId: targetDocId || getActiveProjectId(),
         revisionNumber: curRev,
         metadata: {
           title: titleMetadata.title,
@@ -1620,7 +1620,7 @@ export default function App() {
         const docPayload = {
           schemaVersion: 2,
           id: documentId,
-          projectId: documentId || DEFAULT_STUDIO_DOC_ID,
+          projectId: documentId || getActiveProjectId(),
           revisionNumber: curRev,
           metadata: {
             title: titleMetadata.title,
@@ -2269,7 +2269,7 @@ export default function App() {
       const docPayload = {
         schemaVersion: 2,
         id: documentId,
-        projectId: documentId || DEFAULT_STUDIO_DOC_ID,
+        projectId: documentId || getActiveProjectId(),
         revisionNumber,
         metadata: {
           title: titleMetadata.title,
@@ -2328,7 +2328,7 @@ export default function App() {
           const docPayload = {
             schemaVersion: 2,
             id: documentId,
-            projectId: documentId || DEFAULT_STUDIO_DOC_ID,
+            projectId: documentId || getActiveProjectId(),
             revisionNumber: curRev,
             metadata: {
               title: titleMetadata.title,
@@ -3328,7 +3328,7 @@ export default function App() {
             const docPayload = {
               schemaVersion: 2,
               id: documentId,
-              projectId: documentId || DEFAULT_STUDIO_DOC_ID,
+              projectId: documentId || getActiveProjectId(),
               revisionNumber: nextRev,
               metadata: {
                 title: titleMetadata.title,
@@ -3421,7 +3421,7 @@ export default function App() {
             const docPayload = {
               schemaVersion: 2,
               id: documentId,
-              projectId: documentId || DEFAULT_STUDIO_DOC_ID,
+              projectId: documentId || getActiveProjectId(),
               revisionNumber: targetRev,
               metadata: {
                 title: titleMetadata.title,
