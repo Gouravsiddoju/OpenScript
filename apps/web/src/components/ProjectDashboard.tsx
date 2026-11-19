@@ -58,7 +58,8 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
     // Fetch projects from server (includes projects user created or was invited to)
     const token = localStorage.getItem('openscript_auth_token');
-    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    if (!token) return;
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     fetch('/api/v1/projects', { headers })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
