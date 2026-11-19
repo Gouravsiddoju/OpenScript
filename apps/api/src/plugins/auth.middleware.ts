@@ -49,7 +49,7 @@ export function requireProjectAccess() {
     if (reply.sent) return;
 
     if (request.user) {
-      const { hasAccess, role } = await ResilientStore.checkProjectAccess(targetProjectId, request.user.id);
+      const { hasAccess, role } = await ResilientStore.checkProjectAccess(targetProjectId, request.user.id, request.user.email);
       if (!hasAccess) {
         return reply.status(403).send({ error: 'Forbidden: Access to this screenplay is restricted to verified project members' });
       }
@@ -81,7 +81,7 @@ export function requireDocumentAccess() {
     if (reply.sent) return;
 
     if (request.user) {
-      const { hasAccess, role } = await ResilientStore.checkProjectAccess(doc.projectId, request.user.id);
+      const { hasAccess, role } = await ResilientStore.checkProjectAccess(doc.projectId, request.user.id, request.user.email);
       if (!hasAccess) {
         return reply.status(403).send({ error: 'Forbidden: Access to this screenplay document is restricted to verified project members' });
       }

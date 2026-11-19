@@ -263,27 +263,55 @@ export class ResilientStore {
     return true;
   }
 
-  static async checkProjectAccess(projectId: string, userId: string): Promise<{ hasAccess: boolean; role: string | null }> {
+  static async checkProjectAccess(projectId: string, userId: string, userEmail?: string): Promise<{ hasAccess: boolean; role: string | null }> {
+    const cleanEmail = userEmail?.trim().toLowerCase();
     if (isDbActive()) try {
       const p = await db.query.projects.findFirst({ where: eq(projects.id, projectId) });
-      if (p && p.ownerId === userId) {
-        return { hasAccess: true, role: 'owner' };
+      if (p) {
+        if (p.ownerId === userId) {
+          return { hasAccess: true, role: 'owner' };
+        }
+        if (cleanEmail) {
+          const ownerUser = await db.query.users.findFirst({ where: eq(users.id, p.ownerId) });
+          if (ownerUser && ownerUser.email.toLowerCase() === cleanEmail) {
+            return { hasAccess: true, role: 'owner' };
+          }
+        }
       }
 
-      const m = await db.query.projectMembers.findFirst({
+      let m = await db.query.projectMembers.findFirst({
         where: and(
           eq(projectMembers.projectId, projectId),
           eq(projectMembers.userId, userId)
         ),
       });
+      if (!m && cleanEmail) {
+        const u = await db.query.users.findFirst({ where: eq(users.email, cleanEmail) });
+        if (u) {
+          m = await db.query.projectMembers.findFirst({
+            where: and(
+              eq(projectMembers.projectId, projectId),
+              eq(projectMembers.userId, u.id)
+            ),
+          });
+        }
+      }
       if (m) {
         return { hasAccess: true, role: m.role };
       }
     } catch (err) { handleDbErr(err); }
 
     const memProj = memStore.projects.get(projectId);
-    if (memProj && memProj.ownerId === userId) {
-      return { hasAccess: true, role: 'owner' };
+    if (memProj) {
+      if (memProj.ownerId === userId) {
+        return { hasAccess: true, role: 'owner' };
+      }
+      if (cleanEmail) {
+        const ownerUser = memStore.users.get(memProj.ownerId);
+        if (ownerUser && ownerUser.email.toLowerCase() === cleanEmail) {
+          return { hasAccess: true, role: 'owner' };
+        }
+      }
     }
 
     const memMem = memStore.members.get(`${projectId}_${userId}`);
@@ -291,7 +319,57 @@ export class ResilientStore {
       return { hasAccess: true, role: memMem.role };
     }
 
+    if (cleanEmail) {
+      for (const [key, existing] of memStore.members.entries()) {
+        if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail) {
+          existing.userId = userId;
+          existing.status = 'active';
+          memStore.members.set(`${projectId}_${userId}`, existing);
+          return { hasAccess: true, role: existing.role };
+        }
+      }
+    }
+
     return { hasAccess: false, role: null };
+  }
+
+  static async joinProject(
+    projectId: string,
+    userId: string,
+    userEmail: string,
+    displayName?: string,
+    defaultRole = 'co-writer'
+  ): Promise<{ success: boolean; project?: any; role?: string; isNewJoin?: boolean; error?: string }> {
+    const cleanEmail = userEmail.trim().toLowerCase();
+    const project = await this.getProject(projectId);
+    if (!project) {
+      return { success: false, error: 'Project not found' };
+    }
+
+    const access = await this.checkProjectAccess(projectId, userId, cleanEmail);
+    if (access.hasAccess) {
+      return { success: true, project, role: access.role || 'co-writer', isNewJoin: false };
+    }
+
+    // Check if there was a pending invitation for this email
+    for (const [key, existing] of memStore.members.entries()) {
+      if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail) {
+        existing.userId = userId;
+        existing.status = 'active';
+        if (displayName) existing.displayName = displayName;
+        memStore.members.set(`${projectId}_${userId}`, existing);
+        return { success: true, project, role: existing.role, isNewJoin: true };
+      }
+    }
+
+    // Add as new collaborator with defaultRole
+    const { collaborator } = await this.addCollaborator(projectId, cleanEmail, defaultRole);
+    collaborator.userId = userId;
+    collaborator.status = 'active';
+    if (displayName) collaborator.displayName = displayName;
+    memStore.members.set(`${projectId}_${userId}`, collaborator);
+
+    return { success: true, project, role: defaultRole, isNewJoin: true };
   }
 
   // ---- DOCUMENTS ----
@@ -527,31 +605,79 @@ export class ResilientStore {
 
   // ---- COLLABORATORS ----
   static async listCollaborators(projectId: string) {
+    const result: Array<{
+      id: string;
+      userId: string;
+      projectId: string;
+      role: string;
+      email: string;
+      displayName: string;
+      status: string;
+      lastSeenAt: any;
+      createdAt: any;
+    }> = [];
+
+    // Always fetch project to include the verified project owner
+    const proj = await this.getProject(projectId);
+    if (proj?.ownerId) {
+      const ownerUser = await this.findUserById(proj.ownerId);
+      if (ownerUser) {
+        result.push({
+          id: `owner_${proj.id}`,
+          userId: ownerUser.id,
+          projectId,
+          role: 'owner',
+          email: ownerUser.email,
+          displayName: ownerUser.displayName || 'Project Owner',
+          status: 'active',
+          lastSeenAt: proj.updatedAt || proj.createdAt,
+          createdAt: proj.createdAt,
+        });
+      }
+    }
+
     if (isDbActive()) try {
       const members = await db.query.projectMembers.findMany({
         where: eq(projectMembers.projectId, projectId),
       });
       if (members.length > 0) {
-        return await Promise.all(
-          members.map(async (m) => {
-            const u = await db.query.users.findFirst({ where: eq(users.id, m.userId) });
-            return {
-              id: m.id,
-              userId: m.userId,
-              projectId: m.projectId,
-              role: m.role,
-              email: u?.email || 'collaborator@studio.com',
-              displayName: u?.displayName || 'Collaborator',
-              status: 'active',
-              lastSeenAt: m.createdAt,
-              createdAt: m.createdAt,
-            };
-          })
-        );
+        for (const m of members) {
+          if (m.userId === proj?.ownerId) continue;
+          const u = await db.query.users.findFirst({ where: eq(users.id, m.userId) });
+          result.push({
+            id: m.id,
+            userId: m.userId,
+            projectId: m.projectId,
+            role: m.role,
+            email: u?.email || 'collaborator@studio.com',
+            displayName: u?.displayName || 'Collaborator',
+            status: 'active',
+            lastSeenAt: m.createdAt,
+            createdAt: m.createdAt,
+          });
+        }
+        return result;
       }
     } catch (err) { handleDbErr(err); }
 
-    return Array.from(memStore.members.values()).filter((m) => m.projectId === projectId);
+    for (const m of memStore.members.values()) {
+      if (m.projectId === projectId) {
+        if (m.userId === proj?.ownerId) continue;
+        result.push({
+          id: m.id,
+          userId: m.userId,
+          projectId: m.projectId,
+          role: m.role,
+          email: m.email,
+          displayName: m.displayName || m.email.split('@')[0],
+          status: m.status || 'active',
+          lastSeenAt: m.invitedAt || m.createdAt,
+          createdAt: m.createdAt,
+        });
+      }
+    }
+
+    return result;
   }
 
   static async addCollaborator(projectId: string, email: string, role: string, invitedBy?: string) {

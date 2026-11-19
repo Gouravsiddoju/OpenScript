@@ -24,7 +24,7 @@ interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
   collaborators: CollaboratorProfile[];
-  onInviteCollaborator: (email: string, role: CollaboratorRole) => Promise<{ success: boolean; isDuplicate?: boolean; message?: string } | void> | void;
+  onInviteCollaborator: (email: string, role: CollaboratorRole) => Promise<{ success: boolean; isDuplicate?: boolean; message?: string; inviteUrl?: string } | void> | void;
   onResendInvite?: (userId: string) => Promise<boolean> | void;
   onUpdateRole: (userId: string, role: CollaboratorRole) => void;
   onRemoveCollaborator: (userId: string) => void;
@@ -151,7 +151,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     }
   };
 
-  const shareableUrl = documentId ? `${window.location.origin}/?doc=${documentId}` : window.location.origin;
+  const shareableUrl = documentId ? `${window.location.origin}/?doc=${documentId}&join=true` : window.location.origin;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareableUrl);

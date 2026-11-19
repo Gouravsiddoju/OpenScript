@@ -1,7 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ResilientStore } from '../services/store.service';
-import { requireProjectAccess } from '../plugins/auth.middleware';
+import { requireProjectAccess, authenticateToken } from '../plugins/auth.middleware';
 import { EmailService } from '../services/email.service';
 
 const AddCollaboratorSchema = z.object({
@@ -23,7 +23,40 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
   }, async (request) => {
     const { id } = request.params;
     const members = await ResilientStore.listCollaborators(id);
-    return { collaborators: members };
+    return {
+      collaborators: members,
+      currentUserRole: request.userRole || 'reader',
+    };
+  });
+
+  // Join project via share link (Protected)
+  server.post<{ Params: { id: string }; Body?: { role?: 'co-writer' | 'reader' } }>('/api/v1/projects/:id/join', {
+    preHandler: [authenticateToken],
+  }, async (request, reply) => {
+    const { id } = request.params;
+    if (!request.user) {
+      return reply.status(401).send({ error: 'Authentication required to join screenplay' });
+    }
+    const requestedRole = request.body?.role || 'co-writer';
+    const result = await ResilientStore.joinProject(
+      id,
+      request.user.id,
+      request.user.email,
+      request.user.displayName,
+      requestedRole
+    );
+    if (!result.success) {
+      return reply.status(404).send({ error: result.error || 'Project not found' });
+    }
+    return reply.status(200).send({
+      success: true,
+      role: result.role,
+      project: result.project,
+      isNewJoin: result.isNewJoin,
+      message: result.isNewJoin
+        ? 'Welcome! You have joined this screenplay as a collaborator.'
+        : 'Access verified.',
+    });
   });
 
   // Add / invite collaborator to project with duplicate protection & direct screenplay join link
@@ -39,6 +72,10 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     const { email, role, invitedBy, documentId, projectName: passedProjectName } = parseResult.data;
     const { collaborator, isDuplicate } = await ResilientStore.addCollaborator(id, email, role, invitedBy);
 
+    const appUrl = process.env.APP_URL || 'https://dev-openscript.ssnpictures.in';
+    const targetDocId = documentId || id;
+    const inviteUrl = `${appUrl}/?doc=${targetDocId}&join=true`;
+
     // Two-way email notification in background
     (async () => {
       try {
@@ -47,12 +84,8 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
         const inviterName = request.user?.displayName || 'Screenwriter';
         const inviterEmail = request.user?.email;
 
-        const appUrl = process.env.APP_URL || 'https://dev-openscript.ssnpictures.in';
-        const targetDocId = documentId || id;
-        const targetUrl = targetDocId ? `${appUrl}/?doc=${targetDocId}` : appUrl;
-
         // 1. Send invite email to the invited collaborator with direct document link
-        await EmailService.sendInviteEmail(email, inviterName, projectName, role, targetUrl);
+        await EmailService.sendInviteEmail(email, inviterName, projectName, role, inviteUrl);
 
         // 2. Send two-way confirmation email to the user who sent the invite
         if (inviterEmail && inviterEmail !== email) {
@@ -66,6 +99,7 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     return reply.status(201).send({
       collaborator,
       isDuplicate,
+      inviteUrl,
       message: isDuplicate 
         ? `Invitation already exists for ${email}. Role updated to ${role}.`
         : `Invitation successfully dispatched to ${email}.`,
