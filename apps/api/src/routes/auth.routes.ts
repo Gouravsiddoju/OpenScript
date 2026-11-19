@@ -278,6 +278,20 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
+  // Public auth configuration (e.g. Google Client ID for GIS SDK)
+  server.get('/api/v1/auth/config', {
+    schema: {
+      tags: ['Authentication'],
+      description: 'Get public authentication provider configuration',
+    },
+  }, async () => {
+    const googleClientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '';
+    return {
+      googleClientId,
+      hasGoogleAuth: Boolean(googleClientId),
+    };
+  });
+
   // Google OAuth 2.0 Single Sign-On (SSO)
   server.post('/api/v1/auth/google', {
     schema: {

@@ -91,7 +91,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [serverGoogleClientId, setServerGoogleClientId] = useState<string | null>(null);
   const pwStrength = evaluatePasswordStrength(password);
+
+  // Fetch server public auth config (e.g. Google Client ID configured in Render / server environment)
+  useEffect(() => {
+    fetch('/api/v1/auth/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.googleClientId) {
+          setServerGoogleClientId(data.googleClientId);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Dynamically load Google Identity Services (GIS) SDK client script
   useEffect(() => {
@@ -183,50 +196,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     setIsGoogleLoading(true);
 
-    const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || (import.meta as any).env?.GOOGLE_CLIENT_ID;
+    const googleClientId =
+      serverGoogleClientId ||
+      (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
+      (import.meta as any).env?.GOOGLE_CLIENT_ID;
 
-    // 1. If Google Identity Services SDK is loaded and client ID configured, trigger GIS One Tap or Prompt
-    if (typeof window !== 'undefined' && (window as any).google?.accounts?.id && googleClientId) {
-      try {
-        (window as any).google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: (response: any) => {
-            if (response?.credential) {
-              exchangeGoogleCredential(response.credential);
-            } else {
-              setIsGoogleLoading(false);
-            }
-          },
-        });
-
-        (window as any).google.accounts.id.prompt((notification: any) => {
-          if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-            if ((window as any).google?.accounts?.oauth2) {
-              const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
-                client_id: googleClientId,
-                scope: 'email profile openid',
-                callback: (resp: any) => {
-                  if (resp?.access_token) {
-                    exchangeGoogleAccessToken(resp.access_token);
-                  } else {
-                    setIsGoogleLoading(false);
-                  }
-                },
-              });
-              tokenClient.requestAccessToken();
-            } else {
-              setIsGoogleLoading(false);
-            }
-          }
-        });
-        return;
-      } catch (err) {
-        console.warn('GIS error:', err);
-      }
+    if (!googleClientId) {
+      setIsGoogleLoading(false);
+      setError(
+        'Google OAuth Client ID is not configured on this server. Please set GOOGLE_CLIENT_ID in your Render environment variables or sign in with your email and password.'
+      );
+      return;
     }
 
-    // 2. Fallback: Google Token Client popup
-    if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2 && googleClientId) {
+    // 1. Google OAuth 2.0 Token Client popup (Bypasses third-party cookie restrictions and opens real Google account chooser)
+    if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
       try {
         const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
           client_id: googleClientId,
@@ -238,16 +222,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setIsGoogleLoading(false);
             }
           },
+          error_callback: (err: any) => {
+            console.warn('Google OAuth popup error:', err);
+            setIsGoogleLoading(false);
+            setError('Google sign-in was closed or canceled.');
+          },
         });
-        tokenClient.requestAccessToken();
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
         return;
       } catch (err) {
-        console.warn('OAuth2 client error:', err);
+        console.warn('OAuth2 token client error:', err);
       }
     }
 
-    // 3. Fallback for Studio Local / Demo mode when VITE_GOOGLE_CLIENT_ID is not configured in .env
-    exchangeGoogleCredential('mock-google-token-studio-preview');
+    // 2. Fallback: Google Identity Services (GIS) ID Token prompt
+    if (typeof window !== 'undefined' && (window as any).google?.accounts?.id) {
+      try {
+        (window as any).google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: (response: any) => {
+            if (response?.credential) {
+              exchangeGoogleCredential(response.credential);
+            } else {
+              setIsGoogleLoading(false);
+            }
+          },
+        });
+        (window as any).google.accounts.id.prompt();
+        return;
+      } catch (err) {
+        console.warn('GIS ID token prompt error:', err);
+      }
+    }
+
+    setIsGoogleLoading(false);
+    setError('Google Identity Services SDK is loading. Please try again in a moment.');
   };
 
   useEffect(() => {
