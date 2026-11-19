@@ -266,25 +266,10 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
 
-  const handleWorkspaceScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const currentScrollTop = e.currentTarget.scrollTop;
-    const delta = currentScrollTop - lastScrollTopRef.current;
-
-    if (currentScrollTop <= 35) {
-      // Near top of document: always keep header & format bar visible
-      setIsHeaderVisible(true);
-      setIsToolbarVisible(true);
-    } else if (delta > 8) {
-      // Scrolling down: smoothly hide to maximize script reading canvas
-      setIsHeaderVisible(false);
-      setIsToolbarVisible(false);
-    } else if (delta < -4) {
-      // Scrolling up (towards top): immediately reveal both header and small format bar!
-      setIsHeaderVisible(true);
-      setIsToolbarVisible(true);
-    }
-
-    lastScrollTopRef.current = currentScrollTop;
+  const handleWorkspaceScroll = (_e: React.UIEvent<HTMLDivElement>) => {
+    // Top header bar and format toolbar remain constant and pinned at all times while scrolling
+    if (!isHeaderVisible) setIsHeaderVisible(true);
+    if (!isToolbarVisible) setIsToolbarVisible(true);
   };
 
 
