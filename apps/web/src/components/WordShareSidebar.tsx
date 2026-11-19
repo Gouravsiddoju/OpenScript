@@ -37,7 +37,7 @@ interface WordShareSidebarProps {
   onClose: () => void;
   collaborators: CollaboratorProfile[];
   awarenessPeers?: LiveAwarenessPeer[];
-  onInviteCollaborator: (email: string, role: CollaboratorRole) => Promise<{ success: boolean; isDuplicate?: boolean; message?: string } | void> | void;
+  onInviteCollaborator: (email: string, role: CollaboratorRole) => Promise<{ success: boolean; isDuplicate?: boolean; message?: string; inviteUrl?: string } | void> | void;
   onResendInvite?: (userId: string) => Promise<boolean> | void;
   onUpdateRole: (userId: string, role: CollaboratorRole) => void;
   onRemoveCollaborator: (userId: string) => void;

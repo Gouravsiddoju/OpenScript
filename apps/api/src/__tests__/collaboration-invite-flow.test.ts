@@ -251,7 +251,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     expect(hasProject).toBe(false);
   });
 
-  it('6. Collaborators roster reports active status for activated members', async () => {
+  it('6. Collaborators roster reports active status for activated members and includes owner', async () => {
     const rosterRes = await server.inject({
       method: 'GET',
       url: `/api/v1/projects/${projectId}/collaborators`,
@@ -263,6 +263,10 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     expect(rosterRes.statusCode).toBe(200);
     const rosterData = JSON.parse(rosterRes.body);
     expect(rosterData.collaborators).toBeDefined();
+    expect(rosterData.currentUserRole).toBe('owner');
+
+    const ownerMember = rosterData.collaborators.find((c: any) => c.role === 'owner');
+    expect(ownerMember).toBeDefined();
 
     const navatejaMember = rosterData.collaborators.find(
       (c: any) => c.email === 'poshalanavateja-test@gmail.com'
@@ -270,4 +274,75 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     expect(navatejaMember).toBeDefined();
     expect(navatejaMember.status).toBe('active');
   });
+
+  it('7. Inviting collaborator returns direct share/invite URL', async () => {
+    const inviteRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: {
+        authorization: `Bearer ${ownerToken}`,
+      },
+      payload: {
+        email: 'editor-collab@studio.com',
+        role: 'co-writer',
+      },
+    });
+
+    expect(inviteRes.statusCode).toBe(201);
+    const inviteData = JSON.parse(inviteRes.body);
+    expect(inviteData.inviteUrl).toBeDefined();
+    expect(inviteData.inviteUrl).toContain(`?doc=${projectId}&join=true`);
+  });
+
+  it('8. Stranger joins project via share link (/join) and gains verified access', async () => {
+    // Register a new user who received the share link
+    const guestRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: 'guest-writer@studio.com',
+        password: 'GuestPassword123!',
+        displayName: 'Guest Writer',
+      },
+    });
+    expect(guestRes.statusCode).toBe(201);
+    const guestToken = JSON.parse(guestRes.body).token;
+
+    // Before joining, guest gets 403
+    const preJoinRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}`,
+      headers: { authorization: `Bearer ${guestToken}` },
+    });
+    expect(preJoinRes.statusCode).toBe(403);
+
+    // Guest hits the /join endpoint via the share link
+    const joinRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/join`,
+      headers: { authorization: `Bearer ${guestToken}` },
+    });
+    expect(joinRes.statusCode).toBe(200);
+    const joinData = JSON.parse(joinRes.body);
+    expect(joinData.success).toBe(true);
+    expect(joinData.role).toBe('co-writer');
+
+    // After joining, guest has verified access to the project
+    const postJoinRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}`,
+      headers: { authorization: `Bearer ${guestToken}` },
+    });
+    expect(postJoinRes.statusCode).toBe(200);
+
+    // Guest's roster check reports their actual role
+    const guestRosterRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${guestToken}` },
+    });
+    expect(guestRosterRes.statusCode).toBe(200);
+    const guestRosterData = JSON.parse(guestRosterRes.body);
+    expect(guestRosterData.currentUserRole).toBe('co-writer');
+  }, 20000);
 });

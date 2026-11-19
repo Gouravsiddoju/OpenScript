@@ -1134,27 +1134,36 @@ export default function App() {
     fetch(`/api/v1/projects/${documentId}/collaborators`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
+        if (data?.currentUserRole) {
+          setCurrentUserRole(data.currentUserRole);
+          localStorage.setItem('openscript_user_role', data.currentUserRole);
+        }
+
         const map = new Map<string, CollaboratorProfile>();
-        const ownerKey = getKey(owner);
-        if (ownerKey) map.set(ownerKey, owner);
 
         if (data?.collaborators && Array.isArray(data.collaborators)) {
           for (const s of data.collaborators) {
-            if (s.role === 'owner') continue;
             const k = getKey(s);
             if (k) {
               map.set(k, {
                 userId: s.userId || s.id || crypto.randomUUID(),
                 email: s.email,
                 displayName: s.displayName || s.email.split('@')[0],
-                color: s.color || '#ec4899',
+                color: s.color || (s.role === 'owner' ? '#f59e0b' : '#ec4899'),
                 role: s.role || 'co-writer',
-                status: 'active',
+                status: s.status || 'active',
                 lastSeenAt: s.lastSeenAt || s.createdAt || new Date().toISOString(),
               });
             }
           }
         }
+
+        const hasOwner = Array.from(map.values()).some((c) => c.role === 'owner');
+        if (!hasOwner) {
+          const ownerKey = getKey(owner);
+          if (ownerKey) map.set(ownerKey, owner);
+        }
+
         const isolated = Array.from(map.values());
         try {
           localStorage.setItem('openscript_collaborators_' + documentId, JSON.stringify(isolated));
@@ -1471,7 +1480,43 @@ export default function App() {
     let isMounted = true;
     async function syncDocumentRevision() {
       try {
-        const res = await fetch(`/api/v1/documents/${documentId}`, { headers: authHeaders() });
+        const isJoin = new URLSearchParams(window.location.search).get('join') === 'true';
+        if (isJoin) {
+          try {
+            const joinRes = await fetch(`/api/v1/projects/${documentId}/join`, {
+              method: 'POST',
+              headers: authHeaders({ 'Content-Type': 'application/json' }),
+            });
+            if (joinRes.ok) {
+              const joinData = await joinRes.json();
+              if (joinData.role) {
+                setCurrentUserRole(joinData.role);
+                localStorage.setItem('openscript_user_role', joinData.role);
+              }
+            }
+          } catch {}
+        }
+
+        let res = await fetch(`/api/v1/documents/${documentId}`, { headers: authHeaders() });
+
+        // If forbidden, attempt project join in case user opened a shared screenplay
+        if (res.status === 403) {
+          try {
+            const joinRes = await fetch(`/api/v1/projects/${documentId}/join`, {
+              method: 'POST',
+              headers: authHeaders({ 'Content-Type': 'application/json' }),
+            });
+            if (joinRes.ok) {
+              const joinData = await joinRes.json();
+              if (joinData.role) {
+                setCurrentUserRole(joinData.role);
+                localStorage.setItem('openscript_user_role', joinData.role);
+              }
+              res = await fetch(`/api/v1/documents/${documentId}`, { headers: authHeaders() });
+            }
+          } catch {}
+        }
+
         if (res.ok && isMounted) {
           const { document: serverDoc } = await res.json();
           if (serverDoc && serverDoc.contentJson) {
@@ -1836,7 +1881,7 @@ export default function App() {
               return updated;
             });
           }
-          return { success: true, isDuplicate: Boolean(data.isDuplicate), message: data.message };
+          return { success: true, isDuplicate: Boolean(data.isDuplicate), message: data.message, inviteUrl: data.inviteUrl };
         }
       }
     } catch {}
