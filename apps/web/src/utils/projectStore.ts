@@ -23,6 +23,32 @@ export interface ScreenplayProject {
 
 const STORAGE_PROJECTS_KEY = 'openscript_studio_projects';
 const STORAGE_ACTIVE_PROJECT_ID_KEY = 'openscript_active_project_id';
+const STORAGE_DELETED_PROJECTS_KEY = 'openscript_deleted_project_ids';
+
+export function getDeletedProjectIds(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_DELETED_PROJECTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isProjectDeleted(id: string): boolean {
+  if (!id) return false;
+  return getDeletedProjectIds().includes(id);
+}
+
+export function addDeletedProjectId(id: string): void {
+  if (!id) return;
+  try {
+    const ids = getDeletedProjectIds();
+    if (!ids.includes(id)) {
+      ids.push(id);
+      localStorage.setItem(STORAGE_DELETED_PROJECTS_KEY, JSON.stringify(ids));
+    }
+  } catch {}
+}
 
 export function createDefaultStartingProject(authorName: string = 'Screenwriter'): ScreenplayProject {
   const scriptHtml = `
@@ -72,12 +98,14 @@ export function listProjects(): ScreenplayProject[] {
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      // Purge legacy test sample projects & dummy 00000000-0000-0000-0000-000000000000 / Default Studio Project
+      const deletedIds = getDeletedProjectIds();
+      // Purge legacy test sample projects, dummy project, and tombstoned projects
       let clean = parsed.filter((p) => 
         p.id !== '00000000-0000-0000-0000-000000000000' && 
         p.title !== 'THE NEON DRIFT' && 
         p.title !== 'THE GLASS COUNTER' &&
-        p.author !== 'Default Studio Project'
+        p.author !== 'Default Studio Project' &&
+        !deletedIds.includes(p.id)
       );
       
       // If multiple THE LAST DOWNLOAD exist, keep only the rich one with content
@@ -87,29 +115,8 @@ export function listProjects(): ScreenplayProject[] {
         clean = clean.filter((p) => p.title !== 'THE LAST DOWNLOAD' || p.id === bestTld.id);
       }
 
-      if (!clean.some((p) => p.id === '6fcf7386-76c4-44a8-a24c-c11a1f21f353' || p.title === 'THE LAST DOWNLOAD')) {
-        clean.unshift({
-          id: '6fcf7386-76c4-44a8-a24c-c11a1f21f353',
-          title: 'THE LAST DOWNLOAD',
-          author: 'Gourav Siddarth Siddoju',
-          credit: 'written by',
-          draftLabel: 'First Draft',
-          draftColor: 'white',
-          scriptHtml: '',
-          fountainText: '',
-          sceneCount: 10,
-          wordCount: 4252,
-          createdAt: '2026-11-02T17:47:44.504Z',
-          updatedAt: new Date().toISOString(),
-          isLocked: false,
-          sceneTakes: [],
-          notes: [],
-        });
-      }
-      if (clean.length > 0) {
-        localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(clean));
-        return clean;
-      }
+      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(clean));
+      return clean;
     }
     const initial = [createDefaultStartingProject()];
     localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
@@ -125,7 +132,7 @@ export function getProject(id: string): ScreenplayProject | null {
 }
 
 export function saveProject(project: ScreenplayProject): void {
-  if (!project.id || project.id === '00000000-0000-0000-0000-000000000000' || project.author === 'Default Studio Project') {
+  if (!project.id || project.id === '00000000-0000-0000-0000-000000000000' || project.author === 'Default Studio Project' || isProjectDeleted(project.id)) {
     return;
   }
   const projects = listProjects();
@@ -145,7 +152,10 @@ export function saveProject(project: ScreenplayProject): void {
 }
 
 export function getActiveProjectId(): string {
-  const active = localStorage.getItem(STORAGE_ACTIVE_PROJECT_ID_KEY); if (active) return active; const projects = listProjects(); return projects[0]?.id || "project-default-001";
+  const active = localStorage.getItem(STORAGE_ACTIVE_PROJECT_ID_KEY);
+  if (active && !isProjectDeleted(active)) return active;
+  const projects = listProjects();
+  return projects[0]?.id || "project-default-001";
 }
 
 export function setActiveProjectId(id: string): void {
@@ -324,14 +334,23 @@ export function duplicateProject(id: string): ScreenplayProject {
 }
 
 export function deleteProject(id: string): ScreenplayProject[] {
+  addDeletedProjectId(id);
   const projects = listProjects().filter((p) => p.id !== id);
   localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(projects));
 
-  if (getActiveProjectId() === id && projects.length > 0) {
-    setActiveProjectId(projects[0].id);
+  if (getActiveProjectId() === id) {
+    if (projects.length > 0) {
+      setActiveProjectId(projects[0].id);
+    } else {
+      localStorage.removeItem(STORAGE_ACTIVE_PROJECT_ID_KEY);
+    }
   }
-  if (localStorage.getItem('openscript_doc_id') === id && projects.length > 0) {
-    localStorage.setItem('openscript_doc_id', projects[0].id);
+  if (localStorage.getItem('openscript_doc_id') === id) {
+    if (projects.length > 0) {
+      localStorage.setItem('openscript_doc_id', projects[0].id);
+    } else {
+      localStorage.removeItem('openscript_doc_id');
+    }
   }
 
   // Clean up all document-scoped keys for the deleted project
