@@ -565,7 +565,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const newHash = await AuthService.hashPassword(newPassword);
-    await ResilientStore.updateUserPassword(user.id, newHash);
+    await ResilientStore.updateUserPassword(user.id, newHash, currentTokenHash);
     // Keep current session active while revoking all other sessions across devices
     await ResilientStore.revokeAllUserSessions(user.id, currentTokenHash);
 
