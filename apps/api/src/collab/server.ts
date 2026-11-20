@@ -1,5 +1,6 @@
 import { Server, onAuthenticatePayload, onLoadDocumentPayload, onStoreDocumentPayload } from '@hocuspocus/server';
 import * as Y from 'yjs';
+export { Y };
 import { ResilientStore } from '../services/store.service';
 import { AuthService } from '../services/auth.service';
 

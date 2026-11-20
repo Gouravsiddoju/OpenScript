@@ -964,7 +964,7 @@ export class ResilientStore {
     memStore.passwordResets.delete(tokenHash);
   }
 
-  static async updateUserPassword(userId: string, newPasswordHash: string): Promise<boolean> {
+  static async updateUserPassword(userId: string, newPasswordHash: string, keepTokenHash?: string): Promise<boolean> {
     if (isDbActive()) try {
       await db.update(users).set({ passwordHash: newPasswordHash }).where(eq(users.id, userId));
     } catch (err) { handleDbErr(err); }
@@ -974,7 +974,7 @@ export class ResilientStore {
       memUser.passwordHash = newPasswordHash;
     }
     // Automatically revoke all prior sessions upon password reset/update for security
-    await this.revokeAllUserSessions(userId);
+    await this.revokeAllUserSessions(userId, keepTokenHash);
     return true;
   }
 
