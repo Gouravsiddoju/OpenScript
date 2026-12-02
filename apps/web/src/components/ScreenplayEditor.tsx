@@ -1,72 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Collaboration } from '@tiptap/extension-collaboration';
-import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
-import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, paginateScreenplay } from '@openscript/editor';
-import { htmlToBlocks } from '../utils/exporter';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase } from '@openscript/editor';
 import { TitlePageMetadata } from './TitlePageModal';
-import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
-import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
-
-// Soft haptic feedback helper for mobile touch interaction (Issue #33)
-const triggerHaptic = (duration = 10) => {
-  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    try {
-      navigator.vibrate(duration);
-    } catch {
-      // Ignore vibration errors if blocked by browser policy
-    }
-  }
-};
-
-/**
- * Determines which next block type (if any) SmartType should advance into after accepting a suggestion.
- */
-export function getNextBlockAfterSmartTypeAccept(
-  blockType: string | undefined,
-  acceptedText: string
-): 'dialogue' | 'sceneHeading' | 'action' | null {
-  if (blockType === 'character') return 'dialogue';
-  if (blockType === 'transition') return 'sceneHeading';
-  if (blockType === 'shot') return 'action';
-  // Only advance out of sceneHeading when a full Time-of-Day is completed (e.g., "INT. LAB - DAY"),
-  // not after a partial prefix ("INT. ") or location stub ("INT. LAB - ").
-  if (blockType === 'sceneHeading' && /\s-\s\S/.test(acceptedText)) return 'action';
-  return null;
-}
-
-// Suggestion type icon helper for mobile SmartType chips (Issue #34)
-const getSuggestionIcon = (type: string) => {
-  switch (type) {
-    case 'Character Match':
-      return <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-    case 'Scene Heading Prefix':
-    case 'Scene Location':
-      return <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
-    case 'Time of Day':
-      return <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
-    case 'Transition Match':
-      return <ArrowRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
-    case 'Shot Match':
-      return <Camera className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
-    default:
-      return <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-  }
-};
+import { Lock, Sparkles, Columns } from 'lucide-react';
 
 interface ScreenplayEditorProps {
-  documentId?: string;
   initialContent?: string;
-  ydoc?: Y.Doc | null;
-  collabProvider?: any;
-  currentUser?: {
-    id?: string;
-    displayName?: string;
-    name?: string;
-    color?: string;
-  } | null;
   onUpdate?: (html: string, json: any) => void;
   onEditorReady?: (editor: any) => void;
   metadata?: TitlePageMetadata;
@@ -75,61 +15,22 @@ interface ScreenplayEditorProps {
   isScriptLocked?: boolean;
   isTypewriterMode?: boolean;
   isolatedCharacter?: string | null;
-  currentUserRole?: CollaboratorRole;
-  notes?: ScriptNote[];
-  presencePeers?: LivePresence[];
-  onCursorPositionChange?: (info: {
-    sceneHeading?: string;
-    blockType?: string;
-    blockTextSnippet?: string;
-  }) => void;
-  onSelectBlockForNotes?: (blockId: string) => void;
-  onAddNoteFromSelection?: (selectedText: string, commentText: string, category: ScriptNoteCategory) => void;
-  onOpenSceneTakesForBlock?: (blockText: string) => void;
-  onPageChange?: (currentPage: number, totalPages: number) => void;
-  selectedActId?: string | null;
-  sceneFolderMap?: Record<number, string>;
-  folders?: { id: string; name: string; color: string }[];
-  onClearActFilter?: () => void;
-  isToolbarVisible?: boolean;
-  isHeaderVisible?: boolean;
-  isSidebarOpen?: boolean;
-  isFocusMode?: boolean;
-  onShowHeader?: () => void;
 }
 
 const DEFAULT_SCRIPT_HTML = `
-  <div class="script-scene-heading">EXT. CITY STREET - DAY</div>
-  <div class="script-action">A quiet morning. Sunlight filters through the skyscrapers as the city begins to move.</div>
-  <div class="script-character">WRITER</div>
-  <div class="script-dialogue">Every story begins with a blank page.</div>
+  <div class="script-scene-heading">INT. COFFEE SHOP - DAY</div>
+  <div class="script-action">Rain drums against the tall glass windows. A steaming cup of espresso rests on the counter.</div>
+  <div class="script-character">MAYA</div>
+  <div class="script-parenthetical">(checking her watch)</div>
+  <div class="script-dialogue">He should have been here twenty minutes ago. We don't have all day.</div>
+  <div class="script-action">The front door chimes. A soaked figure in a black trench coat steps inside.</div>
+  <div class="script-transition">CUT TO:</div>
 `;
 
-const STANDARD_TRANSITIONS = [
-  'CUT TO:',
-  'FADE IN:',
-  'FADE OUT.',
-  'DISSOLVE TO:',
-  'SMASH CUT TO:',
-  'MATCH CUT TO:',
-  'JUMP CUT TO:',
-  'BACK TO:',
-];
-const STANDARD_SHOTS = [
-  'WIDE SHOT',
-  'CLOSE UP',
-  'EXTREME CLOSE UP',
-  'MEDIUM SHOT',
-  'POV',
-  'AERIAL SHOT',
-  'TRACKING SHOT',
-  'PAN TO',
-];
-const SLUGLINE_PREFIXES = ['INT. ', 'EXT. ', 'INT/EXT. ', 'I/E. '];
-const STANDARD_TIMES = ['DAY', 'NIGHT', 'DUSK', 'DAWN', 'CONTINUOUS', 'LATER', 'SAME TIME', 'MOMENTS LATER'];
+const STANDARD_TRANSITIONS = ['CUT TO:', 'FADE OUT.', 'DISSOLVE TO:', 'SMASH CUT TO:', 'MATCH CUT TO:'];
+const SLUGLINE_PREFIXES = ['INT. ', 'EXT. ', 'INT/EXT. '];
 
 export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
-  documentId,
   initialContent = DEFAULT_SCRIPT_HTML,
   onUpdate,
   onEditorReady,
@@ -139,622 +40,96 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   isScriptLocked = false,
   isTypewriterMode = false,
   isolatedCharacter = null,
-  currentUserRole = 'owner',
-  notes = [],
-  presencePeers = [],
-  onCursorPositionChange,
-  onSelectBlockForNotes,
-  onAddNoteFromSelection,
-  onOpenSceneTakesForBlock,
-  onPageChange,
-  selectedActId = null,
-  sceneFolderMap = {},
-  folders = [],
-  onClearActFilter,
-  isToolbarVisible = true,
-  isHeaderVisible = true,
-  isSidebarOpen = true,
-  isFocusMode = false,
-  onShowHeader,
-  ydoc = null,
-  collabProvider = null,
-  currentUser = null,
 }) => {
-  const effectiveDocId = useMemo(() => {
-    if (documentId && documentId.trim()) return documentId.trim();
-    if (typeof localStorage !== 'undefined') {
-      const stored = localStorage.getItem('openscript_doc_id');
-      if (stored && stored.trim()) return stored.trim();
-    }
-    return 'default';
-  }, [documentId]);
-
-  const scrollStorageKey = `openscript_scroll_${effectiveDocId}`;
-  const cursorStorageKey = `openscript_cursor_${effectiveDocId}`;
-
-  const isRestoredRef = useRef(false);
-  const userInteractedRef = useRef(false);
-  const scrollSaveTimerRef = useRef<any>(null);
-  const cursorSaveTimerRef = useRef<any>(null);
-
-  const initialKnownChars = useMemo(() => {
-    const chars = new Set<string>();
-    try {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(initialContent, 'text/html');
-      doc.querySelectorAll('.script-character').forEach((el) => {
-        const name = el.textContent?.trim().toUpperCase().replace(/\s*\(.*\)$/, '');
-        if (name) chars.add(name);
-      });
-    } catch {}
-    return Array.from(chars);
-  }, [initialContent]);
-
-  const knownCharactersRef = useRef<string[]>(initialKnownChars);
-  const editorRef = useRef<any>(null);
-  const typingTimeoutRef = useRef<any>(null);
+  const knownCharactersRef = useRef<string[]>(['MAYA']);
+  const knownSceneHeadingsRef = useRef<string[]>([]);
   const isTrackingRef = useRef(isTrackingRevisions);
   isTrackingRef.current = isTrackingRevisions;
   const activeColorRef = useRef(activeRevisionColor);
   activeColorRef.current = activeRevisionColor;
   const isTypewriterRef = useRef(isTypewriterMode);
-  const currentBlockFocusTextRef = useRef<string>('');
-  const currentBlockPosRef = useRef<number>(-1);
-
   isTypewriterRef.current = isTypewriterMode;
 
-  const cursorStorageKeyRef = useRef(cursorStorageKey);
-  cursorStorageKeyRef.current = cursorStorageKey;
-  const currentUserRef = useRef(currentUser);
-  currentUserRef.current = currentUser;
-  const currentUserRoleRef = useRef(currentUserRole);
-  currentUserRoleRef.current = currentUserRole;
-  const onUpdateRef = useRef(onUpdate);
-  onUpdateRef.current = onUpdate;
-  const onShowHeaderRef = useRef(onShowHeader);
-  onShowHeaderRef.current = onShowHeader;
-  const onCursorPositionChangeRef = useRef(onCursorPositionChange);
-  onCursorPositionChangeRef.current = onCursorPositionChange;
-
   const [activeSuggestion, setActiveSuggestion] = useState<string | null>(null);
-  const [matchedSuggestions, setMatchedSuggestions] = useState<string[]>([]);
-  const [suggestionCoords, setSuggestionCoords] = useState<{ top: number; left: number } | null>(null);
-  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(0);
-  const [currentSuggestionType, setCurrentSuggestionType] = useState<string>('Character Match');
 
-  const activeSuggestionRef = useRef<string | null>(null);
-  const matchedSuggestionsRef = useRef<string[]>([]);
-  const selectedSuggestionIndexRef = useRef(0);
-  activeSuggestionRef.current = activeSuggestion;
-  matchedSuggestionsRef.current = matchedSuggestions;
-  selectedSuggestionIndexRef.current = selectedSuggestionIndex;
-
-  const showSmartTypeSuggestions = (
-    view: any,
-    selectionFrom: number,
-    matches: string[],
-    suggestionType: string
-  ) => {
-    matchedSuggestionsRef.current = matches;
-    activeSuggestionRef.current = matches[0] ?? null;
-    selectedSuggestionIndexRef.current = 0;
-    setMatchedSuggestions(matches);
-    setActiveSuggestion(matches[0] ?? null);
-    setSelectedSuggestionIndex(0);
-    setCurrentSuggestionType(suggestionType);
-    try {
-      const coords = view.coordsAtPos(selectionFrom);
-      setSuggestionCoords({
-        top: coords.bottom + 6,
-        left: coords.left,
-      });
-    } catch {
-      setSuggestionCoords(null);
-    }
-  };
-
-  const clearSmartTypeSuggestions = () => {
-    activeSuggestionRef.current = null;
-    matchedSuggestionsRef.current = [];
-    selectedSuggestionIndexRef.current = 0;
-    setActiveSuggestion(null);
-    setMatchedSuggestions([]);
-    setSuggestionCoords(null);
-    setSelectedSuggestionIndex(0);
-  };
-
-  const commitSmartTypeChoice = (view: any, chosen: string, advanceAfterAccept: boolean) => {
-    const { state } = view;
-    const { selection } = state;
-    const blockType = selection.$from.parent?.type?.name;
-    const from = selection.$from.start();
-    const to = selection.$from.end();
-    view.dispatch(state.tr.insertText(chosen, from, to));
-    clearSmartTypeSuggestions();
-
-    if (!advanceAfterAccept) return;
-
-    const nextBlock = getNextBlockAfterSmartTypeAccept(blockType, chosen);
-    if (nextBlock) {
-      setTimeout(() => {
-        const currentEditor = editorRef.current;
-        if (currentEditor && !currentEditor.isDestroyed) {
-          const currentSel = currentEditor.state.selection;
-          currentEditor.chain().insertContentAt(currentSel.$from.end(), { type: nextBlock }).focus().run();
-        }
-      }, 10);
-    } else if (editorRef.current && !editorRef.current.isDestroyed) {
-      editorRef.current.commands.focus();
-    }
-  };
-
-
-  // Floating Selection -> Comment trigger
-  const [selectedTextSnippet, setSelectedTextSnippet] = useState<string>('');
-  const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
-  const [isCommentInputOpen, setIsCommentInputOpen] = useState(false);
-  const [inlineCommentCategory, setInlineCommentCategory] = useState<ScriptNoteCategory>('general');
-  const [inlineCommentText, setInlineCommentText] = useState('');
-  const paperContainerRef = useRef<HTMLDivElement>(null);
-
-  // Mobile Viewport & Virtual Keyboard Accessory Toolbar State (Issue #33)
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth < 768;
-  });
-  const isMobileRef = useRef(isMobile);
-  isMobileRef.current = isMobile;
-  const [viewportBottomOffset, setViewportBottomOffset] = useState<number>(0);
-
-  const scrollActiveLineIntoView = useCallback(() => {
-    const currentEditor = editorRef.current;
-    if (!currentEditor || currentEditor.isDestroyed) return;
-    try {
-      const { state, view } = currentEditor;
-      const { from } = state.selection;
-      const coords = view.coordsAtPos(from);
-
-      const toolbarHeight = 64;
-      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-      const visibleHeight = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
-      const effectiveBottom = visibleHeight - toolbarHeight;
-
-      if (coords.bottom > effectiveBottom) {
-        const overflowDistance = coords.bottom - effectiveBottom + 32;
-        const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
-        if (scrollContainer === window) {
-          window.scrollBy({ top: overflowDistance, behavior: 'smooth' });
-        } else {
-          (scrollContainer as HTMLElement).scrollBy({ top: overflowDistance, behavior: 'smooth' });
-        }
-      } else if (coords.top < 64) {
-        const overflowTop = 64 - coords.top + 20;
-        const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
-        if (scrollContainer === window) {
-          window.scrollBy({ top: -overflowTop, behavior: 'smooth' });
-        } else {
-          (scrollContainer as HTMLElement).scrollBy({ top: -overflowTop, behavior: 'smooth' });
-        }
-      }
-    } catch {
-      try {
-        currentEditor.commands.scrollIntoView();
-      } catch {}
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-
-    const vv = window.visualViewport;
-    const handleViewportChange = () => {
-      if (!vv) return;
-      const keyboardHeight = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
-      setViewportBottomOffset(keyboardHeight);
-      if (keyboardHeight > 100) {
-        setTimeout(scrollActiveLineIntoView, 120);
-      }
-    };
-
-    if (vv) {
-      vv.addEventListener('resize', handleViewportChange);
-      vv.addEventListener('scroll', handleViewportChange);
-    }
-
-    return () => {
-      window.removeEventListener('resize', checkMobile);
-      if (vv) {
-        vv.removeEventListener('resize', handleViewportChange);
-        vv.removeEventListener('scroll', handleViewportChange);
-      }
-    };
-  }, [scrollActiveLineIntoView]);
-
-  useEffect(() => {
-    const handleSelectionChange = () => {
-      if (isCommentInputOpen) return;
-
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        setSelectionCoords(null);
-        setSelectedTextSnippet('');
-        return;
-      }
-
-      const text = sel.toString().trim();
-      if (!text || text.length === 0) {
-        setSelectionCoords(null);
-        setSelectedTextSnippet('');
-        return;
-      }
-
-      if (paperContainerRef.current && paperContainerRef.current.contains(sel.anchorNode)) {
-        try {
-          const range = sel.getRangeAt(0);
-          const rect = range.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            setSelectionCoords({
-              top: Math.max(10, rect.top - 44),
-              left: Math.max(20, rect.left + rect.width / 2),
-            });
-            setSelectedTextSnippet(text);
-          }
-        } catch {
-          setSelectionCoords(null);
-        }
-      } else {
-        setSelectionCoords(null);
-      }
-    };
-
-    document.addEventListener('selectionchange', handleSelectionChange);
-    return () => {
-      document.removeEventListener('selectionchange', handleSelectionChange);
-    };
-  }, [isCommentInputOpen]);
-
-  const handlePostInlineNote = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!inlineCommentText.trim()) return;
-    if (onAddNoteFromSelection) {
-      onAddNoteFromSelection(selectedTextSnippet, inlineCommentText.trim(), inlineCommentCategory);
-    }
-    setInlineCommentText('');
-    setIsCommentInputOpen(false);
-    setSelectionCoords(null);
-    window.getSelection()?.removeAllRanges();
-  };
-
-
-  const knownLocationsRef = useRef<string[]>([]);
-
-  const checkSmartType = (currentEditor: any) => {
-    if (!currentEditor || currentEditor.isDestroyed) return;
-    const { state, view } = currentEditor;
-    const { selection } = state;
-    const block = selection.$from.parent;
-    const blockType = block?.type?.name;
-    const text = block?.textContent?.trim() || '';
-
-    if (blockType === 'character' && text.length > 0) {
-      const matches = knownCharactersRef.current.filter((c) =>
-        c.toLowerCase().startsWith(text.toLowerCase()) && c.toLowerCase() !== text.toLowerCase()
-      );
-      if (matches.length > 0) {
-        showSmartTypeSuggestions(view, selection.from, matches, 'Character Match');
-        return;
-      }
-    } else if (blockType === 'transition' && text.length > 0) {
-      const matches = STANDARD_TRANSITIONS.filter((t) =>
-        t.toLowerCase().startsWith(text.toLowerCase()) && t.toLowerCase() !== text.toLowerCase()
-      );
-      if (matches.length > 0) {
-        showSmartTypeSuggestions(view, selection.from, matches, 'Transition Match');
-        return;
-      }
-    } else if (blockType === 'shot' && text.length > 0) {
-      const matches = STANDARD_SHOTS.filter((s) =>
-        s.toLowerCase().startsWith(text.toLowerCase()) && s.toLowerCase() !== text.toLowerCase()
-      );
-      if (matches.length > 0) {
-        showSmartTypeSuggestions(view, selection.from, matches, 'Shot Match');
-        return;
-      }
-    } else if (blockType === 'sceneHeading' && text.length > 0) {
-      const matchingPrefix = SLUGLINE_PREFIXES.find((p) => text.toUpperCase().startsWith(p.toUpperCase()));
-
-      if (!matchingPrefix) {
-        const prefixMatches = SLUGLINE_PREFIXES.filter((p) =>
-          p.toLowerCase().startsWith(text.toLowerCase()) && p.trim().toLowerCase() !== text.toLowerCase()
-        );
-        if (prefixMatches.length > 0) {
-          showSmartTypeSuggestions(view, selection.from, prefixMatches, 'Scene Heading Prefix');
-          return;
-        }
-      } else {
-        const remainder = text.slice(matchingPrefix.length);
-        if (remainder.includes(' - ')) {
-          const dashIdx = remainder.indexOf(' - ');
-          const loc = remainder.slice(0, dashIdx).trim();
-          const timeQuery = remainder.slice(dashIdx + 3).trim();
-          const timeMatches = STANDARD_TIMES.filter((t) =>
-            t.toLowerCase().startsWith(timeQuery.toLowerCase()) && t.toLowerCase() !== timeQuery.toLowerCase()
-          ).map((t) => `${matchingPrefix}${loc} - ${t}`);
-
-          if (timeMatches.length > 0) {
-            showSmartTypeSuggestions(view, selection.from, timeMatches, 'Time of Day');
-            return;
-          }
-        } else if (remainder.trim().length > 0) {
-          const locQuery = remainder.trim();
-          const locMatches = knownLocationsRef.current
-            .filter((l) => l.toLowerCase().startsWith(locQuery.toLowerCase()) && l.toLowerCase() !== locQuery.toLowerCase())
-            .map((l) => `${matchingPrefix}${l} - `);
-
-          if (locMatches.length > 0) {
-            showSmartTypeSuggestions(view, selection.from, locMatches, 'Scene Location');
-            return;
-          }
-        }
-      }
-    }
-
-    clearSmartTypeSuggestions();
-  };
-
-  const isCollabActive = Boolean(ydoc && collabProvider);
-
-  const editorExtensions = useMemo(() => {
-    const exts = [
+  const editor = useEditor({
+    extensions: [
       StarterKit.configure({
         blockquote: false,
         codeBlock: false,
         heading: false,
-        history: isCollabActive ? false : undefined,
       }),
       ...screenplayNodes,
       ScreenplayKeymap,
       ScreenplayUppercase,
-    ];
-
-    if (ydoc && collabProvider) {
-      exts.push(
-        Collaboration.configure({
-          document: ydoc,
-          field: 'default',
-        }) as any
-      );
-      exts.push(
-        CollaborationCursor.configure({
-          provider: collabProvider,
-          user: {
-            userId: currentUser?.id,
-            name: currentUser?.displayName && currentUser?.displayName !== 'Screenwriter' ? currentUser.displayName : (currentUserRole === 'owner' ? (currentUser?.displayName || currentUser?.name || 'Screenwriter') : (currentUser?.displayName || currentUser?.name || 'Co-Writer')),
-            color: currentUser?.color || (currentUserRole === 'owner' ? '#f59e0b' : '#ec4899'),
-            role: currentUserRole || 'co-writer',
-          },
-          render(user: any) {
-            const cursor = document.createElement('span');
-            cursor.classList.add('collaboration-cursor__caret');
-            cursor.classList.add('ProseMirror-yjs-cursor');
-            const userColor = user.color || '#3b82f6';
-            cursor.style.color = userColor;
-            cursor.style.borderLeft = `2.5px solid ${userColor}`;
-            cursor.style.borderLeftColor = userColor;
-            
-            const label = document.createElement('div');
-            label.classList.add('collaboration-cursor__label');
-            label.style.backgroundColor = userColor;
-
-            // Microsoft Word Avatar Icon (Person silhouette)
-            const icon = document.createElement('span');
-            icon.classList.add('collaboration-cursor__icon');
-            icon.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style="display:inline-block;vertical-align:middle;"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>`;
-            label.appendChild(icon);
-
-            // Collaborator Display Name
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = user.name || 'Collaborator';
-            label.appendChild(nameSpan);
-
-            // Active Typing Indicator
-            if (user.isTyping) {
-              const typingIndicator = document.createElement('span');
-              typingIndicator.classList.add('collaboration-cursor__typing');
-              typingIndicator.textContent = ' ✍️ typing...';
-              label.appendChild(typingIndicator);
-            }
-
-            cursor.appendChild(label);
-
-            // Zero-width non-breaking space guarantees inline span doesn't collapse in browser layout
-            const nonbreakingSpace = document.createTextNode('\u2060');
-            cursor.appendChild(nonbreakingSpace);
-
-            return cursor;
-          },
-        }) as any
-      );
-    }
-
-    return exts;
-  }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
-
-  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole);
-
-  const editor = useEditor({
-    editable: isEditable,
-    extensions: editorExtensions,
-    content: (ydoc && collabProvider) ? undefined : initialContent,
+    ],
     editorProps: {
-      handleClick(view, pos) {
-        userInteractedRef.current = true;
-        isRestoredRef.current = true;
-        try {
-          sessionStorage.setItem(cursorStorageKeyRef.current, String(pos));
-          localStorage.setItem(cursorStorageKeyRef.current, String(pos));
-        } catch {}
-        return false;
-      },
       handleKeyDown(view, event) {
-        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key !== 'F5') {
-          userInteractedRef.current = true;
-          isRestoredRef.current = true;
-        }
-        setTimeout(() => {
-          if (!view.isDestroyed) {
-            try {
-              const pos = view.state.selection.from;
-              sessionStorage.setItem(cursorStorageKeyRef.current, String(pos));
-              localStorage.setItem(cursorStorageKeyRef.current, String(pos));
-            } catch {}
-          }
-        }, 10);
-
-        // Broadcast active typing indicator to collaborators in real-time
-        if (collabProvider?.awareness && !event.ctrlKey && !event.altKey && !event.metaKey && event.key !== 'Shift') {
-          const activeUser = currentUserRef.current;
-          const activeRole = currentUserRoleRef.current;
-          const awarenessUser = {
-            userId: activeUser?.id,
-            name: activeUser?.displayName && activeUser?.displayName !== 'Screenwriter' ? activeUser.displayName : (activeRole === 'owner' ? (activeUser?.displayName || activeUser?.name || 'Screenwriter') : (activeUser?.displayName || activeUser?.name || 'Co-Writer')),
-            color: activeUser?.color || (activeRole === 'owner' ? '#f59e0b' : '#ec4899'),
-            role: activeRole || 'co-writer',
-          };
-          collabProvider.setAwarenessField('user', {
-            ...awarenessUser,
-            isTyping: true,
-          });
-          if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-          typingTimeoutRef.current = setTimeout(() => {
-            if (collabProvider?.awareness) {
-              collabProvider.setAwarenessField('user', {
-                ...awarenessUser,
-                isTyping: false,
-              });
-            }
-          }, 1500);
-        }
-
-        // 1. Escape key dismisses SmartType suggestions
-        if (event.key === 'Escape') {
-          if (matchedSuggestionsRef.current.length > 0) {
-            clearSmartTypeSuggestions();
-            return true;
-          }
-          return false;
-        }
-
-        const currentMatches = matchedSuggestionsRef.current;
-
-        // Arrow navigation in suggestions
-        if (currentMatches.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-          event.preventDefault();
-          const nextIdx =
-            event.key === 'ArrowDown'
-              ? (selectedSuggestionIndexRef.current + 1) % currentMatches.length
-              : (selectedSuggestionIndexRef.current - 1 + currentMatches.length) % currentMatches.length;
-          selectedSuggestionIndexRef.current = nextIdx;
-          setSelectedSuggestionIndex(nextIdx);
-          return true;
-        }
-
-        // 2. Tab key completes active suggestion
         if (event.key === 'Tab' && !event.shiftKey) {
-          if (currentMatches.length > 0) {
-            event.preventDefault();
-            const chosen = currentMatches[selectedSuggestionIndexRef.current] || activeSuggestionRef.current || '';
-            commitSmartTypeChoice(view, chosen, false);
-            return true;
+          const { state } = view;
+          const { selection } = state;
+          const block = selection.$from.parent;
+          const blockType = block.type.name;
+          const text = block.textContent.trim();
+
+          // Transition autocomplete on Tab
+          if (blockType === 'transition' && text.length > 0) {
+            const match = STANDARD_TRANSITIONS.find((t) =>
+              t.toLowerCase().startsWith(text.toLowerCase())
+            );
+            if (match && match.toLowerCase() !== text.toLowerCase()) {
+              const from = selection.$from.start();
+              const to = selection.$from.end();
+              view.dispatch(state.tr.insertText(match, from, to));
+              setActiveSuggestion(null);
+              return true;
+            }
+          }
+
+          // Character autocomplete on Tab
+          if (blockType === 'character' && text.length > 0) {
+            const match = knownCharactersRef.current.find((c) =>
+              c.toLowerCase().startsWith(text.toLowerCase())
+            );
+            if (match && match.toLowerCase() !== text.toLowerCase()) {
+              const from = selection.$from.start();
+              const to = selection.$from.end();
+              view.dispatch(state.tr.insertText(match, from, to));
+              setActiveSuggestion(null);
+              return true;
+            }
+          }
+
+          // Scene Heading autocomplete on Tab — known headings first, then bare prefix
+          if (blockType === 'sceneHeading' && text.length > 0) {
+            const headingMatch = knownSceneHeadingsRef.current.find((h) =>
+              h.toLowerCase().startsWith(text.toLowerCase()) && h.toLowerCase() !== text.toLowerCase()
+            );
+            const prefixMatch = !headingMatch && !text.includes(' - ')
+              ? SLUGLINE_PREFIXES.find((p) =>
+                  p.toLowerCase().startsWith(text.toLowerCase()) && p.trim().toLowerCase() !== text.toLowerCase()
+                )
+              : undefined;
+            const target = headingMatch || prefixMatch;
+            if (target) {
+              const from = selection.$from.start();
+              const to = selection.$from.end();
+              view.dispatch(state.tr.insertText(target, from, to));
+              setActiveSuggestion(null);
+              return true;
+            }
           }
         }
-
-        // 3. Enter key completes suggestion and advances only when appropriate
-        if (event.key === 'Enter') {
-          if (currentMatches.length > 0) {
-            event.preventDefault();
-            const chosen = currentMatches[selectedSuggestionIndexRef.current] || activeSuggestionRef.current || '';
-            commitSmartTypeChoice(view, chosen, true);
-            return true;
-          }
-        }
-
         return false;
       },
     },
-    onSelectionUpdate: ({ editor }) => {
-      checkSmartType(editor);
-      if (onShowHeaderRef.current) {
-        onShowHeaderRef.current();
-      }
-      if (isMobileRef.current) {
-        scrollActiveLineIntoView();
-      }
-      const { selection } = editor.state;
-
-      // Persist cursor selection range keyed by document ID only when user has interacted (prevents initial pos 1 from overwriting saved cursor)
-      if (userInteractedRef.current && selection) {
-        try {
-          sessionStorage.setItem(cursorStorageKeyRef.current, String(selection.from));
-          localStorage.setItem(cursorStorageKeyRef.current, String(selection.from));
-        } catch {}
-      }
-      try {
-        const blockPos = selection.$from.before(1);
-        if (blockPos !== currentBlockPosRef.current) {
-          currentBlockPosRef.current = blockPos;
-          currentBlockFocusTextRef.current = selection.$from.parent?.textContent?.trim() || '';
-        }
-
-        if (onCursorPositionChangeRef.current) {
-          const currentBlockType = selection.$from.parent?.type?.name;
-          const currentText = selection.$from.parent?.textContent?.trim() || '';
-          let nearestHeading = '';
-          editor.state.doc.nodesBetween(0, selection.$from.pos, (node) => {
-            if (node.type.name === 'sceneHeading') {
-              nearestHeading = node.textContent.trim().toUpperCase();
-            }
-          });
-          onCursorPositionChangeRef.current({
-            sceneHeading: nearestHeading,
-            blockType: currentBlockType,
-            blockTextSnippet: currentText.slice(0, 60),
-          });
-        }
-      } catch {}
-    },
+    content: initialContent,
     onUpdate: ({ editor, transaction }) => {
-      if (!transaction.docChanged) return;
-      // Auto-tag revision asterisk ONLY if an existing line with text was modified
+      // Auto-tag revision asterisk if revision tracking is active
       if (isTrackingRef.current && transaction.docChanged) {
         const { selection } = editor.state;
         const currentBlock = selection.$from.parent;
-        const text = currentBlock?.textContent?.trim() || '';
-
-        // Empty lines must never have an asterisk
-        if (!text) {
-          if (currentBlock?.attrs?.revisionMark) {
-            setTimeout(() => {
-              editor.commands.updateAttributes(currentBlock.type.name, {
-                revisionMark: false,
-                revisionColor: null,
-              });
-            }, 0);
-          }
-        } else if (
-          // Only auto-mark if editing an EXISTING line that had text when focused
-          currentBlockFocusTextRef.current &&
-          currentBlockFocusTextRef.current !== text &&
-          !currentBlock.attrs.revisionMark &&
-          currentBlock.type.name !== 'doc'
-        ) {
+        if (currentBlock && !currentBlock.attrs.revisionMark && currentBlock.type.name !== 'doc') {
           setTimeout(() => {
             editor.commands.updateAttributes(currentBlock.type.name, {
               revisionMark: true,
@@ -777,518 +152,54 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         }, 30);
       }
 
-      checkSmartType(editor);
+      // Check SmartType suggestions
+      const { selection } = editor.state;
+      const block = selection.$from.parent;
+      const blockType = block.type.name;
+      const text = block.textContent.trim();
 
-      if (onUpdateRef.current) {
-        onUpdateRef.current(editor.getHTML(), editor.getJSON());
+      if (blockType === 'character' && text.length > 0) {
+        const match = knownCharactersRef.current.find((c) =>
+          c.toLowerCase().startsWith(text.toLowerCase()) && c.toLowerCase() !== text.toLowerCase()
+        );
+        setActiveSuggestion(match || null);
+      } else if (blockType === 'transition' && text.length > 0) {
+        const match = STANDARD_TRANSITIONS.find((t) =>
+          t.toLowerCase().startsWith(text.toLowerCase()) && t.toLowerCase() !== text.toLowerCase()
+        );
+        setActiveSuggestion(match || null);
+      } else if (blockType === 'sceneHeading' && text.length > 0) {
+        // First try known scene headings from the doc
+        const headingMatch = knownSceneHeadingsRef.current.find((h) =>
+          h.toLowerCase().startsWith(text.toLowerCase()) && h.toLowerCase() !== text.toLowerCase()
+        );
+        // Fall back to bare prefix suggestion (INT. / EXT. / INT/EXT.)
+        const prefixMatch = !headingMatch && !text.includes(' - ')
+          ? SLUGLINE_PREFIXES.find((p) =>
+              p.toLowerCase().startsWith(text.toLowerCase()) && p.trim().toLowerCase() !== text.toLowerCase()
+            )
+          : undefined;
+        setActiveSuggestion(headingMatch || prefixMatch || null);
+      } else {
+        setActiveSuggestion(null);
+      }
+
+      if (onUpdate) {
+        onUpdate(editor.getHTML(), editor.getJSON());
       }
     },
-  }, [ydoc, collabProvider, isEditable]);
+  });
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed) {
-      editor.setEditable(isEditable);
-    }
-  }, [editor, isEditable]);
-
-  useEffect(() => {
-    editorRef.current = editor;
     if (editor && onEditorReady) {
       onEditorReady(editor);
     }
   }, [editor, onEditorReady]);
 
-  const hasSeededRef = useRef(false);
-
-  useEffect(() => {
-    hasSeededRef.current = false;
-  }, [documentId]);
-
-  // Sync initial content when document loads cleanly, with fallback if collaborative WS cannot sync
-  useEffect(() => {
-    if (!editor || !initialContent || editor.isDestroyed) return;
-
-    if (ydoc && collabProvider) {
-      // In real-time collaboration, inspect Yjs fragment once synced or after a brief fallback timeout if WS is unavailable
-      const seedIfEmpty = () => {
-        if (editor.isDestroyed) return;
-        const fragment = ydoc.getXmlFragment('default');
-        if (fragment && fragment.length === 0 && initialContent) {
-          console.log('[OpenScript Collab] Empty Yjs document detected. Seeding initialContent template into editor.');
-          hasSeededRef.current = true;
-          editor.commands.setContent(initialContent);
-        } else if (fragment && fragment.length > 0) {
-          hasSeededRef.current = true;
-        }
-      };
-
-      if (collabProvider.isSynced) {
-        seedIfEmpty();
-        return;
-      }
-
-      if (typeof collabProvider.once === 'function') {
-        collabProvider.once('synced', seedIfEmpty);
-      } else {
-        collabProvider.on?.('synced', seedIfEmpty);
-      }
-      collabProvider.on?.('close', seedIfEmpty);
-      const fallbackTimer = window.setTimeout(seedIfEmpty, 350);
-
-      return () => {
-        window.clearTimeout(fallbackTimer);
-        try {
-          collabProvider.off?.('synced', seedIfEmpty);
-          collabProvider.off?.('close', seedIfEmpty);
-        } catch {}
-      };
-    }
-
-    const currentHtml = editor.getHTML();
-    if (initialContent && initialContent !== currentHtml && (!hasSeededRef.current || editor.isEmpty)) {
-      hasSeededRef.current = true;
-      editor.commands.setContent(initialContent);
-    }
-  }, [initialContent, editor, ydoc, collabProvider]);
-
-  // Dynamic Pagination & Physical Page Break Slicing
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-
-  const updatePagination = () => {
-    if (!editor || !editor.state) return;
-    const { doc, tr } = editor.state;
-    if (!doc || doc.childCount === 0) {
-      setTotalPages(1);
-      return;
-    }
-
-    // Standard screenplay page content: 54 lines per page (9 inches of Courier Prime text)
-    const PAGE_LINE_BUDGET = 54;
-    let accumulatedLines = 0;
-    let pageNum = 1;
-    let currentSceneNum = 1;
-    let sceneCounter = 0;
-    let previousSceneActId: string | null = null;
-    let hasChanges = false;
-
-    doc.forEach((node: any, offset: number) => {
-      let blockLines = 2;
-      const text = node.textContent || '';
-      const typeName = node.type.name;
-
-      if (typeName === 'sceneHeading') {
-        sceneCounter++;
-        const numAttr = node.attrs.sceneNumber;
-        if (numAttr) {
-          const parsed = parseInt(String(numAttr), 10);
-          currentSceneNum = !isNaN(parsed) && parsed > 0 ? parsed : sceneCounter;
-        } else {
-          currentSceneNum = sceneCounter;
-        }
-        blockLines = 3;
-      } else if (typeName === 'action') {
-        blockLines = Math.max(1, Math.ceil(text.length / 60)) + 1;
-      } else if (typeName === 'character') {
-        blockLines = 2;
-      } else if (typeName === 'parenthetical') {
-        blockLines = 1;
-      } else if (typeName === 'dialogue') {
-        blockLines = Math.max(1, Math.ceil(text.length / 35));
-      } else if (typeName === 'transition') {
-        blockLines = 2;
-      } else if (typeName === 'shot') {
-        blockLines = 2;
-      }
-
-      const actId = (sceneFolderMap && sceneFolderMap[currentSceneNum]) || 'unassigned';
-      const isVisible = !selectedActId || actId === selectedActId;
-
-      if (!isVisible) {
-        if (node.attrs.pageBreak !== null || node.attrs.actBreak !== null) {
-          tr.setNodeMarkup(offset, null, {
-            ...node.attrs,
-            pageBreak: null,
-            actBreak: null,
-          });
-          hasChanges = true;
-        }
-        return;
-      }
-
-      const isSceneHeading = typeName === 'sceneHeading';
-      const isShot = typeName === 'shot';
-      const isActBreak = isSceneHeading && previousSceneActId !== null && actId && actId !== 'unassigned' && previousSceneActId !== 'unassigned' && actId !== previousSceneActId;
-      if (isSceneHeading) {
-        previousSceneActId = actId;
-      }
-
-      // Widow/orphan protection: Headings and shots shouldn't sit alone at bottom of page
-      const isHeadingOrShot = isSceneHeading || isShot;
-      const budget = isHeadingOrShot && accumulatedLines > PAGE_LINE_BUDGET - 4 ? 0 : PAGE_LINE_BUDGET;
-
-      if ((isActBreak || accumulatedLines + blockLines > budget) && accumulatedLines > 0) {
-        pageNum++;
-        const pageStr = String(pageNum);
-        const actStr = isActBreak ? 'true' : null;
-
-        if (node.attrs.pageBreak !== pageStr || node.attrs.actBreak !== actStr) {
-          tr.setNodeMarkup(offset, null, {
-            ...node.attrs,
-            pageBreak: pageStr,
-            actBreak: actStr,
-          });
-          hasChanges = true;
-        }
-        accumulatedLines = blockLines;
-      } else {
-        if (node.attrs.pageBreak !== null || node.attrs.actBreak !== null) {
-          tr.setNodeMarkup(offset, null, {
-            ...node.attrs,
-            pageBreak: null,
-            actBreak: null,
-          });
-          hasChanges = true;
-        }
-        accumulatedLines += blockLines;
-      }
-    });
-
-    if (hasChanges) {
-      editor.view.dispatch(tr.setMeta('addToHistory', false));
-    }
-
-    const calculatedTotal = Math.max(1, pageNum);
-    setTotalPages(calculatedTotal);
-    if (onPageChange) {
-      onPageChange(currentPage, calculatedTotal);
-    }
-  };
-
-  const updatePaginationRef = useRef(updatePagination);
-  updatePaginationRef.current = updatePagination;
-
-  const paginationTimerRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (!editor) return;
-
-    const runPagination = () => {
-      if (paginationTimerRef.current) {
-        clearTimeout(paginationTimerRef.current);
-      }
-      // 300ms debounce: eliminates page jumping while typing by letting keystrokes flow smoothly
-      paginationTimerRef.current = setTimeout(() => updatePaginationRef.current(), 1000);
-    };
-
-    runPagination();
-    editor.on('update', runPagination);
-    editor.on('create', runPagination);
-
-    return () => {
-      if (paginationTimerRef.current) {
-        clearTimeout(paginationTimerRef.current);
-      }
-      editor.off('update', runPagination);
-      editor.off('create', runPagination);
-    };
-  }, [editor]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => updatePaginationRef.current(), 150);
-    return () => clearTimeout(timer);
-  }, [initialContent]);
-
-  useEffect(() => {
-    updatePaginationRef.current();
-  }, [selectedActId, sceneFolderMap]);
-
-  // Scroll Listener for Active Page Tracking
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!paperContainerRef.current) return;
-      const pageBreaks = Array.from(
-        paperContainerRef.current.querySelectorAll('[data-page-break]')
-      ) as HTMLElement[];
-
-      let activePage = 1;
-      const scrollThreshold = window.innerHeight * 0.35;
-
-      for (const el of pageBreaks) {
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= scrollThreshold) {
-          const num = parseInt(el.getAttribute('data-page-break') || '1', 10);
-          if (num > activePage) {
-            activePage = num;
-          }
-        }
-      }
-
-      // Height-based scroll fallback for rock-solid page tracking
-      const containerRect = paperContainerRef.current.getBoundingClientRect();
-      const scrollOffset = scrollThreshold - containerRect.top;
-      if (scrollOffset > 0) {
-        const pxPerPage = 11.0 * 96;
-        const estimated = Math.min(totalPages, Math.floor(scrollOffset / pxPerPage) + 1);
-        if (estimated > activePage) {
-          activePage = estimated;
-        }
-      }
-
-      setCurrentPage(activePage);
-      if (onPageChange) {
-        onPageChange(activePage, totalPages);
-      }
-
-      // Persist scroll offset keyed by document ID
-      if (isRestoredRef.current) {
-        const scrollContainerElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-        const currentTop = scrollContainerElem ? scrollContainerElem.scrollTop : window.scrollY;
-        if (scrollSaveTimerRef.current) {
-          clearTimeout(scrollSaveTimerRef.current);
-        }
-        scrollSaveTimerRef.current = setTimeout(() => {
-          try {
-            sessionStorage.setItem(scrollStorageKey, String(currentTop));
-            localStorage.setItem(scrollStorageKey, String(currentTop));
-          } catch {}
-        }, 150);
-      }
-    };
-
-    const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') || window;
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener('scroll', handleScroll);
-  }, [totalPages, onPageChange, scrollStorageKey]);
-
-  // Listen for user interaction to prioritize manual input over automatic restoration
-  useEffect(() => {
-    const handleUserInteraction = (e: Event) => {
-      if (e instanceof KeyboardEvent) {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F5' || e.key === 'Control' || e.key === 'Meta' || e.key === 'Shift') return;
-      }
-      userInteractedRef.current = true;
-      isRestoredRef.current = true;
-    };
-
-    window.addEventListener('wheel', handleUserInteraction, { passive: true });
-    window.addEventListener('touchstart', handleUserInteraction, { passive: true });
-    window.addEventListener('keydown', handleUserInteraction, { passive: true });
-
-    return () => {
-      window.removeEventListener('wheel', handleUserInteraction);
-      window.removeEventListener('touchstart', handleUserInteraction);
-      window.removeEventListener('keydown', handleUserInteraction);
-    };
-  }, []);
-
-  // Flush scroll and cursor to storage on beforeunload or component unmount
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (!isRestoredRef.current) return;
-      const scrollElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-      if (scrollElem) {
-        try {
-          sessionStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
-          localStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
-        } catch {}
-      }
-      if (userInteractedRef.current && editorRef.current && !editorRef.current.isDestroyed) {
-        try {
-          const pos = editorRef.current.state.selection.from;
-          if (pos > 1) {
-            sessionStorage.setItem(cursorStorageKey, String(pos));
-            localStorage.setItem(cursorStorageKey, String(pos));
-          }
-        } catch {}
-      }
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (isRestoredRef.current && userInteractedRef.current) {
-        const scrollElem = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-        if (scrollElem) {
-          try {
-            sessionStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
-            localStorage.setItem(scrollStorageKey, String(scrollElem.scrollTop));
-          } catch {}
-        }
-        if (editorRef.current && !editorRef.current.isDestroyed) {
-          try {
-            const pos = editorRef.current.state.selection.from;
-            if (pos > 1) {
-              sessionStorage.setItem(cursorStorageKey, String(pos));
-              localStorage.setItem(cursorStorageKey, String(pos));
-            }
-          } catch {}
-        }
-      }
-      if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
-      if (cursorSaveTimerRef.current) clearTimeout(cursorSaveTimerRef.current);
-    };
-  }, [scrollStorageKey, cursorStorageKey]);
-
-  // Restore scroll position and cursor selection once editor is ready and content is mounted
-  useEffect(() => {
-    if (!editor) return;
-
-    const savedScrollStr = sessionStorage.getItem(scrollStorageKey) ||
-                           localStorage.getItem(scrollStorageKey);
-    const savedCursorStr = sessionStorage.getItem(cursorStorageKey) ||
-                           localStorage.getItem(cursorStorageKey);
-
-    const targetScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
-    const targetCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
-
-    const focusEditor = (): boolean => {
-      if (!editor || editor.isDestroyed) return false;
-      try {
-        const docSize = editor.state.doc.content.size;
-
-        if (targetCursor !== null && !isNaN(targetCursor) && targetCursor > 1) {
-          if (docSize < targetCursor) {
-            // Document content has not finished parsing or syncing yet; wait for it instead of resetting to line 1!
-            return false;
-          }
-          const safePos = Math.min(targetCursor, Math.max(1, docSize - 1));
-          editor.commands.setTextSelection(safePos);
-        }
-
-        const dom = editor.view?.dom;
-        if (dom && typeof dom.focus === 'function') {
-          dom.focus({ preventScroll: true });
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    let attempts = 0;
-    const maxAttempts = 15;
-    let restoreTimer: any = null;
-
-    const attemptRestore = () => {
-      attempts++;
-
-      const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-      let scrollSatisfied = false;
-
-      if (scrollContainer && targetScroll > 0) {
-        scrollContainer.scrollTop = targetScroll;
-        const maxScroll = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
-        if (Math.abs(scrollContainer.scrollTop - targetScroll) <= 5 || (maxScroll > 0 && Math.abs(scrollContainer.scrollTop - maxScroll) <= 5 && attempts >= 4)) {
-          scrollSatisfied = true;
-        }
-      } else {
-        scrollSatisfied = true;
-      }
-
-      const cursorSatisfied = focusEditor();
-
-      if ((scrollSatisfied && (cursorSatisfied || attempts >= maxAttempts)) || attempts >= maxAttempts) {
-        // Trigger page tracking and finalize restoration
-        if (scrollContainer) {
-          scrollContainer.dispatchEvent(new Event('scroll'));
-        }
-        focusEditor();
-        setTimeout(() => {
-          focusEditor();
-          isRestoredRef.current = true;
-        }, 80);
-      } else {
-        restoreTimer = setTimeout(attemptRestore, 50);
-      }
-    };
-
-    restoreTimer = setTimeout(attemptRestore, 20);
-
-    return () => {
-      if (restoreTimer) clearTimeout(restoreTimer);
-    };
-  }, [editor, scrollStorageKey, cursorStorageKey]);
-
-  // If collaborative provider syncs or updates after mount, re-apply the writer's position
-  useEffect(() => {
-    if (!collabProvider || !editor) return;
-    const handleCollabSync = () => {
-      const savedScrollStr = sessionStorage.getItem(scrollStorageKey) || localStorage.getItem(scrollStorageKey);
-      const savedCursorStr = sessionStorage.getItem(cursorStorageKey) || localStorage.getItem(cursorStorageKey);
-      const tScroll = savedScrollStr ? parseFloat(savedScrollStr) : 0;
-      const tCursor = savedCursorStr ? parseInt(savedCursorStr, 10) : null;
-
-      const scrollContainer = paperContainerRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-      if (scrollContainer && tScroll > 0) {
-        scrollContainer.scrollTop = tScroll;
-      }
-
-      if (tCursor !== null && !isNaN(tCursor) && tCursor > 1 && !editor.isDestroyed) {
-        const docSize = editor.state.doc.content.size;
-        if (docSize >= tCursor) {
-          const safePos = Math.min(tCursor, Math.max(1, docSize - 1));
-          editor.commands.setTextSelection(safePos);
-          const dom = editor.view?.dom;
-          if (dom && typeof dom.focus === 'function') {
-            dom.focus({ preventScroll: true });
-          }
-        }
-      }
-    };
-
-    if (collabProvider.isSynced) {
-      setTimeout(handleCollabSync, 100);
-    }
-    collabProvider.on('synced', handleCollabSync);
-    return () => {
-      collabProvider.off('synced', handleCollabSync);
-    };
-  }, [collabProvider, editor, scrollStorageKey, cursorStorageKey]);
-
-  // Global typing catcher: If user begins typing after page reload, immediately focus the editor and accept the keystrokes without needing a mouse click
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (!editor || editor.isDestroyed) return;
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      const activeEl = document.activeElement;
-      const isInput = activeEl instanceof HTMLInputElement ||
-                      activeEl instanceof HTMLTextAreaElement ||
-                      activeEl?.getAttribute('contenteditable') === 'true';
-      if (isInput) return;
-      if (activeEl?.closest('[role="dialog"]') || document.querySelector('[role="dialog"]')) return;
-
-      if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
-        const dom = editor.view?.dom;
-        if (dom && typeof dom.focus === 'function') {
-          dom.focus({ preventScroll: true });
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [editor]);
-
-  // Font loading & resize pagination triggers
-  useEffect(() => {
-    if (typeof document !== 'undefined' && 'fonts' in document) {
-      document.fonts.ready.then(() => {
-        updatePaginationRef.current();
-      });
-    }
-    const handleResize = () => {
-      updatePaginationRef.current();
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   // Extract known characters in the script for autocomplete
   const knownCharacters = useMemo(() => {
-    if (!editor) return initialKnownChars;
-    const characters = new Set<string>(initialKnownChars);
+    if (!editor) return ['MAYA'];
+    const characters = new Set<string>();
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'character') {
         const text = node.textContent.trim().toUpperCase().replace(/\s*\(.*\)$/, '');
@@ -1298,33 +209,32 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     const list = Array.from(characters);
     knownCharactersRef.current = list;
     return list;
-  }, [editor?.state.doc, initialKnownChars]);
+  }, [editor?.state.doc]);
 
-  useMemo(() => {
-    if (!editor?.state?.doc) return [];
-    const locations = new Set<string>();
-    editor.state.doc.descendants((node: any) => {
+  // Extract known scene headings for SmartType autocomplete
+  const knownSceneHeadings = useMemo(() => {
+    if (!editor) return [];
+    const headings = new Set<string>();
+    editor.state.doc.descendants((node) => {
       if (node.type.name === 'sceneHeading') {
-        const text = node.textContent.trim();
-        const prefix = SLUGLINE_PREFIXES.find((p) => text.toUpperCase().startsWith(p.toUpperCase()));
-        if (prefix) {
-          const afterPrefix = text.slice(prefix.length).trim();
-          const dashIdx = afterPrefix.indexOf(' - ');
-          const loc = dashIdx !== -1 ? afterPrefix.slice(0, dashIdx).trim() : afterPrefix;
-          if (loc.length > 1) {
-            locations.add(loc.toUpperCase());
-          }
-        }
+        const text = node.textContent.trim().toUpperCase();
+        if (text) headings.add(text);
       }
     });
-    const list = Array.from(locations);
-    knownLocationsRef.current = list;
+    const list = Array.from(headings);
+    knownSceneHeadingsRef.current = list;
     return list;
   }, [editor?.state.doc]);
 
   const handleApplySuggestion = (suggestion: string) => {
     if (!editor) return;
-    commitSmartTypeChoice(editor.view, suggestion, true);
+    const { state } = editor;
+    const { selection } = state;
+    const from = selection.$from.start();
+    const to = selection.$from.end();
+    editor.view.dispatch(state.tr.insertText(suggestion, from, to));
+    editor.commands.focus();
+    setActiveSuggestion(null);
   };
 
   const handleInsertDualDialogue = () => {
@@ -1357,16 +267,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const isCurrentBlockMarked = Boolean(currentSelectionParent.attrs.revisionMark);
 
   return (
-    <div className={`flex flex-col items-center w-full min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}>
-      
-      {/* Dynamic Act Filter Isolation Styles */}
-      {selectedActId && (
-        <style>{`
-          .act-filter-active [data-act-id]:not([data-act-id="${selectedActId}"]) {
-            display: none !important;
-          }
-        `}</style>
-      )}
+    <div className="flex flex-col items-center w-full">
       {/* Dynamic Dialogue Isolator Styles */}
       {isolatedCharacter && (
         <style>{`
@@ -1387,350 +288,118 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         `}</style>
       )}
 
-      {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Island (Issue #33) */}
-      {canEditScreenplay(currentUserRole) && !isFocusMode && (
-        isMobile ? (
-          <div 
-            data-tour="format-bar"
-            data-testid="mobile-keyboard-accessory-toolbar"
-            style={{
-              position: 'fixed',
-              left: 0,
-              right: 0,
-              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
-              zIndex: 40,
-              transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
-              opacity: isToolbarVisible ? 1 : 0,
-              pointerEvents: isToolbarVisible ? 'auto' : 'none',
-              transition: 'bottom 0.15s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
-            }}
-            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-[#272b38] shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 pt-2 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
-          >
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 px-1 touch-pan-x">
-              {[
-                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
-                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
-                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
-                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
-                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
-                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
-                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
-              ].map(({ type, label, short, shortcut }) => {
-                const isActive = activeNodeType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    data-testid={`mobile-format-${type}`}
-                    onClick={() => {
-                      triggerHaptic(10);
-                      editor.chain().focus().setNode(type).run();
-                      setTimeout(scrollActiveLineIntoView, 50);
-                    }}
-                    title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                    className={`min-h-[44px] min-w-[50px] px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
-                      isActive
-                        ? 'bg-gradient-to-r from-amber-500 to-amber-400 text-black font-extrabold shadow-lg shadow-amber-500/30 border border-amber-300 ring-1 ring-amber-400/50'
-                        : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
-                    }`}
-                  >
-                    <span>{short}</span>
-                  </button>
-                );
-              })}
-
-              <div className="h-6 w-[1px] bg-[#272b3a] mx-1 shrink-0" />
-
-              {/* Dual Dialogue Quick Insert */}
+      {/* 1. Professional Studio Element Ribbon */}
+      <div className="no-print sticky top-0 z-10 w-full max-w-[8.5in] mb-4 bg-[#111317]/95 backdrop-blur-md border border-[#22252e] rounded-xl px-2.5 py-1.5 flex items-center justify-between shadow-lg">
+        <div className="flex items-center gap-1.5 no-scrollbar">
+          {[
+            { type: 'sceneHeading', label: 'Scene Heading', shortcut: '1' },
+            { type: 'action', label: 'Action', shortcut: '2' },
+            { type: 'character', label: 'Character', shortcut: '3' },
+            { type: 'parenthetical', label: 'Parenthetical', shortcut: '4' },
+            { type: 'dialogue', label: 'Dialogue', shortcut: '5' },
+            { type: 'transition', label: 'Transition', shortcut: '6' },
+          ].map(({ type, label, shortcut }) => {
+            const isActive = activeNodeType === type;
+            return (
               <button
-                type="button"
-                data-testid="mobile-format-dual"
-                onClick={() => {
-                  triggerHaptic(10);
-                  handleInsertDualDialogue();
-                  setTimeout(scrollActiveLineIntoView, 50);
-                }}
-                className="min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 shrink-0 cursor-pointer active:scale-95 touch-manipulation"
-                title="Insert Dual Dialogue (Simultaneous Speech Columns)"
-              >
-                <Columns className="w-3.5 h-3.5 text-amber-400" />
-                <span>Dual</span>
-              </button>
-
-              {/* Revision Asterisk Toggle */}
-              <button
-                type="button"
-                data-testid="mobile-format-revision"
-                onClick={() => {
-                  triggerHaptic(10);
-                  editor.chain().focus().updateAttributes(activeNodeType, {
-                    revisionMark: !isCurrentBlockMarked,
-                    revisionColor: activeRevisionColor,
-                  }).run();
-                }}
-                className={`min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
-                  isCurrentBlockMarked
-                    ? 'bg-red-500/25 text-red-300 border border-red-500/50 shadow-md font-bold'
-                    : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
+                key={type}
+                onClick={() => editor.chain().focus().setNode(type).run()}
+                title={`Shortcut: Ctrl+${shortcut} / ⌘${shortcut}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center gap-2 whitespace-nowrap ${
+                  isActive
+                    ? 'bg-[#1e222b] text-white font-semibold border border-amber-500/40 shadow-sm'
+                    : 'text-gray-400 hover:text-gray-200 hover:bg-[#181a20]'
                 }`}
-                title="Toggle revision asterisk (*) on current block"
               >
-                <span className="text-red-400 font-bold text-base leading-none">*</span>
-                <span>Rev</span>
+                <span className={isActive ? 'text-amber-400' : 'text-gray-400'}>
+                  {label}
+                </span>
+                <span className="text-[10px] text-gray-500 font-sans opacity-70">
+                  ⌘{shortcut}
+                </span>
               </button>
-            </div>
-          </div>
-        ) : (
-          <div 
-            data-tour="format-bar" 
-            style={{
-              position: 'fixed',
-              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-              top: isHeaderVisible ? 66 : 14,
-              transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
-              opacity: isToolbarVisible ? 1 : 0,
-              pointerEvents: isToolbarVisible ? 'auto' : 'none',
-              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
-              zIndex: 35,
-            }}
-            className="no-print select-none"
+            );
+          })}
+
+          {/* Dual Dialogue Quick Insert */}
+          <button
+            onClick={handleInsertDualDialogue}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 text-gray-400 hover:text-gray-200 hover:bg-[#181a20]"
+            title="Insert Dual Dialogue (Simultaneous Speech Columns)"
           >
-            <div className="bg-[#13151b]/95 backdrop-blur-md border border-[#272b38] rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 flex items-center gap-1 max-w-[96vw] overflow-x-auto scrollbar-none">
-              {[
-                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
-                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
-                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
-                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
-                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
-                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
-                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
-              ].map(({ type, label, short, shortcut }) => {
-                const isActive = activeNodeType === type;
-                return (
-                  <button
-                    key={type}
-                    onClick={() => editor.chain().focus().setNode(type).run()}
-                    title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1 sm:gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
-                      isActive
-                        ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/50 shadow-sm'
-                        : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
-                    }`}
-                  >
-                    <span className={isActive ? 'text-amber-400 font-semibold' : 'text-gray-300'}>
-                      <span className="hidden sm:inline">{label}</span>
-                      <span className="sm:hidden">{short}</span>
-                    </span>
-                    <span className="hidden sm:inline text-[10px] text-gray-500 font-sans opacity-70">
-                      ⌘{shortcut}
-                    </span>
-                  </button>
-                );
-              })}
+            <Columns className="w-3.5 h-3.5 text-amber-500/80" />
+            <span className="hidden sm:inline">Dual</span>
+          </button>
 
-              <div className="h-4 w-[1px] bg-[#272b3a] mx-1" />
+          <div className="h-4 w-[1px] bg-[#2a2d37] mx-1" />
 
-              {/* Dual Dialogue Quick Insert */}
-              <button
-                onClick={handleInsertDualDialogue}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-[#1a1d26] whitespace-nowrap"
-                title="Insert Dual Dialogue (Simultaneous Speech Columns)"
-              >
-                <Columns className="w-3.5 h-3.5 text-amber-500/80" />
-                <span>Dual</span>
-              </button>
-
-              {/* Revision Asterisk Toggle */}
-              <button
-                onClick={() => {
-                  editor.chain().focus().updateAttributes(activeNodeType, {
-                    revisionMark: !isCurrentBlockMarked,
-                    revisionColor: activeRevisionColor,
-                  }).run();
-                }}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                  isCurrentBlockMarked
-                    ? 'bg-red-500/20 text-red-300 border border-red-500/40 shadow-sm font-semibold'
-                    : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
-                }`}
-                title="Toggle revision asterisk (*) on current block (Alt+T)"
-              >
-                <span className="text-red-400 font-bold text-sm leading-none">*</span>
-                <span>Revision</span>
-              </button>
-            </div>
-          </div>
-        )
-      )}
-
-      {/* Read-Only Mode Banner for Readers, Commenters and Guests */}
-      {!canEditScreenplay(currentUserRole) && !isFocusMode && (
-        isMobile ? (
-          <div
-            data-testid="mobile-readonly-banner"
-            style={{
-              position: 'fixed',
-              left: 0,
-              right: 0,
-              bottom: 0,
-              zIndex: 40,
+          {/* Hollywood Revision Asterisk Toggle */}
+          <button
+            onClick={() => {
+              editor.chain().focus().updateAttributes(activeNodeType, {
+                revisionMark: !isCurrentBlockMarked,
+                revisionColor: activeRevisionColor,
+              }).run();
             }}
-            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-amber-500/30 shadow-2xl px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 ${
+              isCurrentBlockMarked
+                ? 'bg-red-500/20 text-red-300 border border-red-500/40 shadow-sm'
+                : 'text-gray-400 hover:text-gray-200 hover:bg-[#181a20]'
+            }`}
+            title="Toggle Hollywood revision asterisk (*) on current block"
           >
-            <Eye className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-xs font-mono font-semibold text-amber-300">
-              Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
-            </span>
-          </div>
-        ) : (
-          <div 
-            style={{
-              position: 'fixed',
-              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-              top: isHeaderVisible ? 66 : 14,
-              transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
-              opacity: isToolbarVisible ? 1 : 0,
-              pointerEvents: isToolbarVisible ? 'auto' : 'none',
-              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
-              zIndex: 35,
-            }}
-            className="no-print select-none"
-          >
-            <div className="bg-[#13151b]/95 backdrop-blur-md border border-amber-500/30 rounded-2xl px-4 py-2 shadow-2xl shadow-black/80 flex items-center gap-2.5">
-              <Eye className="w-4 h-4 text-amber-400" />
-              <span className="text-xs font-mono font-semibold text-amber-300">
-                Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
-              </span>
-              <span className="text-[11px] text-gray-400 font-sans border-l border-white/10 pl-2.5">
-                {currentUserRole === 'commenter' ? 'You can highlight text to add notes & feedback' : 'Document editing is restricted'}
-              </span>
-            </div>
-          </div>
-        )
-      )}
-
-      {/* Mobile Horizontal SmartType Suggestion Ribbon (Figma Artboard 4:83 - Issue #34) */}
-      {isMobile && activeSuggestion && matchedSuggestions.length > 0 && (
-        <div
-          data-testid="mobile-smarttype-ribbon"
-          style={{
-            position: 'fixed',
-            left: 0,
-            right: 0,
-            bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
-            zIndex: 42,
-            transition: 'bottom 0.15s ease-out',
-          }}
-          className="no-print select-none bg-[#10131d]/95 backdrop-blur-xl border-t border-b border-amber-500/25 shadow-[0_-6px_25px_rgba(0,0,0,0.7)] px-2 py-1.5"
-        >
-          <div className="flex items-center gap-1.5">
-            {/* Suggestion Type Badge & Dismiss */}
-            <div className="flex items-center gap-1 shrink-0 pl-1 pr-1.5 border-r border-white/10">
-              <span className="flex items-center gap-1 text-[10px] font-mono font-semibold text-amber-400">
-                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
-                <span className="hidden xs:inline">{currentSuggestionType.replace(' Match', '')}</span>
-              </span>
-              <button
-                type="button"
-                data-testid="mobile-smarttype-dismiss"
-                onClick={() => {
-                  triggerHaptic(5);
-                  clearSmartTypeSuggestions();
-                }}
-                className="p-1 rounded-full text-gray-400 hover:text-white active:bg-white/10 cursor-pointer"
-                title="Dismiss suggestions"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-
-            {/* Horizontal Scrollable Chips Carousel */}
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 touch-pan-x flex-1">
-              {matchedSuggestions.map((suggestion, idx) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  data-testid={`mobile-smarttype-chip-${idx}`}
-                  onClick={() => {
-                    triggerHaptic(10);
-                    handleApplySuggestion(suggestion);
-                    setTimeout(scrollActiveLineIntoView, 60);
-                  }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation whitespace-nowrap shadow-sm ${
-                    idx === 0
-                      ? 'bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-amber-500/15 text-amber-200 border border-amber-400/60 shadow-amber-500/10 font-bold ring-1 ring-amber-400/30'
-                      : 'bg-[#1a1e2b] text-gray-200 border border-white/10 hover:border-white/20 active:bg-[#252c3f]'
-                  }`}
-                >
-                  {getSuggestionIcon(currentSuggestionType)}
-                  <span>{suggestion}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+            <span className="text-red-400 font-bold text-sm leading-none">*</span>
+            <span>Revision</span>
+          </button>
         </div>
-      )}
 
-      {/* Desktop Floating SmartType Autocomplete Popup positioned right at the typing cursor */}
-      {!isMobile && activeSuggestion && (
-        <div
-          data-smarttype-popup="true"
-          data-floating-ui="true"
-          style={{
-            position: 'fixed',
-            top: suggestionCoords ? Math.min(window.innerHeight - 150, suggestionCoords.top) : 100,
-            left: suggestionCoords ? Math.max(20, Math.min(window.innerWidth - 240, suggestionCoords.left - 20)) : '50%',
-            transform: suggestionCoords ? undefined : 'translateX(-50%)',
-            zIndex: 60,
-          }}
-          className="no-print animate-fadeIn select-none"
-        >
-          <div className="bg-[#141720]/95 backdrop-blur-md border border-amber-500/50 rounded-xl shadow-2xl p-1.5 flex flex-col gap-1 min-w-[220px]">
-            <div className="flex items-center justify-between px-2 py-0.5 border-b border-[#252836] text-[10px] font-mono text-gray-400">
-              <span className="flex items-center gap-1 text-amber-400 font-semibold">
-                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" /> {currentSuggestionType}
-              </span>
-              <div className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 bg-[#0d0e13] rounded border border-[#2e3342] text-amber-300 text-[9px] shadow-sm">Tab ⇥</kbd>
-                <span className="text-[9px] text-gray-500">or</span>
-                <kbd className="px-1.5 py-0.5 bg-[#0d0e13] rounded border border-[#2e3342] text-amber-300 text-[9px] shadow-sm">Enter ⏎</kbd>
-              </div>
-            </div>
+        <div className="hidden lg:flex items-center gap-3 text-[11px] text-gray-400 font-mono pr-1">
+          {isTypewriterMode && (
+            <span className="text-[10px] text-amber-400/90 font-mono bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
+              Typewriter Mode
+            </span>
+          )}
+          {isScriptLocked && (
+            <span className="flex items-center gap-1 text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+              <Lock className="w-3 h-3" />
+              <span>Locked Script</span>
+            </span>
+          )}
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 bg-[#1a1c22] rounded border border-[#2b2e38] text-gray-300 text-[10px]">Tab</kbd>
+            <span className="text-gray-500">cycle</span>
+          </span>
+          <span className="text-gray-600">·</span>
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 bg-[#1a1c22] rounded border border-[#2b2e38] text-gray-300 text-[10px]">Enter</kbd>
+            <span className="text-gray-500">advance</span>
+          </span>
+        </div>
+      </div>
 
-            <div className="flex flex-col gap-0.5 max-h-36 overflow-y-auto">
-              {matchedSuggestions.map((suggestion, idx) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleApplySuggestion(suggestion);
-                  }}
-                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all text-left ${
-                    idx === selectedSuggestionIndex
-                      ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm'
-                      : 'text-gray-300 hover:bg-[#1e222d] hover:text-white'
-                  }`}
-                >
-                  <span className="font-semibold">{suggestion}</span>
-                  {idx === selectedSuggestionIndex && (
-                    <span className="text-[10px] text-amber-400/90 font-sans">press Enter ⏎</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
+      {/* SmartType Suggestion Floating Pill (Stories #9, #24, #27) */}
+      {activeSuggestion && (
+        <div className="no-print w-full max-w-[8.5in] mb-3 flex items-center justify-start animate-fadeIn">
+          <button
+            onClick={() => handleApplySuggestion(activeSuggestion)}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181b22] hover:bg-[#20242e] border border-amber-500/40 text-amber-300 text-xs font-mono shadow-xl transition-all"
+            title="Click or press Tab to complete"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+            <span>Suggestion: <strong>{activeSuggestion}</strong></span>
+            <kbd className="ml-1.5 px-1.5 py-0.5 bg-[#111215] text-[10px] text-gray-400 rounded border border-[#2f3542]">Tab ⇥</kbd>
+          </button>
         </div>
       )}
 
       {/* 2. Industry Standard Title Page (if enabled) */}
-      {metadata?.showTitlePage && !selectedActId && (
-        <div className="screenplay-page screenplay-title-page font-screenplay select-text mb-8 relative flex flex-col justify-between print:break-after-page shadow-2xl">
+      {metadata?.showTitlePage && (
+        <div className="screenplay-page font-screenplay select-text mb-8 relative flex flex-col justify-between print:break-after-page shadow-2xl">
           {metadata.showWatermark && metadata.watermarkText && (
             <div className="screenplay-watermark">{metadata.watermarkText}</div>
           )}
-          <div className="mt-[3.5in] flex flex-col items-center gap-6 text-center w-full">
-            <h1 className="text-xl font-bold uppercase tracking-wider font-screenplay text-black">
+          <div className="mt-[3.0in] flex flex-col items-center gap-6 text-center">
+            <h1 className="text-xl font-bold uppercase underline tracking-wider font-screenplay text-black">
               {metadata.title || 'UNTITLED SCREENPLAY'}
             </h1>
             <div className="text-sm italic text-gray-700">
@@ -1746,9 +415,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             )}
           </div>
 
-          <div className="mt-auto w-full flex justify-between items-end text-[10pt] text-gray-700 pb-4 pt-4">
+          <div className="mt-auto w-full flex justify-between items-end text-[10pt] text-gray-700 pb-4 border-t border-gray-100 pt-4">
             <div className="whitespace-pre-line text-left leading-relaxed">
-              {metadata.contact || ''}
+              {metadata.contact || 'SSN Pictures\ncontact@ssnpictures.in'}
             </div>
             <div className="text-right leading-relaxed">
               <div className="font-semibold text-gray-900">{metadata.draftLabel || 'First Draft'}</div>
@@ -1758,213 +427,24 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         </div>
       )}
 
-      
-      {!isFocusMode && (currentUserRole === 'guest' || currentUserRole === 'commenter') && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs text-purple-300 font-mono no-print">
-          <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-purple-400" />
-            <span>Viewing in Guest Mode — Screenplay is in Comment-Only mode. Highlighting text allows adding ScriptNotes.</span>
-          </div>
-        </div>
-      )}
-
-      {!isFocusMode && currentUserRole === 'reader' && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between text-xs text-red-300 font-mono no-print">
-          <div className="flex items-center gap-2">
-            <Eye className="w-4 h-4 text-red-400" />
-            <span>Viewing in Read-Only Mode (Reader Role) — Editing and formatting controls are disabled.</span>
-          </div>
-        </div>
-      )}
-
       {/* 3. Authentic Screenplay Paper Canvas */}
-      
-      {/* Active Act Focus Banner */}
-      {selectedActId && (
-        <div className="no-print w-full max-w-[8.5in] mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-between text-xs font-mono shadow-xl shadow-amber-500/5 select-none animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-2.5 text-amber-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-md shadow-amber-400/50" />
-            <span>
-              Focused View: <strong className="text-white uppercase font-bold tracking-wide">
-                {folders.find((f: { id: string; name: string }) => f.id === selectedActId)?.name || (selectedActId === 'unassigned' ? 'Unassigned Scenes' : selectedActId)}
-              </strong>
-            </span>
-          </div>
-          {onClearActFilter && (
-            <button
-              onClick={onClearActFilter}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#181a22] hover:bg-[#232736] text-amber-400 hover:text-amber-300 border border-amber-500/40 text-xs font-bold transition-all shadow-sm"
-              title="Return to viewing the full screenplay across all acts"
-            >
-              <span>Show All Acts</span>
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      )}
-      <div 
-        ref={paperContainerRef} 
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          const markerBlock = target?.closest('.revision-marker');
-          if (markerBlock && onOpenSceneTakesForBlock) {
-            const rect = markerBlock.getBoundingClientRect();
-            // If click was near the right margin (asterisk zone)
-            if (e.clientX >= rect.right - 60) {
-              e.stopPropagation();
-              onOpenSceneTakesForBlock(markerBlock.textContent || '');
-            }
-          }
-        }}
-        style={{
-          minHeight: `${Math.max(1, totalPages) * 11.0}in`,
-          height: 'auto',
-          backgroundColor: '#ffffff',
-          color: '#000000',
-          paddingBottom: isMobile ? (activeSuggestion && matchedSuggestions.length > 0 ? 'calc(9.5rem + env(safe-area-inset-bottom, 16px))' : 'calc(6rem + env(safe-area-inset-bottom, 16px))') : undefined,
-        }}
-        data-tour="paper-canvas"
-        className={`screenplay-page font-screenplay select-text relative shrink-0 shadow-2xl ${isolatedCharacter ? 'isolating-active' : ''} ${selectedActId ? 'act-filter-active' : ''}`}
-      >
-        {(metadata?.showWatermark && metadata?.watermarkText) ? (
+      <div className={`screenplay-page font-screenplay select-text relative ${isolatedCharacter ? 'isolating-active' : ''}`}>
+        {metadata?.showWatermark && metadata?.watermarkText && (
           <div className="screenplay-watermark">{metadata.watermarkText}</div>
-        ) : isWatermarkRequired(currentUserRole) ? (
-          <div className="screenplay-watermark">CONFIDENTIAL • FOR CAST/CREW READING ONLY</div>
-        ) : null}
+        )}
 
         {/* Page Top Running Header */}
-        {!isFocusMode && (
-          <div className="text-right text-[10pt] text-gray-400 mb-6 border-b border-gray-100 pb-2 select-none no-print flex justify-between items-center">
-            <span className="italic uppercase">
-              {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
-            </span>
-            <span className="font-mono text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded border border-gray-200">
-              Page {currentPage} of {totalPages}
-            </span>
-          </div>
-        )}
+        <div className="text-right text-[10pt] text-gray-400 mb-6 border-b border-gray-100 pb-2 select-none no-print flex justify-between">
+          <span className="italic uppercase">
+            {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
+          </span>
+          <span>1.</span>
+        </div>
 
         {/* Tiptap Screenplay Content */}
         <EditorContent editor={editor} />
       </div>
-
-      {/* Floating Selection -> Add ScriptNote Action Trigger */}
-      {selectionCoords && canAddNotes(currentUserRole) && (
-        <div
-          data-floating-ui="true"
-          style={{
-            position: 'fixed',
-            top: selectionCoords.top,
-            left: selectionCoords.left,
-            transform: 'translateX(-50%)',
-            zIndex: 65,
-          }}
-          className="no-print animate-in fade-in zoom-in-95 duration-100 select-none pointer-events-auto"
-        >
-          {!isCommentInputOpen ? (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                setIsCommentInputOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#12141a] hover:bg-[#1c1f28] text-amber-300 border border-amber-500/50 rounded-full shadow-2xl text-xs font-mono font-bold tracking-wide transition-transform hover:scale-105 active:scale-95 ring-2 ring-black/50"
-            >
-              <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-              <span>Add Note</span>
-            </button>
-          ) : (
-            <div 
-              onMouseDown={(e) => e.stopPropagation()}
-              className="w-80 p-3.5 bg-[#12141a]/95 backdrop-blur-md border border-amber-500/50 rounded-2xl shadow-2xl flex flex-col gap-2.5 animate-in fade-in duration-150"
-            >
-              <div className="flex items-center justify-between border-b border-[#222530] pb-2">
-                <span className="text-[11px] font-mono font-bold text-amber-400 flex items-center gap-1">
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>ScriptNote on Selection</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCommentInputOpen(false);
-                    setSelectionCoords(null);
-                  }}
-                  className="text-gray-400 hover:text-white text-xs px-1"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Quoted Text Preview */}
-              <div className="text-[11px] font-mono text-gray-300 italic bg-[#0c0d11] p-2 rounded-lg border border-[#232733] max-h-16 overflow-y-auto line-clamp-2">
-                "{selectedTextSnippet}"
-              </div>
-
-              {/* Category Selector */}
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-mono text-gray-400">Category:</span>
-                <select
-                  value={inlineCommentCategory}
-                  onChange={(e) => setInlineCommentCategory(e.target.value as ScriptNoteCategory)}
-                  className="px-2 py-0.5 bg-[#0e1014] border border-[#2b303d] rounded text-[11px] text-amber-300 font-mono focus:outline-none"
-                >
-                  <option value="general">General</option>
-                  <option value="dialogue">Dialogue</option>
-                  <option value="action">Action</option>
-                  <option value="production">Production</option>
-                  <option value="director">Director</option>
-                  <option value="legal">Legal</option>
-                </select>
-              </div>
-
-              {/* Comment Input */}
-              <textarea
-                value={inlineCommentText}
-                onChange={(e) => setInlineCommentText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handlePostInlineNote();
-                  }
-                  if (e.key === 'Escape') {
-                    setIsCommentInputOpen(false);
-                    setSelectionCoords(null);
-                  }
-                }}
-                autoFocus
-                placeholder="Type your note or feedback (Enter to post)..."
-                rows={2}
-                className="w-full px-2.5 py-1.5 bg-[#0e1014] border border-[#2b303d] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/60 resize-none font-sans"
-              />
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[9px] text-gray-500 font-mono">Press Enter to save</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCommentInputOpen(false);
-                      setSelectionCoords(null);
-                    }}
-                    className="px-2 py-1 text-xs text-gray-400 hover:text-white rounded"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePostInlineNote()}
-                    disabled={!inlineCommentText.trim()}
-                    className="px-3 py-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-black text-xs font-mono font-bold rounded-lg shadow transition-all"
-                  >
-                    Post Note
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
     </div>
   );
 };
+
