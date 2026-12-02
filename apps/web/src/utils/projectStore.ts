@@ -169,6 +169,8 @@ const SESSION_DOC_KEY_PREFIXES = [
   'openscript_scene_folders_',
   'openscript_scene_folder_map_',
   'openscript_beat_summaries_',
+  'openscript_beat_graph_pos_',
+  'openscript_beat_graph_edges_',
   'openscript_scene_takes_',
   'openscript_script_notes_',
   'openscript_collaborators_',
@@ -536,6 +538,9 @@ export function deleteProject(id: string): ScreenplayProject[] {
   localStorage.removeItem('openscript_scene_takes_' + id);
   localStorage.removeItem('openscript_scene_folders_' + id);
   localStorage.removeItem('openscript_scene_folder_map_' + id);
+  localStorage.removeItem('openscript_beat_summaries_' + id);
+  localStorage.removeItem('openscript_beat_graph_pos_' + id);
+  localStorage.removeItem('openscript_beat_graph_edges_' + id);
   localStorage.removeItem('openscript_rev_' + id);
   localStorage.removeItem('openscript_loaded_doc_' + id);
   localStorage.removeItem('openscript_scroll_' + id);

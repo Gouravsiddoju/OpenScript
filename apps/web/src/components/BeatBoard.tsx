@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { CollaboratorRole, canReorderScenes } from '@openscript/screenplay-schema';
+import {
+  BeatGraphEdge,
+  BeatGraphPosition,
+  CollaboratorRole,
+  canReorderScenes,
+} from '@openscript/screenplay-schema';
 import { 
   Film,
   Plus, 
@@ -11,10 +16,22 @@ import {
   Layers,
   ArrowRight,
   GripVertical,
-  Trash2
+  Trash2,
+  LayoutGrid,
+  GitBranch,
+  RotateCcw,
 } from 'lucide-react';
-import { SceneItem } from './SceneNavigator';
+import { SceneFolder, SceneItem } from './SceneNavigator';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import {
+  BeatBoardFlow,
+  FLOW_NODE_HEIGHT,
+  FLOW_NODE_WIDTH,
+  FLOW_SPINE_Y,
+  FlowSceneEntry,
+  getDefaultSpinePositions,
+  resolveSceneNodePosition,
+} from './BeatBoardFlow';
 
 interface BeatBoardProps {
   scenes: SceneItem[];
@@ -26,6 +43,12 @@ interface BeatBoardProps {
   onOpenTakes?: (scene: SceneItem) => void;
   beatSummaries?: Record<string, string>;
   onUpdateBeatSummary?: (sceneKey: string, summary: string) => void;
+  beatGraphPositions?: Record<string, BeatGraphPosition>;
+  onUpdateBeatGraphPositions?: (positions: Record<string, BeatGraphPosition>) => void;
+  beatGraphEdges?: BeatGraphEdge[];
+  onUpdateBeatGraphEdges?: (edges: BeatGraphEdge[]) => void;
+  folders?: SceneFolder[];
+  sceneFolderMap?: Record<number, string>;
 }
 
 /**
@@ -83,18 +106,95 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
   onOpenTakes,
   beatSummaries,
   onUpdateBeatSummary,
+  beatGraphPositions,
+  onUpdateBeatGraphPositions,
+  beatGraphEdges,
+  onUpdateBeatGraphEdges,
+  folders = [],
+  sceneFolderMap = {},
 }) => {
   const canManage = canReorderScenes(currentUserRole);
+  const [viewMode, setViewMode] = useState<'grid' | 'flow'>('grid');
   const [search, setSearch] = useState('');
   const [filterSetting, setFilterSetting] = useState<'ALL' | 'INT' | 'EXT' | 'INT/EXT'>('ALL');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingSummaryId, setEditingSummaryId] = useState<number | null>(null);
   const [localBeatSummaries, setLocalBeatSummaries] = useState<Record<string, string>>({});
+  const [localGraphPositions, setLocalGraphPositions] = useState<Record<string, BeatGraphPosition>>({});
+  const [localGraphEdges, setLocalGraphEdges] = useState<BeatGraphEdge[]>([]);
+  const [flowZoom, setFlowZoom] = useState(0.88);
+  const [flowPan, setFlowPan] = useState<BeatGraphPosition>({ x: 24, y: 12 });
 
   const activeBeatSummaries = beatSummaries ?? localBeatSummaries;
+  const activeGraphPositions = beatGraphPositions ?? localGraphPositions;
+  const activeGraphEdges = beatGraphEdges ?? localGraphEdges;
   const sceneKeys = getBeatSceneKeys(scenes);
   const filtered = filterBeatScenes(scenes, search, filterSetting);
+
+  const handleGraphPositionsChange = (next: Record<string, BeatGraphPosition>) => {
+    if (onUpdateBeatGraphPositions) {
+      onUpdateBeatGraphPositions(next);
+    } else {
+      setLocalGraphPositions(next);
+    }
+  };
+
+  const handleGraphEdgesChange = (next: BeatGraphEdge[]) => {
+    if (onUpdateBeatGraphEdges) {
+      onUpdateBeatGraphEdges(next);
+    } else {
+      setLocalGraphEdges(next);
+    }
+  };
+
+  const handleSummaryUpdate = (sceneKey: string, nextValue: string) => {
+    if (!canManage) return;
+    if (onUpdateBeatSummary) {
+      onUpdateBeatSummary(sceneKey, nextValue);
+    } else {
+      setLocalBeatSummaries((prev) => updateBeatSummaryMap(prev, sceneKey, nextValue));
+    }
+  };
+
+  const flowEntries: FlowSceneEntry[] = filtered.map((scene) => {
+    const originalIndex = scenes.findIndex((s) => s.id === scene.id);
+    const sceneKey = sceneKeys[originalIndex] || `${scene.slugline.trim().toUpperCase()}#1`;
+    const folderId = sceneFolderMap[scene.id];
+    const actName = folderId ? folders.find((f) => f.id === folderId)?.name : undefined;
+    return {
+      scene,
+      originalIndex,
+      sceneKey,
+      beatSummary: activeBeatSummaries[sceneKey] ?? '',
+      actName,
+    };
+  });
+
+  const handleResetFlow = () => {
+    if (canManage) {
+      handleGraphPositionsChange(getDefaultSpinePositions(sceneKeys));
+    }
+    setFlowPan({ x: 24, y: 12 });
+    setFlowZoom(0.88);
+  };
+
+  const handleFitFlow = () => {
+    if (flowEntries.length === 0) return;
+    const coords = flowEntries.map((entry) =>
+      resolveSceneNodePosition(entry.sceneKey, entry.originalIndex, activeGraphPositions)
+    );
+    const minX = Math.min(...coords.map((c) => c.x));
+    const maxX = Math.max(...coords.map((c) => c.x + FLOW_NODE_WIDTH));
+    const spanX = Math.max(1, maxX - minX);
+    const viewportW = typeof window !== 'undefined' ? Math.min(1150, window.innerWidth - 120) : 960;
+    const nextZoom = Math.max(0.45, Math.min(1.0, +((viewportW - 64) / spanX).toFixed(2)));
+    setFlowZoom(nextZoom);
+    setFlowPan({
+      x: Math.round((viewportW - spanX * nextZoom) / 2 - minX * nextZoom),
+      y: Math.round((540 - FLOW_NODE_HEIGHT * nextZoom) / 2 - FLOW_SPINE_Y * nextZoom),
+    });
+  };
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
     e.dataTransfer.setData('text/plain', String(index));
@@ -120,14 +220,17 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
             <span>Visual Beat Board</span>
             <span className="text-xs font-mono font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
               {scenes.length} {scenes.length === 1 ? 'Scene' : 'Scenes'}
+              {viewMode === 'flow' ? ` · ${activeGraphEdges.length} Links` : ''}
             </span>
           </h2>
           <p className="text-xs text-gray-400 mt-1">
-            Story outline index cards. Drag and drop cards to reorder scenes directly across the screenplay.
+            {viewMode === 'flow'
+              ? 'Horizontal story spine with causal connections. Drag cards to organize flow or click + Link to connect scenes.'
+              : 'Story outline index cards. Drag and drop cards to reorder scenes directly across the screenplay.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search bar */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-gray-500" />
@@ -136,7 +239,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
               placeholder="Search scene headings..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-3 py-1.5 bg-[#14161a] border border-[#262933] rounded-lg text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/50 w-52"
+              className="pl-8 pr-3 py-1.5 bg-[#14161a] border border-[#262933] rounded-lg text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/50 w-44 sm:w-52"
             />
           </div>
 
@@ -157,6 +260,81 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
             ))}
           </div>
 
+          {/* Minimal Flow Controls (only when Flow mode is active) */}
+          {viewMode === 'flow' && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleResetFlow}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#262933] bg-[#14161a] hover:border-amber-500/50 text-xs font-mono text-gray-300 hover:text-white transition-colors cursor-pointer"
+                title="Reset scenes back to horizontal story spine"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset Flow</span>
+              </button>
+              <div className="inline-flex items-center rounded-lg border border-[#262933] bg-[#14161a] text-xs font-mono text-gray-300">
+                <button
+                  type="button"
+                  onClick={() => setFlowZoom((z) => Math.max(0.45, +(z - 0.1).toFixed(2)))}
+                  className="px-2 py-1.5 hover:text-amber-400 cursor-pointer"
+                  title="Zoom out"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFitFlow}
+                  className="px-2 py-1.5 tabular-nums hover:text-amber-400 cursor-pointer"
+                  title="Fit story flow to view"
+                >
+                  {Math.round(flowZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlowZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}
+                  className="px-2 py-1.5 hover:text-amber-400 cursor-pointer"
+                  title="Zoom in"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Grid | Flow Switcher */}
+          <div
+            role="tablist"
+            aria-label="Beat Board View Mode"
+            className="inline-flex items-center p-0.5 rounded-lg border border-[#262933] bg-[#14161a]"
+          >
+            <button
+              type="button"
+              data-testid="beatboard-view-grid"
+              onClick={() => setViewMode('grid')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono transition-colors cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-amber-500 text-black font-bold'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3 h-3" />
+              <span>Grid</span>
+            </button>
+            <button
+              type="button"
+              data-testid="beatboard-view-flow"
+              onClick={() => setViewMode('flow')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono transition-colors cursor-pointer ${
+                viewMode === 'flow'
+                  ? 'bg-amber-500 text-black font-bold'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <GitBranch className="w-3 h-3" />
+              <span>Flow</span>
+            </button>
+          </div>
+
           {/* Add Scene Card */}
           {canManage && (
           <button
@@ -170,7 +348,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
         </div>
       </div>
 
-      {/* 2. Grid of Index Cards */}
+      {/* 2. Grid or Story Flow View */}
       {filtered.length === 0 ? (
         <div className="text-center py-16 border border-dashed border-[#23262e] rounded-xl bg-[#0f1115]">
           <Layers className="w-8 h-8 text-gray-600 mx-auto mb-2" />
@@ -186,6 +364,23 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
             <span>Add First Scene</span>
           </button>
         </div>
+      ) : viewMode === 'flow' ? (
+        <BeatBoardFlow
+          entries={flowEntries}
+          positions={activeGraphPositions}
+          edges={activeGraphEdges}
+          canManage={canManage}
+          zoom={flowZoom}
+          pan={flowPan}
+          onZoomChange={setFlowZoom}
+          onPanChange={setFlowPan}
+          onPositionsChange={handleGraphPositionsChange}
+          onEdgesChange={handleGraphEdgesChange}
+          onOpenScene={onOpenScene}
+          onUpdateBeatSummary={handleSummaryUpdate}
+          folders={folders}
+          sceneFolderMap={sceneFolderMap}
+        />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filtered.map((scene, idx) => {
