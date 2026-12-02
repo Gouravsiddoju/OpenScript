@@ -202,50 +202,54 @@ function formatRelationshipLabel(
 }
 
 /**
- * Serializes the project's Writer's Room Story Bible into clean Markdown (Issues #79, #80, #82).
+ * Serializes the project's Writer's Room Story Bible into clean Plain Text (.txt) (Issues #79, #80, #82).
  */
-export function serializeWritersRoomMarkdown(
+export function serializeWritersRoomText(
   projectTitle: string,
   data: WritersRoomData,
   options: { includeScratchpad?: boolean } = {}
 ): string {
   const lines: string[] = [];
-  const safeTitle = projectTitle.trim() || 'Untitled Screenplay';
-  lines.push(`# ${safeTitle} — Story Bible`);
+  const safeTitle = (projectTitle.trim() || 'Untitled Screenplay').toUpperCase();
+  const titleHeader = `${safeTitle} — STORY BIBLE`;
+  lines.push(titleHeader);
+  lines.push('='.repeat(titleHeader.length));
   lines.push('');
 
   // 1. Pitch & Logline
   const { pitch } = data;
-  lines.push('## 1. Pitch & Logline');
-  if (pitch.genreTags.length > 0) lines.push(`- **Genres:** ${pitch.genreTags.join(', ')}`);
-  if (pitch.tone) lines.push(`- **Tone:** ${pitch.tone}`);
-  if (pitch.compTitles) lines.push(`- **Comp Titles:** ${pitch.compTitles}`);
-  if (pitch.theme) lines.push(`- **Theme:** ${pitch.theme}`);
-  if (pitch.dramaticQuestion) lines.push(`- **Dramatic Question:** ${pitch.dramaticQuestion}`);
+  lines.push('1. PITCH & LOGLINE');
+  lines.push('------------------');
+  if (pitch.genreTags.length > 0) lines.push(`Genres: ${pitch.genreTags.join(', ')}`);
+  if (pitch.tone) lines.push(`Tone: ${pitch.tone}`);
+  if (pitch.compTitles) lines.push(`Comp Titles: ${pitch.compTitles}`);
+  if (pitch.theme) lines.push(`Theme: ${pitch.theme}`);
+  if (pitch.dramaticQuestion) lines.push(`Dramatic Question: ${pitch.dramaticQuestion}`);
   lines.push('');
-  lines.push('### Logline');
-  lines.push(pitch.logline || '_No logline written yet._');
+  lines.push('LOGLINE:');
+  lines.push(pitch.logline || 'No logline written yet.');
   lines.push('');
-  lines.push('### Short Synopsis');
-  lines.push(pitch.shortSynopsis || '_No synopsis written yet._');
+  lines.push('SHORT SYNOPSIS:');
+  lines.push(pitch.shortSynopsis || 'No synopsis written yet.');
   lines.push('');
 
   // 2. Character Bible
-  lines.push('## 2. Character Bible');
+  lines.push('2. CHARACTER BIBLE');
+  lines.push('------------------');
   if (data.characters.length === 0) {
-    lines.push('_No character profiles added yet._');
+    lines.push('No character profiles added yet.');
   } else {
     const charMap = new Map(data.characters.map((c) => [c.id, c]));
     for (const c of data.characters) {
       const meta = [c.roleType.toUpperCase(), c.age, c.occupation].filter(Boolean).join(' · ');
-      lines.push(`### ${c.name} (${meta})`);
-      if (c.want) lines.push(`- **Want (External):** ${c.want}`);
-      if (c.need) lines.push(`- **Need (Internal):** ${c.need}`);
-      if (c.flaw) lines.push(`- **Flaw:** ${c.flaw}`);
-      if (c.voiceNotes) lines.push(`- **Voice Notes:** ${c.voiceNotes}`);
-      if (c.backstory) lines.push(`- **Backstory:** ${c.backstory}`);
+      lines.push(`${c.name} (${meta})`);
+      if (c.want) lines.push(`  Want (External): ${c.want}`);
+      if (c.need) lines.push(`  Need (Internal): ${c.need}`);
+      if (c.flaw) lines.push(`  Flaw: ${c.flaw}`);
+      if (c.voiceNotes) lines.push(`  Voice Notes: ${c.voiceNotes}`);
+      if (c.backstory) lines.push(`  Backstory: ${c.backstory}`);
       if (c.relationships.length > 0) {
-        lines.push(`- **Relationships:** ${c.relationships.map((r) => formatRelationshipLabel(r, charMap)).join('; ')}`);
+        lines.push(`  Relationships: ${c.relationships.map((r) => formatRelationshipLabel(r, charMap)).join('; ')}`);
       }
       lines.push('');
     }
@@ -253,50 +257,55 @@ export function serializeWritersRoomMarkdown(
   lines.push('');
 
   // 3. Locations & World Rules
-  lines.push('## 3. Locations & World-Building');
+  lines.push('3. LOCATIONS & WORLD-BUILDING');
+  lines.push('-----------------------------');
   if (data.locations.length > 0) {
-    lines.push('### Recurring Locations');
+    lines.push('RECURRING LOCATIONS:');
     for (const loc of data.locations) {
-      lines.push(`#### ${loc.settingType}. ${loc.name}`);
-      if (loc.visualLook) lines.push(`- **Visual Look:** ${loc.visualLook}`);
-      if (loc.lightingAndAtmosphere) lines.push(`- **Lighting & Atmosphere:** ${loc.lightingAndAtmosphere}`);
-      if (loc.keyProps) lines.push(`- **Key Props:** ${loc.keyProps}`);
+      lines.push(`  ${loc.settingType}. ${loc.name}`);
+      if (loc.visualLook) lines.push(`    Visual Look: ${loc.visualLook}`);
+      if (loc.lightingAndAtmosphere) lines.push(`    Lighting & Atmosphere: ${loc.lightingAndAtmosphere}`);
+      if (loc.keyProps) lines.push(`    Key Props: ${loc.keyProps}`);
       lines.push('');
     }
   }
   if (data.worldRules.length > 0) {
-    lines.push('### World & Series Rules');
+    lines.push('WORLD & SERIES RULES:');
     for (const rule of data.worldRules) {
-      lines.push(`- **[${rule.category.toUpperCase()}] ${rule.title || 'Rule'}:** ${rule.description}`);
+      lines.push(`  [${rule.category.toUpperCase()}] ${rule.title || 'Rule'}: ${rule.description}`);
     }
     lines.push('');
   }
   if (data.locations.length === 0 && data.worldRules.length === 0) {
-    lines.push('_No locations or world rules recorded yet._');
+    lines.push('No locations or world rules recorded yet.');
     lines.push('');
   }
 
   // 4. Treatment & Story Structure
-  lines.push('## 4. Treatment & Story Structure');
-  lines.push(`- **Framework:** ${data.treatment.templateType}`);
-  lines.push('');
+  lines.push('4. TREATMENT & STORY STRUCTURE');
+  lines.push('------------------------------');
+  if (data.treatment.templateType !== 'blank') {
+    lines.push(`Framework: ${data.treatment.templateType}`);
+    lines.push('');
+  }
   if (data.treatment.treatmentProse) {
-    lines.push('### Treatment');
+    lines.push('TREATMENT:');
     lines.push(data.treatment.treatmentProse);
     lines.push('');
   }
   if (data.treatment.beats.length > 0) {
-    lines.push('### Structural Beats');
+    lines.push('STRUCTURAL BEATS:');
     for (const beat of data.treatment.beats) {
-      lines.push(`- **[${beat.actLabel}] ${beat.title}:** ${beat.description}`);
+      lines.push(`  [${beat.actLabel}] ${beat.title}: ${beat.description}`);
     }
     lines.push('');
   }
 
   if (options.includeScratchpad && data.scratchpad.length > 0) {
-    lines.push('## 5. Writer Scratchpad');
+    lines.push('5. WRITER SCRATCHPAD');
+    lines.push('--------------------');
     for (const note of sortScratchpadNotes(data.scratchpad)) {
-      lines.push(`- **[${note.category}] ${note.title || 'Untitled Note'}:** ${note.body}`);
+      lines.push(`  [${note.category}] ${note.title || 'Untitled Note'}: ${note.body}`);
     }
     lines.push('');
   }

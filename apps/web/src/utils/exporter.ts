@@ -3,7 +3,7 @@ import { ScreenplayBlock, createScreenplayBlock, RevisionColor, SceneTake, Scrip
 import { serializeFdx } from '@openscript/fdx';
 import { jsPDF } from 'jspdf';
 import { TitlePageMetadata } from '../components/TitlePageModal';
-import { serializeWritersRoomMarkdown } from './writersRoomSync';
+import { serializeWritersRoomText } from './writersRoomSync';
 
 /**
  * Converts Screenplay HTML into structured ScreenplayBlock array.
@@ -772,12 +772,12 @@ export function exportScreenplayPdf(options: PdfExportOptions): void {
 }
 
 /**
- * Exports Writer's Room Story Bible as a clean Markdown packet (.md)
+ * Exports Writer's Room Story Bible as a clean Plain Text file (.txt)
  */
-export function exportWritersRoomMarkdownFile(projectTitle: string, data: WritersRoomData): void {
-  const markdown = serializeWritersRoomMarkdown(projectTitle, data);
-  const filename = `${sanitizeFilename(projectTitle)}_Story_Bible.md`;
-  triggerBrowserDownload(markdown, filename, 'text/markdown');
+export function exportStoryBibleTextFile(projectTitle: string, data: WritersRoomData): void {
+  const textContent = serializeWritersRoomText(projectTitle, data);
+  const filename = `${sanitizeFilename(projectTitle)}_Story_Bible.txt`;
+  triggerBrowserDownload(textContent, filename, 'text/plain');
 }
 
 /**
@@ -815,24 +815,29 @@ export function generateStoryBiblePdfDoc(projectTitle: string, data: WritersRoom
     }
   };
 
-  const markdown = serializeWritersRoomMarkdown(projectTitle, data);
-  for (const rawLine of markdown.split('\n')) {
-    const trimmed = rawLine.trim();
+  const plainText = serializeWritersRoomText(projectTitle, data);
+  const rawLines = plainText.split('\n');
+  for (let i = 0; i < rawLines.length; i++) {
+    const trimmed = rawLines[i].trimEnd();
     if (!trimmed) {
       y += 6;
       continue;
     }
-    if (trimmed.startsWith('# ')) {
-      writeLines(trimmed.slice(2), 'bold', 15);
+    // Skip visual ASCII underline lines and emphasize the preceding heading instead
+    if (/^[=-]{3,}$/.test(trimmed.trim())) {
+      continue;
+    }
+    const nextTrimmed = (rawLines[i + 1] || '').trim();
+    if (/^={3,}$/.test(nextTrimmed)) {
+      writeLines(trimmed.trim(), 'bold', 15);
       y += 4;
-    } else if (trimmed.startsWith('## ')) {
+    } else if (/^-{3,}$/.test(nextTrimmed)) {
       y += 6;
-      writeLines(trimmed.slice(3).toUpperCase(), 'bold', 12);
-    } else if (trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
-      const text = trimmed.replace(/^#+\s+/, '');
-      writeLines(text, 'bold', 11);
+      writeLines(trimmed.trim(), 'bold', 12);
+    } else if (/^(LOGLINE:|SHORT SYNOPSIS:|RECURRING LOCATIONS:|WORLD & SERIES RULES:|TREATMENT:|STRUCTURAL BEATS:)$/.test(trimmed.trim())) {
+      writeLines(trimmed.trim(), 'bold', 11);
     } else {
-      writeLines(trimmed.replace(/\*\*/g, ''), 'normal', 10.5);
+      writeLines(trimmed, 'normal', 10.5);
     }
   }
 

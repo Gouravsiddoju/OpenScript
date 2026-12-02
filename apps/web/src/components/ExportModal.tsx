@@ -25,7 +25,7 @@ import {
   exportFountainFile,
   exportHtmlFile,
   exportScreenplayPdf,
-  exportWritersRoomMarkdownFile,
+  exportStoryBibleTextFile,
   exportStoryBiblePdf,
 } from '../utils/exporter';
 
@@ -477,7 +477,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-                    Export your Logline, Pitch, Character Bible, Locations/World Rules, and Treatment outline as PDF or Markdown.
+                    Export your Logline, Pitch, Character Bible, Locations/World Rules, and Treatment outline as PDF or Plain Text (.txt).
                   </p>
                 </div>
               </div>
@@ -490,11 +490,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span>Bible .pdf</span>
                 </button>
                 <button
-                  onClick={() => exportWritersRoomMarkdownFile(metadata.title || 'Screenplay', writersRoom)}
+                  onClick={() => exportStoryBibleTextFile(metadata.title || 'Screenplay', writersRoom)}
                   className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#181b24] hover:bg-[#222736] border border-[#2b3144] text-gray-200 font-mono text-xs transition-colors"
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>Bible .md</span>
+                  <span>Bible .txt</span>
                 </button>
               </div>
             </div>
