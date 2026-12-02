@@ -23,6 +23,53 @@ interface BeatBoardProps {
   onReorderScenes?: (fromIndex: number, toIndex: number) => void;
   currentUserRole?: CollaboratorRole;
   onOpenTakes?: (scene: SceneItem) => void;
+  beatSummaries?: Record<string, string>;
+  onUpdateBeatSummary?: (sceneKey: string, summary: string) => void;
+}
+
+/**
+ * Generates deterministic per-scene keys based on normalized slugline and occurrence index
+ * so user-written beat summaries stay attached to their scene even across reorders.
+ */
+export function getBeatSceneKeys(scenes: Array<Pick<SceneItem, 'slugline'>>): string[] {
+  const counts: Record<string, number> = {};
+  return scenes.map((scene) => {
+    const normalized = scene.slugline.trim().toUpperCase() || 'UNTITLED SCENE';
+    counts[normalized] = (counts[normalized] || 0) + 1;
+    return `${normalized}#${counts[normalized]}`;
+  });
+}
+
+/**
+ * Filters Beat Board scenes strictly by scene heading (slugline) and setting,
+ * intentionally ignoring body action prose and character dialogue cues.
+ */
+export function filterBeatScenes(
+  scenes: SceneItem[],
+  search: string,
+  filterSetting: 'ALL' | 'INT' | 'EXT' | 'INT/EXT' = 'ALL'
+): SceneItem[] {
+  const normalizedQuery = search.trim().toLowerCase();
+  return scenes.filter((scene) => {
+    const matchesSearch = !normalizedQuery || scene.slugline.toLowerCase().includes(normalizedQuery);
+    const matchesSetting = filterSetting === 'ALL' || scene.setting === filterSetting;
+    return matchesSearch && matchesSetting;
+  });
+}
+
+export function updateBeatSummaryMap(
+  current: Record<string, string>,
+  sceneKey: string,
+  summary: string
+): Record<string, string> {
+  if (!sceneKey) return current;
+  if (summary.length === 0) {
+    if (!(sceneKey in current)) return current;
+    const next = { ...current };
+    delete next[sceneKey];
+    return next;
+  }
+  return { ...current, [sceneKey]: summary };
 }
 
 export const BeatBoard: React.FC<BeatBoardProps> = ({
@@ -33,21 +80,20 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
   onReorderScenes,
   currentUserRole = 'owner',
   onOpenTakes,
+  beatSummaries,
+  onUpdateBeatSummary,
 }) => {
   const canManage = canReorderScenes(currentUserRole);
   const [search, setSearch] = useState('');
   const [filterSetting, setFilterSetting] = useState<'ALL' | 'INT' | 'EXT' | 'INT/EXT'>('ALL');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [editingSummaryId, setEditingSummaryId] = useState<number | null>(null);
+  const [localBeatSummaries, setLocalBeatSummaries] = useState<Record<string, string>>({});
 
-  const filtered = scenes.filter((s) => {
-    const matchesSearch =
-      s.slugline.toLowerCase().includes(search.toLowerCase()) ||
-      (s.actionSnippet && s.actionSnippet.toLowerCase().includes(search.toLowerCase())) ||
-      s.characters.some((c) => c.toLowerCase().includes(search.toLowerCase()));
-    const matchesSetting = filterSetting === 'ALL' || s.setting === filterSetting;
-    return matchesSearch && matchesSetting;
-  });
+  const activeBeatSummaries = beatSummaries ?? localBeatSummaries;
+  const sceneKeys = getBeatSceneKeys(scenes);
+  const filtered = filterBeatScenes(scenes, search, filterSetting);
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
     e.dataTransfer.setData('text/plain', String(index));
@@ -86,7 +132,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-gray-500" />
             <input
               type="text"
-              placeholder="Search beats, cast, sets..."
+              placeholder="Search scene headings..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8 pr-3 py-1.5 bg-[#14161a] border border-[#262933] rounded-lg text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/50 w-52"
@@ -143,6 +189,16 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filtered.map((scene, idx) => {
             const originalIndex = scenes.findIndex((s) => s.id === scene.id);
+            const sceneKey = sceneKeys[originalIndex] || `${scene.slugline.trim().toUpperCase()}#1`;
+            const beatSummaryValue = activeBeatSummaries[sceneKey] ?? '';
+            const handleSummaryChange = (nextValue: string) => {
+              if (!canManage) return;
+              if (onUpdateBeatSummary) {
+                onUpdateBeatSummary(sceneKey, nextValue);
+              } else {
+                setLocalBeatSummaries((prev) => updateBeatSummaryMap(prev, sceneKey, nextValue));
+              }
+            };
             const settingBadge =
               scene.setting === 'INT'
                 ? 'bg-blue-500/10 text-blue-400 border-blue-500/30'
@@ -151,12 +207,13 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
                 : 'bg-purple-500/10 text-purple-400 border-purple-500/30';
 
             const isDragging = draggedIndex === originalIndex;
+            const isEditingSummary = editingSummaryId === scene.id;
 
             return (
               <div
                 key={scene.id}
-                draggable={canManage}
-                onDragStart={(e) => canManage && handleDragStart(e, originalIndex)}
+                draggable={canManage && !isEditingSummary}
+                onDragStart={(e) => canManage && !isEditingSummary && handleDragStart(e, originalIndex)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleDrop(e, originalIndex)}
                 className={`group relative flex flex-col justify-between h-56 p-4 rounded-xl bg-[#131519] hover:bg-[#181b22] border transition-all cursor-grab active:cursor-grabbing shadow-sm hover:shadow-xl ${
@@ -250,10 +307,26 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
                     {scene.slugline}
                   </h3>
 
-                  {/* Action Snippet */}
-                  <p className="mt-2 text-xs text-gray-400 line-clamp-3 leading-relaxed">
-                    {scene.actionSnippet || <span className="italic text-gray-600">No action description written yet.</span>}
-                  </p>
+                  {/* User-Authored Beat Summary */}
+                  <div
+                    className="mt-2"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <textarea
+                      value={beatSummaryValue}
+                      onChange={(e) => handleSummaryChange(e.target.value)}
+                      onFocus={() => setEditingSummaryId(scene.id)}
+                      onBlur={() => setEditingSummaryId((prev) => (prev === scene.id ? null : prev))}
+                      readOnly={!canManage}
+                      rows={3}
+                      aria-label={`Beat summary for ${scene.slugline}`}
+                      placeholder={canManage ? 'Describe what happens in this beat...' : 'No beat summary added yet.'}
+                      className={`w-full resize-none rounded-lg bg-[#0d0e12]/80 border border-[#23262f] px-2.5 py-1.5 text-xs text-gray-300 placeholder-gray-600 leading-relaxed focus:outline-none focus:border-amber-500/50 ${
+                        !canManage ? 'cursor-default opacity-80' : ''
+                      }`}
+                    />
+                  </div>
                 </div>
 
                 {/* Card Bottom: Cast & Jump Action */}

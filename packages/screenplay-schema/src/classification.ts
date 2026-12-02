@@ -40,6 +40,10 @@ const TRANSITION_MARKER_REGEX =
 const SUPER_TITLE_PREFIX_REGEX =
   /^(?:SUPER\s*TITLE|SUPER|TITLE\s*CARD|TITLE|INTERTITLE|FLASHBACK|MONTAGE|INSERT|SERIES\s+OF\s+SHOTS)(?:[\s:.-].*)?$/i;
 
+// Editorial front-matter and non-speaking document notices
+const EDITORIAL_CUE_REGEX =
+  /^(?:DISCLAIMER|WARNING|CAUTION|NOTICE|NOTE|NOTES|AUTHOR['’]?S\s+NOTE|EDITOR['’]?S\s+NOTE|PRODUCTION\s+NOTE|PROLOGUE|EPILOGUE|PREFACE|FOREWORD|AFTERWORD|DEDICATION|ACKNOWLEDG(?:E)?MENTS?|COPYRIGHT)(?:$|[\s:.-].*)$/i;
+
 /**
  * Returns true if the uppercase string is a time marker, camera shot,
  * transition, or editorial cue rather than a legitimate character speaking cue.
@@ -56,6 +60,7 @@ export function isNonCharacterCue(text: string): boolean {
   if (isShotCandidate(clean)) return true;
   if (TRANSITION_MARKER_REGEX.test(clean)) return true;
   if (SUPER_TITLE_PREFIX_REGEX.test(clean)) return true;
+  if (EDITORIAL_CUE_REGEX.test(clean)) return true;
 
   return false;
 }

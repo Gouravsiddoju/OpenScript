@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { computeProductionReportData } from '../apps/web/src/components/ProductionReports';
+import { isNonCharacterCue } from '../packages/screenplay-schema/src';
+import {
+  computeProductionReportData,
+  buildDoodColumns,
+  computeDoodMatrix,
+  exportDoodCsv,
+} from '../apps/web/src/components/ProductionReports';
 
 describe('Production Reports & Script Analytics', () => {
   const sampleHtml = `
@@ -62,5 +68,60 @@ describe('Production Reports & Script Analytics', () => {
     const locationNames = data.sortedLocations.map(([name]) => name);
     expect(locationNames.some((l) => l.includes('SHERIFF STATION'))).toBe(true);
     expect(locationNames.some((l) => l.includes('DOCKYARD WAREHOUSE'))).toBe(true);
+  });
+});
+
+describe('DOOD Matrix & Editorial Parser Sanitization (Issue #40)', () => {
+  it('flags editorial notices and structural headings in isNonCharacterCue', () => {
+    const falsePositives = [
+      'DISCLAIMER',
+      'DISCLAIMER: ALL CHARACTERS ARE FICTIONAL',
+      'WARNING',
+      'NOTE',
+      "AUTHOR'S NOTE",
+      'PROLOGUE',
+      'EPILOGUE',
+      'PREFACE',
+      'COPYRIGHT',
+    ];
+    for (const cue of falsePositives) {
+      expect(isNonCharacterCue(cue)).toBe(true);
+    }
+
+    expect(isNonCharacterCue('NORA')).toBe(false);
+    expect(isNonCharacterCue('DET. NATE COLE')).toBe(false);
+  });
+
+  it('prevents zero-scene rows and builds shoot-day DOOD CSV with daily cast totals', () => {
+    const html = `
+      <div class="script-character">DISCLAIMER</div>
+      <div class="script-dialogue">Any resemblance to real events is coincidental.</div>
+      <div class="script-scene-heading">INT. LAB - DAY</div>
+      <div class="script-action">Centrifuges spin quietly.</div>
+      <div class="script-character">DR. RAO</div>
+      <div class="script-dialogue">The reagent stabilized cleanly.</div>
+      <div class="script-scene-heading">EXT. HARBOR - NIGHT</div>
+      <div class="script-character">CAPTAIN</div>
+      <div class="script-dialogue">Cast off the bow line.</div>
+      <div class="script-scene-heading">INT. LAB - NIGHT</div>
+      <div class="script-character">DR. RAO</div>
+      <div class="script-dialogue">Final reading logged.</div>
+    `;
+
+    const report = computeProductionReportData(html);
+    expect(report.sortedCharacters.every(([, stats]) => stats.scenes.size > 0)).toBe(true);
+    expect(report.sortedCharacters.map(([name]) => name)).toEqual(['DR. RAO', 'CAPTAIN']);
+
+    const shootDayColumns = buildDoodColumns(report.sceneHeadings, 'shoot-days');
+    expect(shootDayColumns).toHaveLength(2);
+    expect(shootDayColumns[0].location).toBe('LAB');
+    expect(shootDayColumns[0].sceneIds).toEqual([1, 3]);
+
+    const matrix = computeDoodMatrix(report.sortedCharacters, shootDayColumns);
+    expect(matrix.dailyCastTotals).toEqual([1, 1]);
+
+    const csv = exportDoodCsv(matrix, 'shoot-days');
+    expect(csv.split('\n')).toHaveLength(4);
+    expect(csv).toContain('DAILY CAST TOTAL,1,1,2');
   });
 });
