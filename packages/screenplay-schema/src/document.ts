@@ -12,6 +12,7 @@ export const CanonicalDocumentMetadataSchema = z.object({
   contactInfo: z.string().optional(),
   copyright: z.string().optional(),
   isLocked: z.boolean().default(false),
+  isImported: z.boolean().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   beatSummaries: z.record(z.string(), z.string()).optional(),

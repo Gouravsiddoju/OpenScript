@@ -1,4 +1,8 @@
-import { RevisionColor } from '@openscript/screenplay-schema';
+import {
+  RevisionColor,
+  StructureTemplateType,
+  createDefaultWritersRoomData,
+} from '@openscript/screenplay-schema';
 
 export type ScreenplayProjectTemplate = 'blank' | 'feature' | 'tv_drama' | 'sitcom' | 'short';
 export interface ScreenplayProject {
@@ -165,7 +169,8 @@ export function setActiveProjectId(id: string): void {
 export function createProject(
   title: string = 'Untitled Screenplay',
   author: string = 'Author Name',
-  template: ScreenplayProjectTemplate = 'blank'
+  template: ScreenplayProjectTemplate = 'blank',
+  storyStructure: StructureTemplateType = 'blank'
 ): ScreenplayProject {
   const id = crypto.randomUUID();
   let scriptHtml = '';
@@ -247,6 +252,8 @@ export function createProject(
 
   const scenes = (fountainText.match(/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/gim) || []).length;
 
+  const initialWritersRoom = createDefaultWritersRoomData(storyStructure);
+
   const newProject: ScreenplayProject = {
     id,
     title: title.trim() || 'Untitled Screenplay',
@@ -263,6 +270,10 @@ export function createProject(
     isLocked: false,
     sceneTakes: [],
     notes: [],
+    metadata: {
+      isImported: false,
+      writersRoom: initialWritersRoom,
+    },
   };
 
   saveProject(newProject);
@@ -272,6 +283,7 @@ export function createProject(
   try {
     localStorage.setItem('openscript_draft_html_' + id, scriptHtml);
     localStorage.setItem('openscript_draft_fountain_' + id, fountainText);
+    localStorage.setItem('openscript_writers_room_' + id, JSON.stringify(initialWritersRoom));
     localStorage.setItem('openscript_title_metadata_' + id, JSON.stringify({
       title: title.trim() || 'Untitled Screenplay',
       author: author.trim() || 'Author Name',
