@@ -4,9 +4,13 @@ import {
   ScriptNoteReplySchema,
   ScriptNoteCategorySchema,
   canAddNotes,
+  canAddComments,
+  CommentSchema,
+  CommentReplySchema,
+  CommentCategorySchema,
 } from '../packages/screenplay-schema/src';
 
-describe('Script Notes & Collaborative Annotations', () => {
+describe('Script Notes / Comments & Collaborative Annotations', () => {
   const sampleDocId = '11111111-1111-4111-8111-111111111111';
   const sampleBlockId = '22222222-2222-4222-8222-222222222222';
   const noteId = '33333333-3333-4333-8333-333333333333';
@@ -83,10 +87,30 @@ describe('Script Notes & Collaborative Annotations', () => {
     expect(resolvedNote.resolvedAt).toBe(resolvedTimestamp);
   });
 
-  it('permits owners, co-writers, and commenters to add notes', () => {
+  it('permits owners, co-writers, and commenters to add notes (canAddNotes)', () => {
     expect(canAddNotes('owner')).toBe(true);
     expect(canAddNotes('co-writer')).toBe(true);
     expect(canAddNotes('commenter')).toBe(true);
     expect(canAddNotes('reader')).toBe(false);
+  });
+
+  it('canAddComments is an alias for canAddNotes (closes #76)', () => {
+    expect(canAddComments('owner')).toBe(true);
+    expect(canAddComments('co-writer')).toBe(true);
+    expect(canAddComments('commenter')).toBe(true);
+    expect(canAddComments('reader')).toBe(false);
+  });
+
+  it('CommentSchema is an alias for ScriptNoteSchema', () => {
+    const note = CommentSchema.parse({
+      id: '33333333-3333-4333-8333-333333333333',
+      blockId: '22222222-2222-4222-8222-222222222222',
+      documentId: '11111111-1111-4111-8111-111111111111',
+      authorName: 'Director',
+      category: 'general',
+      content: 'Rename test comment.',
+      createdAt: new Date().toISOString(),
+    });
+    expect(note.content).toBe('Rename test comment.');
   });
 });

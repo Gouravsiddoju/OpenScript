@@ -34,3 +34,27 @@ export const ScriptNoteSchema = z.object({
   replies: z.array(ScriptNoteReplySchema).default([]),
 });
 export type ScriptNote = z.infer<typeof ScriptNoteSchema>;
+
+// ── Comment aliases (Phase 2 backward-compatible rename, closes #76) ──────────
+// Inline review threads are now called "Comments" in all user-facing surfaces.
+// The ScriptNote* names remain exported to avoid breaking existing imports.
+export const CommentCategorySchema = ScriptNoteCategorySchema;
+export type CommentCategory = ScriptNoteCategory;
+
+export const CommentReplySchema = ScriptNoteReplySchema;
+export type CommentReply = ScriptNoteReply;
+
+export const CommentSchema = ScriptNoteSchema;
+export type Comment = ScriptNote;
+
+/** @deprecated Use canAddComments */
+export const canAddNotes = (role: string): boolean =>
+  ['owner', 'co-writer', 'commenter', 'guest'].includes(role);
+
+export const canAddComments = canAddNotes;
+
+/** @deprecated Use canResolveComments */
+export const canResolveNotes = (role: string): boolean =>
+  ['owner', 'co-writer'].includes(role);
+
+export const canResolveComments = canResolveNotes;

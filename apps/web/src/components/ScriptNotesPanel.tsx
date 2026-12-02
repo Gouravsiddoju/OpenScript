@@ -99,7 +99,7 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
       <div className="p-4 border-b border-[#21242d] flex items-center justify-between bg-[#15181e]">
         <div className="flex items-center gap-2">
           <MessageSquare className="w-4 h-4 text-amber-400" />
-          <h2 className="text-sm font-semibold text-white tracking-wide">ScriptNotes & Feedback</h2>
+          <h2 className="text-sm font-semibold text-white tracking-wide">Comments & Feedback</h2>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
             {notes.filter((n) => !n.resolved).length} Open
           </span>
@@ -107,7 +107,7 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
         <button
           onClick={onClose}
           className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#20232c] transition-colors"
-          title="Close ScriptNotes Panel"
+          title="Close Comments Panel"
         >
           <X className="w-4 h-4" />
         </button>
@@ -117,7 +117,7 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
       <div className="p-3 border-b border-[#1e2129] bg-[#0e1014] flex flex-col gap-2">
         <input
           type="text"
-          placeholder="Filter notes by keyword..."
+          placeholder="Filter comments by keyword..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full px-3 py-1.5 bg-[#171a21] border border-[#262a34] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/50"
@@ -176,12 +176,12 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
               className="w-full py-2 px-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs font-medium flex items-center justify-center gap-2 transition-all"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Leave ScriptNote on Script</span>
+              <span>Add Comment on Selection</span>
             </button>
           ) : (
             <form onSubmit={handleCreateNote} className="flex flex-col gap-2 bg-[#171a21] p-3 rounded-lg border border-[#2b303d]">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">New Note</span>
+                <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">New Comment</span>
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as ScriptNoteCategory)}
@@ -218,7 +218,7 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
                   disabled={!newContent.trim()}
                   className="px-3 py-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-black text-xs font-semibold rounded transition-colors"
                 >
-                  Post Note
+                  Post Comment
                 </button>
               </div>
             </form>
@@ -231,9 +231,9 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
         {filteredNotes.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-gray-500">
             <MessageSquare className="w-8 h-8 stroke-1 text-gray-600 mb-2" />
-            <p className="text-xs font-medium text-gray-400">No ScriptNotes found</p>
+            <p className="text-xs font-medium text-gray-400">No comments found</p>
             <p className="text-[11px] text-gray-600 mt-1">
-              Add margin notes to collaborate on scenes, dialogue tweaks, and director cues.
+              Add inline comments to collaborate on scenes, dialogue tweaks, and director cues.
             </p>
           </div>
         ) : (

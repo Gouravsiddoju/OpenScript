@@ -14,7 +14,7 @@ import {
   CollaboratorRole
 } from '@openscript/screenplay-schema';
 
-describe('Phase 3 Collaboration & ScriptNotes Engine', () => {
+describe('Phase 3 Collaboration & Comments Engine', () => {
   it('validates canonical ScriptNote schema with thread replies', () => {
     const noteId = '11111111-1111-1111-1111-111111111111';
     const blockId = '22222222-2222-2222-2222-222222222222';

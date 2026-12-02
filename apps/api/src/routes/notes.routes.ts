@@ -20,16 +20,25 @@ const AddReplySchema = z.object({
 });
 
 export const noteRoutes: FastifyPluginAsync = async (server) => {
-  // List all notes for a document (Protected)
+  // List all notes/comments for a document (Protected)
+  // /comments is the canonical new path; /notes kept for backward compatibility
   server.get<{ Params: { id: string } }>('/api/v1/documents/:id/notes', {
     preHandler: [requireDocumentAccess()],
   }, async (request) => {
     const { id } = request.params;
     const notes = await ResilientStore.listNotes(id);
-    return { notes };
+    return { notes, comments: notes }; // dual-key response for gradual migration
   });
 
-  // Create new ScriptNote anchored to a block (Protected: readers blocked)
+  server.get<{ Params: { id: string } }>('/api/v1/documents/:id/comments', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request) => {
+    const { id } = request.params;
+    const notes = await ResilientStore.listNotes(id);
+    return { comments: notes };
+  });
+
+  // Create new comment anchored to a block (Protected: readers blocked)
   server.post<{ Params: { id: string } }>('/api/v1/documents/:id/notes', {
     preHandler: [requireDocumentAccess(['owner', 'co-writer', 'commenter', 'guest'])],
   }, async (request, reply) => {
@@ -42,11 +51,42 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
     const { blockId, authorName, authorColor, category, content, authorId } = parseResult.data;
     const resolvedAuthorId = request.user?.id || authorId;
     const note = await ResilientStore.createNote(id, blockId, authorName, authorColor, category, content, resolvedAuthorId);
-    return reply.status(201).send({ note });
+    return reply.status(201).send({ note, comment: note }); // dual-key for migration
   });
 
-  // Add reply to note (Protected: verified project members, readers blocked)
+  server.post<{ Params: { id: string } }>('/api/v1/documents/:id/comments', {
+    preHandler: [requireDocumentAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+  }, async (request, reply) => {
+    const { id } = request.params;
+    const parseResult = CreateNoteSchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({ error: 'Validation failed', details: parseResult.error.flatten() });
+    }
+
+    const { blockId, authorName, authorColor, category, content, authorId } = parseResult.data;
+    const resolvedAuthorId = request.user?.id || authorId;
+    const note = await ResilientStore.createNote(id, blockId, authorName, authorColor, category, content, resolvedAuthorId);
+    return reply.status(201).send({ comment: note });
+  });
+
+  // Add reply to comment (Protected: verified project members, readers blocked)
   server.post<{ Params: { id: string } }>('/api/v1/notes/:id/replies', {
+    preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+  }, async (request, reply) => {
+    const { id } = request.params;
+    const parseResult = AddReplySchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({ error: 'Validation failed', details: parseResult.error.flatten() });
+    }
+
+    const { authorName, authorColor, content, authorId } = parseResult.data;
+    const resolvedAuthorId = request.user?.id || authorId;
+    const replyItem = await ResilientStore.addReply(id, authorName, authorColor, content, resolvedAuthorId);
+    return reply.status(201).send({ reply: replyItem });
+  });
+
+  // Canonical /comments/:id/replies alias
+  server.post<{ Params: { id: string } }>('/api/v1/comments/:id/replies', {
     preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
   }, async (request, reply) => {
     const { id } = request.params;
@@ -72,13 +112,29 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
       const { isResolved } = request.body || {};
       const note = await ResilientStore.toggleResolve(id, Boolean(isResolved));
       if (!note) {
-        return reply.status(404).send({ error: 'Note not found' });
+        return reply.status(404).send({ error: 'Comment not found' });
       }
       return { success: true, note };
     }
   );
 
-  // Delete note (Protected: owner or note author only)
+  server.patch<{ Params: { id: string }; Body: { isResolved: boolean } }>(
+    '/api/v1/comments/:id/resolve',
+    {
+      preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+    },
+    async (request, reply) => {
+      const { id } = request.params;
+      const { isResolved } = request.body || {};
+      const note = await ResilientStore.toggleResolve(id, Boolean(isResolved));
+      if (!note) {
+        return reply.status(404).send({ error: 'Comment not found' });
+      }
+      return { success: true, note };
+    }
+  );
+
+  // Delete comment (Protected: owner or comment author only)
   server.delete<{ Params: { id: string } }>('/api/v1/notes/:id', {
     preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
   }, async (request, reply) => {
@@ -89,7 +145,23 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
       (note?.authorId && request.user?.id && note.authorId === request.user.id) ||
       (request.userRole === 'co-writer' && !note?.authorId);
     if (!canDelete) {
-      return reply.status(403).send({ error: 'Forbidden: Only project owners or the note author can delete this note' });
+      return reply.status(403).send({ error: 'Forbidden: Only project owners or the comment author can delete this comment' });
+    }
+    await ResilientStore.deleteNote(id);
+    return { success: true };
+  });
+
+  server.delete<{ Params: { id: string } }>('/api/v1/comments/:id', {
+    preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+  }, async (request, reply) => {
+    const { id } = request.params;
+    const note = request.noteRecord;
+    const canDelete =
+      request.userRole === 'owner' ||
+      (note?.authorId && request.user?.id && note.authorId === request.user.id) ||
+      (request.userRole === 'co-writer' && !note?.authorId);
+    if (!canDelete) {
+      return reply.status(403).send({ error: 'Forbidden: Only project owners or the comment author can delete this comment' });
     }
     await ResilientStore.deleteNote(id);
     return { success: true };

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
 
-describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
+describe('Backend API: Collaborators, Real-Time Presence & Comments', () => {
   let server: FastifyInstance;
 
   beforeAll(async () => {
@@ -150,12 +150,12 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
     });
   });
 
-  describe('ScriptNotes & Annotations Flow', () => {
-    it('6. POST /api/v1/documents/:id/notes creates a categorized script note on a block', async () => {
+  describe('Comments & Annotations Flow', () => {
+    it('6. POST /api/v1/documents/:id/comments creates a categorized comment on a block', async () => {
       const blockId = crypto.randomUUID();
       const res = await server.inject({
         method: 'POST',
-        url: `/api/v1/documents/${documentId}/notes`,
+        url: `/api/v1/documents/${documentId}/comments`,
         headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
           blockId,
@@ -168,29 +168,29 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
 
       expect(res.statusCode).toBe(201);
       const data = JSON.parse(res.body);
-      expect(data.note).toBeDefined();
-      expect(data.note.category).toBe('dialogue');
-      expect(data.note.content).toContain('Add sharp wit');
+      expect(data.comment).toBeDefined();
+      expect(data.comment.category).toBe('dialogue');
+      expect(data.comment.content).toContain('Add sharp wit');
 
-      noteId = data.note.id;
+      noteId = data.comment.id;
     });
 
-    it('7. GET /api/v1/documents/:id/notes retrieves active notes list', async () => {
+    it('7. GET /api/v1/documents/:id/comments retrieves active comments list', async () => {
       const res = await server.inject({
         method: 'GET',
-        url: `/api/v1/documents/${documentId}/notes`,
+        url: `/api/v1/documents/${documentId}/comments`,
         headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
       const data = JSON.parse(res.body);
-      expect(data.notes.some((n: any) => n.id === noteId)).toBe(true);
+      expect(data.comments.some((n: any) => n.id === noteId)).toBe(true);
     });
 
-    it('8. POST /api/v1/notes/:id/replies adds a reply to a discussion thread', async () => {
+    it('8. POST /api/v1/comments/:id/replies adds a reply to a discussion thread', async () => {
       const res = await server.inject({
         method: 'POST',
-        url: `/api/v1/notes/${noteId}/replies`,
+        url: `/api/v1/comments/${noteId}/replies`,
         headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
           authorName: 'Writer Aaron',
@@ -204,10 +204,10 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       expect(data.reply.content).toBe('Updated with a quick punchline.');
     });
 
-    it('9. PATCH /api/v1/notes/:id/resolve marks note as resolved', async () => {
+    it('9. PATCH /api/v1/comments/:id/resolve marks comment as resolved', async () => {
       const res = await server.inject({
         method: 'PATCH',
-        url: `/api/v1/notes/${noteId}/resolve`,
+        url: `/api/v1/comments/${noteId}/resolve`,
         headers: { authorization: `Bearer ${ownerToken}` },
         payload: { isResolved: true },
       });
@@ -218,23 +218,23 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       expect(data.note.isResolved).toBe(true);
     });
 
-    it('10. DELETE /api/v1/notes/:id removes note from document', async () => {
+    it('10. DELETE /api/v1/comments/:id removes comment from document', async () => {
       const res = await server.inject({
         method: 'DELETE',
-        url: `/api/v1/notes/${noteId}`,
+        url: `/api/v1/comments/${noteId}`,
         headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
 
-      // Verify note is gone
+      // Verify comment is gone
       const listRes = await server.inject({
         method: 'GET',
-        url: `/api/v1/documents/${documentId}/notes`,
+        url: `/api/v1/documents/${documentId}/comments`,
         headers: { authorization: `Bearer ${ownerToken}` },
       });
       const data = JSON.parse(listRes.body);
-      expect(data.notes.some((n: any) => n.id === noteId)).toBe(false);
+      expect(data.comments.some((n: any) => n.id === noteId)).toBe(false);
     });
   });
 });
