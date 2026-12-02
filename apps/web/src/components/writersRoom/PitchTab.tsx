@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StoryPitch } from '@openscript/screenplay-schema';
 import { Sparkles, Plus, X, Tag, MessageSquareQuote, Target } from 'lucide-react';
 import { countLoglineWords } from '../../utils/writersRoomSync';
+import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
 interface PitchTabProps {
   pitch: StoryPitch;
@@ -68,13 +69,13 @@ export const PitchTab: React.FC<PitchTabProps> = ({ pitch, onChange, canEdit }) 
           </span>
         </div>
 
-        <textarea
+        <AutoResizeTextarea
           value={pitch.logline}
           onChange={(e) => updateField('logline', e.target.value)}
           readOnly={!canEdit}
           rows={3}
           placeholder="When [inciting incident], a [flawed protagonist] must [active goal] before [ticking clock / stakes]..."
-          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3.5 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed resize-y"
+          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3.5 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed"
         />
         <p className="text-xs text-gray-400 font-mono">{guidance.hint}</p>
       </div>
@@ -224,13 +225,13 @@ export const PitchTab: React.FC<PitchTabProps> = ({ pitch, onChange, canEdit }) 
             {pitch.shortSynopsis.trim().split(/\s+/).filter(Boolean).length} words
           </span>
         </div>
-        <textarea
+        <AutoResizeTextarea
           value={pitch.shortSynopsis}
           onChange={(e) => updateField('shortSynopsis', e.target.value)}
           readOnly={!canEdit}
-          rows={6}
+          rows={5}
           placeholder="Write a crisp one-paragraph pitch capturing Act I hook, Act II escalation, and Act III climax..."
-          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3.5 py-2.5 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed resize-y"
+          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3.5 py-2.5 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed"
         />
       </div>
     </div>

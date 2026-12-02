@@ -7,6 +7,7 @@ import {
 import { Layers, FileText, Plus, Trash2, Clock } from 'lucide-react';
 import { generateStructureTemplate } from '../../utils/writersRoomSync';
 import { SceneFolder } from '../SceneNavigator';
+import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
 interface TreatmentTabProps {
   treatment: TreatmentOutline;
@@ -111,13 +112,13 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
           <FileText className="w-4 h-4 text-amber-400" />
           <h3 className="text-sm font-semibold text-white">Narrative Treatment & Step Outline</h3>
         </div>
-        <textarea
+        <AutoResizeTextarea
           value={treatment.treatmentProse}
           onChange={(e) => canEdit && onChange({ ...treatment, treatmentProse: e.target.value })}
           readOnly={!canEdit}
-          rows={9}
+          rows={8}
           placeholder="Draft the flowing prose story treatment from opening hook to climax before or alongside screenplay formatting..."
-          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-4 py-3 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed resize-y"
+          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-4 py-3 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed"
         />
       </section>
 
@@ -250,7 +251,7 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
                     </button>
                   )}
                 </div>
-                <textarea
+                <AutoResizeTextarea
                   value={beat.description}
                   onChange={(e) => updateBeat(beat.id, { description: e.target.value })}
                   readOnly={!canEdit}

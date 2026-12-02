@@ -7,6 +7,7 @@ import {
 } from '@openscript/screenplay-schema';
 import { MapPin, Globe, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { getLocationMetricsFromHtml, syncLocationsFromHtml } from '../../utils/writersRoomSync';
+import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
 interface LocationsWorldTabProps {
   locations: LocationEntry[];
@@ -194,7 +195,7 @@ export const LocationsWorldTab: React.FC<LocationsWorldTabProps> = ({
                   )}
 
                   <div className="space-y-2">
-                    <textarea
+                    <AutoResizeTextarea
                       value={loc.visualLook}
                       onChange={(e) => updateLocation(loc.id, { visualLook: e.target.value })}
                       readOnly={!canEdit}
@@ -289,7 +290,7 @@ export const LocationsWorldTab: React.FC<LocationsWorldTabProps> = ({
                     </button>
                   )}
                 </div>
-                <textarea
+                <AutoResizeTextarea
                   value={rule.description}
                   onChange={(e) => updateRule(rule.id, { description: e.target.value })}
                   readOnly={!canEdit}

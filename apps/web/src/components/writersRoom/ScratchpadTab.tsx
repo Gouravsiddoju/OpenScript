@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScratchpadCategory, ScratchpadNote } from '@openscript/screenplay-schema';
 import { StickyNote, Plus, Pin, Search, Trash2, Copy, Check } from 'lucide-react';
 import { sortScratchpadNotes } from '../../utils/writersRoomSync';
+import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
 interface ScratchpadTabProps {
   notes: ScratchpadNote[];
@@ -146,7 +147,7 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
               className="flex-1 rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
             />
           </div>
-          <textarea
+          <AutoResizeTextarea
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
             rows={compact ? 2 : 3}
@@ -227,7 +228,7 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
                   readOnly={!canEdit}
                   className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none"
                 />
-                <textarea
+                <AutoResizeTextarea
                   value={note.body}
                   onChange={(e) => updateNote(note.id, { body: e.target.value })}
                   readOnly={!canEdit}
