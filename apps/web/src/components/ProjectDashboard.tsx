@@ -477,8 +477,33 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       </span>
                     </div>
 
+                    {/* Logline / Pitch Preview (Issue #79) */}
+                    {(project.metadata?.writersRoom?.pitch?.logline ||
+                      (project.metadata?.writersRoom?.pitch?.genreTags?.length ?? 0) > 0) && (
+                      <div className="mt-3 space-y-1.5">
+                        {Array.isArray(project.metadata?.writersRoom?.pitch?.genreTags) &&
+                          project.metadata.writersRoom.pitch.genreTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {project.metadata.writersRoom.pitch.genreTags.slice(0, 3).map((g: string) => (
+                                <span
+                                  key={g}
+                                  className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono text-amber-300"
+                                >
+                                  {g}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        {project.metadata?.writersRoom?.pitch?.logline && (
+                          <p className="text-[11px] text-gray-300 line-clamp-2 italic leading-snug">
+                            &ldquo;{project.metadata.writersRoom.pitch.logline}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {/* Script Snippet Courier Preview */}
-                    <div className="mt-4 p-3 rounded-xl bg-[#090b0e] border border-[#1b1e2a] text-[11px] font-mono text-gray-400 line-clamp-3 leading-relaxed select-none">
+                    <div className="mt-3 p-3 rounded-xl bg-[#090b0e] border border-[#1b1e2a] text-[11px] font-mono text-gray-400 line-clamp-3 leading-relaxed select-none">
                       {project.fountainText.replace(/^Title:.*?\n\n/is, '').slice(0, 220) || 'INT. SCENE 1 - DAY\nAction continues...'}
                     </div>
                   </div>

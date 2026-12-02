@@ -18,13 +18,15 @@ import {
   Check,
 } from 'lucide-react';
 import { TitlePageMetadata } from './TitlePageModal';
-import { ScreenplayBlock, RevisionColor, SceneTake, ScriptNote } from '@openscript/screenplay-schema';
+import { ScreenplayBlock, RevisionColor, SceneTake, ScriptNote, WritersRoomData } from '@openscript/screenplay-schema';
 import {
   exportOpenScriptProject,
   exportFinalDraftFdx,
   exportFountainFile,
   exportHtmlFile,
   exportScreenplayPdf,
+  exportWritersRoomMarkdownFile,
+  exportStoryBiblePdf,
 } from '../utils/exporter';
 
 export interface ExportModalProps {
@@ -42,6 +44,7 @@ export interface ExportModalProps {
   folders?: { id: string; name: string }[];
   projectId?: string;
   onOpenCloudModal?: () => void;
+  writersRoom?: WritersRoomData;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -59,7 +62,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   folders = [],
   projectId = '',
   onOpenCloudModal,
+  writersRoom,
 }) => {
+  const [includePitchSheet, setIncludePitchSheet] = React.useState(false);
   if (!isOpen) return null;
 
   const sceneCount = blocks.filter((b) => b.type === 'sceneHeading').length;
@@ -74,6 +79,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         notes,
         revisionNumber,
         activeRevisionColor,
+        writersRoom,
       },
       ext
     );
@@ -99,6 +105,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       watermarkText: metadata.watermarkText,
       selectedActId: actOverride !== undefined ? actOverride : selectedActId,
       sceneFolderMap,
+      writersRoom,
+      includePitchSheet,
     });
     onClose();
   };
@@ -239,6 +247,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <p className="text-xs text-gray-400 mt-1 leading-relaxed">
                   Direct US Letter vector PDF with Courier font, 1.5" left margin, 1.0" top/bottom/right margins, page numbers, title page, and watermarks.
                 </p>
+                {writersRoom && (
+                  <label className="mt-2 inline-flex items-center gap-2 text-[11px] font-mono text-gray-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includePitchSheet}
+                      onChange={(e) => setIncludePitchSheet(e.target.checked)}
+                      className="rounded border-[#343b52] bg-[#0f1117] text-amber-500 focus:ring-amber-500/40"
+                    />
+                    <span>Include Pitch / Logline Sheet before Title Page</span>
+                  </label>
+                )}
               </div>
             </div>
             <div className="w-full sm:w-auto shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -443,6 +462,43 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <span>Export .html</span>
             </button>
           </div>
+
+          {writersRoom && (
+            <div className="p-4 rounded-xl bg-[#131622] border border-[#262c3e] hover:border-amber-500/50 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-white">Writer&apos;s Room Story Bible</h3>
+                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Development Packet
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                    Export your Logline, Pitch, Character Bible, Locations/World Rules, and Treatment outline as PDF or Markdown.
+                  </p>
+                </div>
+              </div>
+              <div className="w-full sm:w-auto shrink-0 flex items-center gap-2">
+                <button
+                  onClick={() => exportStoryBiblePdf(metadata.title || 'Screenplay', writersRoom)}
+                  className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold font-mono text-xs transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Bible .pdf</span>
+                </button>
+                <button
+                  onClick={() => exportWritersRoomMarkdownFile(metadata.title || 'Screenplay', writersRoom)}
+                  className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#181b24] hover:bg-[#222736] border border-[#2b3144] text-gray-200 font-mono text-xs transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Bible .md</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer Note */}
