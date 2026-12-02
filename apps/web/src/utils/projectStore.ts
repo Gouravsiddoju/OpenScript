@@ -1,5 +1,6 @@
 import {
   RevisionColor,
+  StructureBeat,
   StructureTemplateType,
   createDefaultWritersRoomData,
 } from '@openscript/screenplay-schema';
@@ -166,6 +167,122 @@ export function setActiveProjectId(id: string): void {
   localStorage.setItem(STORAGE_ACTIVE_PROJECT_ID_KEY, id);
 }
 
+const ACT_FOLDER_PALETTE = ['#f59e0b', '#38bdf8', '#10b981', '#a855f7', '#ec4899', '#6366f1'];
+
+function slugifyActFolderId(actLabel: string): string {
+  const slug = actLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `folder-${slug || 'act'}`;
+}
+
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function seedStructureArtifacts(
+  beats: StructureBeat[],
+  template: ScreenplayProjectTemplate,
+  baseHtml: string,
+  baseFountain: string
+): {
+  scriptHtml: string;
+  fountainText: string;
+  sceneFolders: Array<{ id: string; name: string; color: string }>;
+  sceneFolderMap: Record<number, string>;
+  beatSummaries: Record<string, string>;
+} {
+  if (!beats || beats.length === 0) {
+    return {
+      scriptHtml: baseHtml,
+      fountainText: baseFountain,
+      sceneFolders: [],
+      sceneFolderMap: {},
+      beatSummaries: {},
+    };
+  }
+
+  const seenActs = new Map<string, { id: string; name: string; color: string }>();
+  for (const beat of beats) {
+    const actName = (beat.actLabel || 'Act I').trim();
+    if (!seenActs.has(actName)) {
+      seenActs.set(actName, {
+        id: slugifyActFolderId(actName),
+        name: actName,
+        color: ACT_FOLDER_PALETTE[seenActs.size % ACT_FOLDER_PALETTE.length],
+      });
+    }
+  }
+  const sceneFolders = Array.from(seenActs.values());
+  const sceneFolderMap: Record<number, string> = {};
+  const beatSummaries: Record<string, string> = {};
+  const slugCounts: Record<string, number> = {};
+
+  if (template === 'blank') {
+    const htmlBlocks: string[] = [];
+    const fountainBlocks: string[] = [];
+
+    beats.forEach((beat, idx) => {
+      const sceneNum = idx + 1;
+      const cleanBeatTitle = beat.title
+        .replace(/^\d+\.\s*/, '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9 '\-&/]+/g, '')
+        .trim() || `BEAT ${sceneNum}`;
+      const slugline = `INT. ${cleanBeatTitle} - DAY`;
+      const actionLine = `[${beat.actLabel}] ${beat.title}: ${beat.description}`;
+
+      htmlBlocks.push(`<div class="script-scene-heading">${escapeHtmlText(slugline)}</div>`);
+      htmlBlocks.push(`<div class="script-action">${escapeHtmlText(actionLine)}</div>`);
+      fountainBlocks.push(`${slugline}\n\n${actionLine}`);
+
+      const folder = seenActs.get((beat.actLabel || 'Act I').trim());
+      if (folder) {
+        sceneFolderMap[sceneNum] = folder.id;
+      }
+
+      slugCounts[slugline] = (slugCounts[slugline] || 0) + 1;
+      beatSummaries[`${slugline}#${slugCounts[slugline]}`] = beat.description;
+    });
+
+    return {
+      scriptHtml: htmlBlocks.join('\n'),
+      fountainText: fountainBlocks.join('\n\n'),
+      sceneFolders,
+      sceneFolderMap,
+      beatSummaries,
+    };
+  }
+
+  // Non-blank templates keep their sample scenes while distributing them across the structure's Act folders
+  const headingMatches = baseFountain.match(/^(?:INT\.|EXT\.|INT\/EXT\.|I\/E\.)[^\r\n]*/gim) || [];
+  headingMatches.forEach((rawHeading, idx) => {
+    const sceneNum = idx + 1;
+    const normalized = rawHeading.trim().toUpperCase();
+    const folderIdx = Math.min(
+      sceneFolders.length - 1,
+      Math.floor((idx * sceneFolders.length) / Math.max(1, headingMatches.length))
+    );
+    if (sceneFolders[folderIdx]) {
+      sceneFolderMap[sceneNum] = sceneFolders[folderIdx].id;
+    }
+    const matchingBeat = beats[Math.min(beats.length - 1, idx)];
+    if (matchingBeat) {
+      slugCounts[normalized] = (slugCounts[normalized] || 0) + 1;
+      beatSummaries[`${normalized}#${slugCounts[normalized]}`] = `${matchingBeat.title}: ${matchingBeat.description}`;
+    }
+  });
+
+  return {
+    scriptHtml: baseHtml,
+    fountainText: baseFountain,
+    sceneFolders,
+    sceneFolderMap,
+    beatSummaries,
+  };
+}
+
 export function createProject(
   title: string = 'Untitled Screenplay',
   author: string = 'Author Name',
@@ -250,9 +367,17 @@ export function createProject(
     fountainText = `INT. COFFEE SHOP - DAY\n\nRain drums steadily against tall glass windows. A hot cup of espresso cools on the counter.\n\nWRITER\nEvery great screenplay begins with a single line.`;
   }
 
-  const scenes = (fountainText.match(/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/gim) || []).length;
-
   const initialWritersRoom = createDefaultWritersRoomData(storyStructure);
+  const seeded = seedStructureArtifacts(
+    initialWritersRoom.treatment.beats,
+    template,
+    scriptHtml,
+    fountainText
+  );
+  scriptHtml = seeded.scriptHtml;
+  fountainText = seeded.fountainText;
+
+  const scenes = (fountainText.match(/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/gim) || []).length;
 
   const newProject: ScreenplayProject = {
     id,
@@ -273,6 +398,9 @@ export function createProject(
     metadata: {
       isImported: false,
       writersRoom: initialWritersRoom,
+      sceneFolders: seeded.sceneFolders,
+      sceneFolderMap: seeded.sceneFolderMap,
+      beatSummaries: seeded.beatSummaries,
     },
   };
 
@@ -284,6 +412,9 @@ export function createProject(
     localStorage.setItem('openscript_draft_html_' + id, scriptHtml);
     localStorage.setItem('openscript_draft_fountain_' + id, fountainText);
     localStorage.setItem('openscript_writers_room_' + id, JSON.stringify(initialWritersRoom));
+    localStorage.setItem('openscript_scene_folders_' + id, JSON.stringify(seeded.sceneFolders));
+    localStorage.setItem('openscript_scene_folder_map_' + id, JSON.stringify(seeded.sceneFolderMap));
+    localStorage.setItem('openscript_beat_summaries_' + id, JSON.stringify(seeded.beatSummaries));
     localStorage.setItem('openscript_title_metadata_' + id, JSON.stringify({
       title: title.trim() || 'Untitled Screenplay',
       author: author.trim() || 'Author Name',

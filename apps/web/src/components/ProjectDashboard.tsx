@@ -111,7 +111,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     );
   });
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = newTitle.trim() || 'Untitled Screenplay';
     const author = newAuthor.trim() || currentUser.displayName || 'Screenwriter';
@@ -119,23 +119,33 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     refreshProjects();
     setIsNewProjectModalOpen(false);
     setNewTitle('');
+    setSelectedTemplate('blank');
     setSelectedStructure('blank');
 
-    // If authenticated, also register the project on the server
+    // Register the project on the server before entering the editor so initial PATCHes find an owned project row
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
-      fetch('/api/v1/projects', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id: created.id,
-          name: title,
-          description: `Screenplay by ${author} (${selectedTemplate})`,
-        }),
-      }).catch((err) => console.warn('Background server project registration:', err));
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
+      try {
+        await fetch('/api/v1/projects', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            id: created.id,
+            name: title,
+            description: `Screenplay by ${author} (${selectedTemplate})`,
+          }),
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+      } catch (err) {
+        console.warn('Server project registration skipped/offline:', err);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
     }
 
     onOpenProject(created.id);

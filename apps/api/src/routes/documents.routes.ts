@@ -56,7 +56,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       ],
     };
 
-    const res = await ResilientStore.saveDocument(documentId, projectId, title, initialAst, 0);
+    const res = await ResilientStore.saveDocument(documentId, projectId, title, initialAst, 0, request.user?.id);
     return reply.status(201).send({ document: res.doc });
   });
 
@@ -102,7 +102,14 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     const projectId = content.projectId || id;
     const docTitle = title || content.metadata?.title || 'Untitled Screenplay';
 
-    const saveResult = await ResilientStore.saveDocument(id, projectId, docTitle, parsedDoc.data, revisionNumber);
+    const saveResult = await ResilientStore.saveDocument(
+      id,
+      projectId,
+      docTitle,
+      parsedDoc.data,
+      revisionNumber,
+      request.user?.id
+    );
 
     if (saveResult.isConflict) {
       return reply.status(409).send({
