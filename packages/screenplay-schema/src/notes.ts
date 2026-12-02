@@ -48,13 +48,7 @@ export const CommentSchema = ScriptNoteSchema;
 export type Comment = ScriptNote;
 
 /** @deprecated Use canAddComments */
-export const canAddNotes = (role: string): boolean =>
-  ['owner', 'co-writer', 'commenter', 'guest'].includes(role);
-
 export const canAddComments = canAddNotes;
 
 /** @deprecated Use canResolveComments */
-export const canResolveNotes = (role: string): boolean =>
-  ['owner', 'co-writer'].includes(role);
-
 export const canResolveComments = canResolveNotes;
