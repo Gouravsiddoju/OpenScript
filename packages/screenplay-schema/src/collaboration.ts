@@ -66,11 +66,24 @@ export function canReorderScenes(role: CollaboratorRole): boolean {
 }
 
 /**
- * Checks if a given role is allowed to create or reply to ScriptNotes
+ * Checks if a given role is allowed to create or reply to ScriptNotes / Comments
  */
 export function canAddNotes(role: CollaboratorRole): boolean {
   return role === 'owner' || role === 'co-writer' || role === 'guest' || role === 'commenter';
 }
+
+/** Alias for canAddNotes — inline review threads are now called Comments (#76) */
+export const canAddComments = canAddNotes;
+
+/**
+ * Checks if a given role can resolve Comments/ScriptNotes
+ */
+export function canResolveNotes(role: CollaboratorRole): boolean {
+  return role === 'owner' || role === 'co-writer';
+}
+
+/** Alias for canResolveNotes (#76) */
+export const canResolveComments = canResolveNotes;
 
 /**
  * Checks if a given role can invite collaborators and assign/change roles
