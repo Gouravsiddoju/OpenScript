@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const memoryStore: Record<string, string> = {};
 (globalThis as any).localStorage = {
+  get length() {
+    return Object.keys(memoryStore).length;
+  },
+  key: (i: number) => Object.keys(memoryStore)[i] ?? null,
   getItem: (key: string) => memoryStore[key] || null,
   setItem: (key: string, value: string) => {
     memoryStore[key] = value;
@@ -21,6 +27,7 @@ import {
   saveProject,
   duplicateProject,
   deleteProject,
+  clearSessionWorkspaceCache,
 } from '../apps/web/src/utils/projectStore';
 
 describe('Project Management, Templates & Cache Isolation', () => {
@@ -114,6 +121,30 @@ describe('Project Management, Templates & Cache Isolation', () => {
       // Verify document cache cleaned up
       expect(localStorage.getItem(`openscript_draft_html_${p.id}`)).toBeNull();
       expect(localStorage.getItem(`openscript_draft_fountain_${p.id}`)).toBeNull();
+    });
+
+    it('clearSessionWorkspaceCache wipes cross-account projects and document-scoped storage', () => {
+      const p = createProject('Private User Script', 'Account A', 'blank');
+      localStorage.setItem('openscript_doc_id', p.id);
+      localStorage.setItem(`openscript_rev_${p.id}`, '4');
+
+      clearSessionWorkspaceCache();
+
+      expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
+      expect(localStorage.getItem('openscript_active_project_id')).toBeNull();
+      expect(localStorage.getItem('openscript_doc_id')).toBeNull();
+      expect(localStorage.getItem(`openscript_draft_fountain_${p.id}`)).toBeNull();
+      expect(localStorage.getItem(`openscript_rev_${p.id}`)).toBeNull();
+    });
+
+    it('contains zero hardcoded personal identity or legacy script names in runtime code', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../apps/web/src/App.tsx'), 'utf-8');
+      const storeSrc = fs.readFileSync(path.resolve(__dirname, '../apps/web/src/utils/projectStore.ts'), 'utf-8');
+
+      for (const token of ['Gourav Siddoju', 'gourav.siddu@gmail.com', 'Gourav (SSN)', 'THE LAST DOWNLOAD']) {
+        expect(appSrc).not.toContain(token);
+        expect(storeSrc).not.toContain(token);
+      }
     });
   });
 });

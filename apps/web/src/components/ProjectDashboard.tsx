@@ -26,7 +26,7 @@ import { CollaboratorProfile, CollaboratorRole, StructureTemplateType } from '@o
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string) => void;
   onOpenImportModal: () => void;
-  currentUser: { displayName: string; role: CollaboratorRole };
+  currentUser: { id?: string; displayName: string; role: CollaboratorRole };
   isAuthenticated?: boolean;
   onLogout?: () => void;
   onOpenAuthModal?: (mode: 'login' | 'register') => void;
@@ -100,7 +100,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           }
         })
         .catch(() => {});
-  }, []);
+  }, [currentUser.id, currentUser.displayName, isAuthenticated]);
 
   const filteredProjects = projects.filter((p) => {
     const q = searchQuery.toLowerCase();

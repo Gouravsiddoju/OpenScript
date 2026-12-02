@@ -57,7 +57,7 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
-import { listProjects, getProject, saveProject, createProject, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
+import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
 import { htmlToBlocks, exportScreenplayPdf, saveScreenplayToLocalDisk } from './utils/exporter';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
@@ -319,12 +319,7 @@ export default function App() {
     const saved = localStorage.getItem('openscript_current_user');
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        if (parsed.email?.includes('ssnpictures.in') || parsed.displayName === 'Gourav (SSN)') {
-          localStorage.removeItem('openscript_current_user');
-        } else {
-          return parsed;
-        }
+        return JSON.parse(saved);
       } catch {}
     }
     return {
@@ -346,9 +341,7 @@ export default function App() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.some((t: any) => t.authorName === 'Gourav (SSN)')) {
-          localStorage.removeItem(('openscript_scene_takes_' + documentId));
-        } else if (Array.isArray(parsed)) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       } catch {}
@@ -1141,15 +1134,15 @@ export default function App() {
       } catch {}
     }
     const savedUserRaw = localStorage.getItem('openscript_current_user');
-    let uName = 'Gourav Siddoju';
-    let uEmail = 'gourav.siddu@gmail.com';
+    let uName = 'Screenwriter';
+    let uEmail = '';
     let uId = 'default-owner';
     let uColor = '#f59e0b';
     if (savedUserRaw) {
       try {
         const u = JSON.parse(savedUserRaw);
-        if (u.displayName && u.displayName !== 'Gourav (SSN)') uName = u.displayName;
-        if (u.email && !u.email.includes('ssnpictures.in')) uEmail = u.email;
+        if (u.displayName) uName = u.displayName;
+        if (u.email) uEmail = u.email;
         if (u.id) uId = u.id;
         if (u.color) uColor = u.color;
       } catch {}
@@ -1308,7 +1301,15 @@ export default function App() {
       fetch('/api/v1/auth/me', {
         headers: { 'Authorization': `Bearer ${authToken}` },
       })
-        .then((r) => r.ok ? r.json() : null)
+        .then((r) => {
+          if (r.status === 401) {
+            localStorage.removeItem('openscript_auth_token');
+            setAuthToken(null);
+            setSyncStatus('local-only');
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
         .then((data) => {
           if (data?.user) {
             setCurrentUser((prev) => ({
@@ -1319,6 +1320,9 @@ export default function App() {
               role: data.user.role || prev.role,
             }));
             setCurrentUserRole(data.user.role || 'owner');
+            if (data.user.id) {
+              localStorage.setItem('openscript_session_user_id', data.user.id);
+            }
           }
         })
         .catch(() => {});
@@ -1354,18 +1358,120 @@ export default function App() {
         });
       } catch {}
     }
+    if (collabProvider) {
+      try { collabProvider.destroy(); } catch {}
+      setCollabProvider(null);
+    }
+    if (ydoc) {
+      try { ydoc.destroy(); } catch {}
+      setYdoc(null);
+    }
+    setEditorInstance(null);
+
     localStorage.removeItem('openscript_auth_token');
+    localStorage.removeItem('openscript_current_user');
+    localStorage.removeItem('openscript_user_role');
+    localStorage.removeItem('openscript_session_user_id');
+    clearSessionWorkspaceCache();
+
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch {}
+
+    const freshStarter = createDefaultStartingProject();
+    saveProject(freshStarter);
+    setActiveProjectId(freshStarter.id);
+    setDocumentId(freshStarter.id);
+    setScriptHtml(freshStarter.scriptHtml);
+    setFountainText(freshStarter.fountainText);
+    lastSavedFountainRef.current = freshStarter.fountainText;
+    isDirtyRef.current = false;
+    setRevisionNumber(1);
+    revisionNumberRef.current = 1;
+    setNotes([]);
+    setSceneTakes([]);
+    setSceneFolders([]);
+    sceneFoldersRef.current = [];
+    setSceneFolderMap({});
+    sceneFolderMapRef.current = {};
+    setBeatSummaries({});
+    beatSummariesRef.current = {};
+    const freshRoom = createDefaultWritersRoomData();
+    setWritersRoom(freshRoom);
+    writersRoomRef.current = freshRoom;
+    setIsImportedProject(false);
+    isImportedProjectRef.current = false;
+    setCollaborators([]);
+    setCurrentUser({
+      id: 'default-owner',
+      email: '',
+      displayName: 'Screenwriter',
+      role: 'owner',
+      studio: 'OpenScript Studio',
+      color: '#f59e0b',
+    });
+    setCurrentUserRole('owner');
     setAuthToken(null);
+    setIsSaved(true);
+    setSyncStatus('local-only');
     setIsAuthModalOpen(true);
   };
 
   const handleAuthSuccess = (user: UserProfileData, token: string, isNewUser?: boolean) => {
+    const prevUserId = localStorage.getItem('openscript_session_user_id') || currentUser?.id;
+    const isSwitchingAccount = Boolean(prevUserId && prevUserId !== 'default-owner' && user.id && prevUserId !== user.id);
+
+    if (isSwitchingAccount) {
+      if (collabProvider) {
+        try { collabProvider.destroy(); } catch {}
+        setCollabProvider(null);
+      }
+      if (ydoc) {
+        try { ydoc.destroy(); } catch {}
+        setYdoc(null);
+      }
+      setEditorInstance(null);
+      clearSessionWorkspaceCache();
+
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch {}
+
+      const cleanStarter = createDefaultStartingProject(user.displayName || 'Screenwriter');
+      saveProject(cleanStarter);
+      setActiveProjectId(cleanStarter.id);
+      setDocumentId(cleanStarter.id);
+      setScriptHtml(cleanStarter.scriptHtml);
+      setFountainText(cleanStarter.fountainText);
+      lastSavedFountainRef.current = cleanStarter.fountainText;
+      isDirtyRef.current = false;
+      setRevisionNumber(1);
+      revisionNumberRef.current = 1;
+      setNotes([]);
+      setSceneTakes([]);
+      setSceneFolders([]);
+      sceneFoldersRef.current = [];
+      setSceneFolderMap({});
+      sceneFolderMapRef.current = {};
+      setBeatSummaries({});
+      beatSummariesRef.current = {};
+      const freshRoom = createDefaultWritersRoomData();
+      setWritersRoom(freshRoom);
+      writersRoomRef.current = freshRoom;
+      setIsImportedProject(false);
+      isImportedProjectRef.current = false;
+      setIsDashboardOpen(true);
+    }
+
     setCurrentUser(user);
     setAuthToken(token);
     setCurrentUserRole(user.role);
     localStorage.setItem('openscript_current_user', JSON.stringify(user));
     localStorage.setItem('openscript_auth_token', token);
     localStorage.setItem('openscript_user_role', user.role);
+    if (user.id) {
+      localStorage.setItem('openscript_session_user_id', user.id);
+    }
 
     setCollaborators([{
       userId: user.id || 'default-owner',

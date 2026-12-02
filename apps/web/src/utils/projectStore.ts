@@ -104,21 +104,13 @@ export function listProjects(): ScreenplayProject[] {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       const deletedIds = getDeletedProjectIds();
-      // Purge legacy test sample projects, dummy project, and tombstoned projects
-      let clean = parsed.filter((p) => 
-        p.id !== '00000000-0000-0000-0000-000000000000' && 
-        p.title !== 'THE NEON DRIFT' && 
-        p.title !== 'THE GLASS COUNTER' &&
-        p.author !== 'Default Studio Project' &&
-        !deletedIds.includes(p.id)
+      // Purge tombstoned projects and invalid system placeholder IDs
+      const clean = parsed.filter(
+        (p) =>
+          p.id !== '00000000-0000-0000-0000-000000000000' &&
+          p.author !== 'Default Studio Project' &&
+          !deletedIds.includes(p.id)
       );
-      
-      // If multiple THE LAST DOWNLOAD exist, keep only the rich one with content
-      const tldProjects = clean.filter((p) => p.title === 'THE LAST DOWNLOAD');
-      if (tldProjects.length > 1) {
-        const bestTld = tldProjects.find((p) => (p.wordCount || 0) > 100 || (p.fountainText && p.fountainText.length > 100)) || tldProjects[0];
-        clean = clean.filter((p) => p.title !== 'THE LAST DOWNLOAD' || p.id === bestTld.id);
-      }
 
       localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(clean));
       return clean;
@@ -165,6 +157,45 @@ export function getActiveProjectId(): string {
 
 export function setActiveProjectId(id: string): void {
   localStorage.setItem(STORAGE_ACTIVE_PROJECT_ID_KEY, id);
+}
+
+const SESSION_DOC_KEY_PREFIXES = [
+  'openscript_draft_html_',
+  'openscript_draft_fountain_',
+  'openscript_rev_',
+  'openscript_loaded_doc_',
+  'openscript_title_metadata_',
+  'openscript_writers_room_',
+  'openscript_scene_folders_',
+  'openscript_scene_folder_map_',
+  'openscript_beat_summaries_',
+  'openscript_scene_takes_',
+  'openscript_script_notes_',
+  'openscript_collaborators_',
+];
+
+/**
+ * Clears cached project lists and document-scoped drafts from browser storage so switching
+ * or signing out of an account never leaks the previous user's projects into another session.
+ */
+export function clearSessionWorkspaceCache(): void {
+  try {
+    localStorage.removeItem(STORAGE_PROJECTS_KEY);
+    localStorage.removeItem(STORAGE_ACTIVE_PROJECT_ID_KEY);
+    localStorage.removeItem(STORAGE_DELETED_PROJECTS_KEY);
+    localStorage.removeItem('openscript_doc_id');
+
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && SESSION_DOC_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
 }
 
 const ACT_FOLDER_PALETTE = ['#f59e0b', '#38bdf8', '#10b981', '#a855f7', '#ec4899', '#6366f1'];
