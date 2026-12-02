@@ -40,6 +40,7 @@ import { SceneNavigator, SceneItem, SceneFolder } from './components/SceneNaviga
 import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersRoom';
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
+import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -253,6 +254,9 @@ export default function App() {
   const [activeMode, setActiveMode] = useState<'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room'>('screenplay');
   const [writersRoomTab, setWritersRoomTab] = useState<WritersRoomTabId>('pitch');
   const [focusMode, setFocusMode] = useState(false);
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const enteredFullscreenViaFocusRef = useRef(false);
   const [isTitleModalOpen, setIsTitleModalOpen] = useState(false);
   const [isRevisionMenuOpen, setIsRevisionMenuOpen] = useState(false);
   
@@ -272,7 +276,40 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
 
+  const toggleFocusMode = (next?: boolean) => {
+    const nextState = typeof next === 'boolean' ? next : !focusModeRef.current;
+    if (nextState) {
+      setActiveMode((prev) => (prev !== 'screenplay' ? 'screenplay' : prev));
+      setIsMobileMenuOpen(false);
+      setIsRevisionMenuOpen(false);
+      if (typeof document !== 'undefined' && document.documentElement?.requestFullscreen && !document.fullscreenElement) {
+        enteredFullscreenViaFocusRef.current = true;
+        document.documentElement.requestFullscreen().catch(() => {
+          enteredFullscreenViaFocusRef.current = false;
+        });
+      }
+    } else if (typeof document !== 'undefined' && document.fullscreenElement && document.exitFullscreen) {
+      enteredFullscreenViaFocusRef.current = false;
+      document.exitFullscreen().catch(() => {});
+    }
+    focusModeRef.current = nextState;
+    setFocusMode(nextState);
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement && enteredFullscreenViaFocusRef.current) {
+        enteredFullscreenViaFocusRef.current = false;
+        focusModeRef.current = false;
+        setFocusMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
   const handleWorkspaceScroll = (_e: React.UIEvent<HTMLDivElement>) => {
+    if (focusModeRef.current) return;
     // Top header bar and format toolbar remain constant and pinned at all times while scrolling
     if (!isHeaderVisible) setIsHeaderVisible(true);
     if (!isToolbarVisible) setIsToolbarVisible(true);
@@ -2888,11 +2925,22 @@ export default function App() {
         return;
       }
 
-      // 5. Focus Mode: Alt+F
+      // 5. Focus Mode: Alt+F or Escape
       if (isAlt && key === 'f') {
         e.preventDefault();
-        setFocusMode((prev) => !prev);
+        toggleFocusMode();
         return;
+      }
+
+      if (e.key === 'Escape') {
+        const hasOpenPopup =
+          typeof document !== 'undefined' &&
+          Boolean(document.querySelector('[data-smarttype-popup="true"], [role="dialog"], [role="menu"]'));
+        if (shouldExitFocusModeOnEscape({ focusMode: focusModeRef.current, hasBlockingOverlay: hasOpenPopup })) {
+          e.preventDefault();
+          toggleFocusMode(false);
+          return;
+        }
       }
 
       // 6. Sprint Stopwatch Widget: Alt+W
@@ -3194,7 +3242,7 @@ export default function App() {
       >
         {/* Top Header Bar */}
         <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out z-40 shrink-0 overflow-hidden w-full max-w-full ${
-          isHeaderVisible
+          !focusMode && isHeaderVisible
             ? 'h-14 translate-y-0 opacity-100 shadow-xl'
             : 'h-0 -translate-y-full opacity-0 pointer-events-none border-transparent overflow-hidden'
         }`}>
@@ -3414,7 +3462,18 @@ export default function App() {
                 <span className="hidden 2xl:inline">Cloud</span>
               </button>
 
-              {/* 4. Single Definitive Keyboard Shortcuts Button */}
+              {/* 4. Focus Mode & Shortcuts Buttons */}
+              <button
+                type="button"
+                data-testid="focus-mode-toggle"
+                onClick={() => toggleFocusMode(true)}
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-amber-300 transition-colors shadow-sm shrink-0"
+                title="Distraction-Free Fullscreen Mode (Alt+F or double-click outside paper)"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="hidden 2xl:inline">Focus</span>
+              </button>
+
               <button
                 onClick={() => setIsShortcutsModalOpen(true)}
                 className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
@@ -3484,7 +3543,7 @@ export default function App() {
         </header>
 
         {/* Mobile Studio Tools Drawer (Slide-down from header on phones/tablets) */}
-        {isMobileMenuOpen && (
+        {isMobileMenuOpen && !focusMode && (
           <div className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-30 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl">
             <div className="flex items-center justify-between text-xs font-mono text-gray-300">
               <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Studio Tools</span>
@@ -3548,6 +3607,15 @@ export default function App() {
               >
                 <span>Typewriter</span>
               </button>
+
+              {/* Distraction-Free Focus Mode */}
+              <button
+                onClick={() => toggleFocusMode(true)}
+                className="col-span-2 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border bg-[#14161f] text-amber-300 border-amber-500/30 transition-all"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Distraction-Free Fullscreen</span>
+              </button>
             </div>
 
             {/* Quick Actions Row */}
@@ -3601,15 +3669,39 @@ export default function App() {
 
         {/* Workspace Canvas Area */}
         <div 
+          data-testid="workspace-desk"
           onScroll={handleWorkspaceScroll} 
           onMouseMove={(e) => {
+            if (focusMode) return;
             if (e.clientY < 85 && (!isHeaderVisible || !isToolbarVisible)) {
               setIsHeaderVisible(true);
               setIsToolbarVisible(true);
             }
           }}
-          className="flex-1 overflow-y-auto p-2 sm:p-8 flex justify-center bg-[#0d0e11]"
+          onDoubleClick={(e) => {
+            if (activeMode === 'screenplay' && shouldToggleFocusModeOnDoubleClick(e.target)) {
+              toggleFocusMode();
+            }
+          }}
+          className={`flex-1 overflow-y-auto flex justify-center transition-colors duration-300 ${
+            focusMode ? 'bg-[#090a0d] px-4 py-10 sm:py-14' : 'bg-[#0d0e11] p-2 sm:p-8'
+          }`}
         >
+          {focusMode && (
+            <button
+              type="button"
+              data-floating-ui="true"
+              data-testid="exit-focus-mode"
+              onClick={() => toggleFocusMode(false)}
+              title="Exit Distraction-Free Fullscreen (Esc, Alt+F, or double-click outside paper)"
+              className="no-print fixed top-4 right-4 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141720]/85 hover:bg-[#1b1f2b] border border-[#2a2f3e] text-[11px] font-mono text-gray-300 hover:text-amber-300 shadow-xl backdrop-blur-md opacity-25 hover:opacity-100 focus:opacity-100 transition-all duration-300"
+            >
+              <Minimize2 className="w-3.5 h-3.5 text-amber-400" />
+              <span>Exit Focus</span>
+              <kbd className="text-[10px] text-gray-500 ml-0.5">Esc</kbd>
+            </button>
+          )}
+
           {activeMode === 'screenplay' && (
             <ScreenplayEditor
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
@@ -3648,10 +3740,12 @@ export default function App() {
               sceneFolderMap={sceneFolderMap}
               folders={sceneFolders}
               onClearActFilter={() => setSelectedActId(null)}
-              isToolbarVisible={isToolbarVisible}
-              isHeaderVisible={isHeaderVisible}
+              isToolbarVisible={isToolbarVisible && !focusMode}
+              isHeaderVisible={isHeaderVisible && !focusMode}
               isSidebarOpen={effectiveSidebarOpen}
+              isFocusMode={focusMode}
               onShowHeader={() => {
+                if (focusMode) return;
                 setIsHeaderVisible(true);
                 setIsToolbarVisible(true);
               }}
@@ -3709,7 +3803,8 @@ export default function App() {
         </div>
 
         {/* Studio Status Bar (Lovable-calibrated metrics footer) */}
-        <footer className="no-print h-8 shrink-0 border-t border-[#1c1e24] bg-[#0c0d0f] px-3 sm:px-4 flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-gray-400 select-none overflow-x-auto scrollbar-none">
+        {!focusMode && (
+          <footer className="no-print h-8 shrink-0 border-t border-[#1c1e24] bg-[#0c0d0f] px-3 sm:px-4 flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-gray-400 select-none overflow-x-auto scrollbar-none">
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="text-gray-200 font-semibold whitespace-nowrap">Page {currentPage} of {documentTotalPages || metrics.estimatedPages}</span>
             <span className="text-gray-600">·</span>
@@ -3781,7 +3876,8 @@ export default function App() {
               )}
             </span>
           </div>
-        </footer>
+          </footer>
+        )}
       </main>
 
       {/* Local Disk Save Notification Toast */}
@@ -3986,14 +4082,14 @@ export default function App() {
 
       {/* Sprint Stopwatch & Writing Goals Widget (Section 7) */}
       <SprintWidget
-        isOpen={isSprintWidgetOpen}
+        isOpen={isSprintWidgetOpen && !focusMode}
         onClose={() => setIsSprintWidgetOpen(false)}
         currentWordCount={metrics.words}
       />
 
       {/* Phase 3 ScriptNotes Flyout Panel */}
       <ScriptNotesPanel
-        isOpen={isNotesPanelOpen}
+        isOpen={isNotesPanelOpen && !focusMode}
         onClose={() => setIsNotesPanelOpen(false)}
         notes={notes}
         onAddNote={handleAddNote}
@@ -4005,7 +4101,7 @@ export default function App() {
 
       {/* Word-Grade Real-Time Collaboration & Sharing Sidebar */}
       <WordShareSidebar
-        isOpen={isShareModalOpen}
+        isOpen={isShareModalOpen && !focusMode}
         onClose={() => setIsShareModalOpen(false)}
         collaborators={collaborators}
         awarenessPeers={awarenessPeers}

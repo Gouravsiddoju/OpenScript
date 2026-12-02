@@ -78,6 +78,7 @@ interface ScreenplayEditorProps {
   isToolbarVisible?: boolean;
   isHeaderVisible?: boolean;
   isSidebarOpen?: boolean;
+  isFocusMode?: boolean;
   onShowHeader?: () => void;
 }
 
@@ -137,6 +138,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   isToolbarVisible = true,
   isHeaderVisible = true,
   isSidebarOpen = true,
+  isFocusMode = false,
   onShowHeader,
   ydoc = null,
   collabProvider = null,
@@ -1448,7 +1450,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Island (Issue #33) */}
-      {canEditScreenplay(currentUserRole) && (
+      {canEditScreenplay(currentUserRole) && !isFocusMode && (
         isMobile ? (
           <div 
             data-tour="format-bar"
@@ -1624,7 +1626,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {/* Read-Only Mode Banner for Readers, Commenters and Guests */}
-      {!canEditScreenplay(currentUserRole) && (
+      {!canEditScreenplay(currentUserRole) && !isFocusMode && (
         isMobile ? (
           <div
             data-testid="mobile-readonly-banner"
@@ -1735,6 +1737,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       {/* Desktop Floating SmartType Autocomplete Popup positioned right at the typing cursor */}
       {!isMobile && activeSuggestion && (
         <div
+          data-smarttype-popup="true"
+          data-floating-ui="true"
           style={{
             position: 'fixed',
             top: suggestionCoords ? Math.min(window.innerHeight - 150, suggestionCoords.top) : 100,
@@ -1818,7 +1822,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       
-      {(currentUserRole === 'guest' || currentUserRole === 'commenter') && (
+      {!isFocusMode && (currentUserRole === 'guest' || currentUserRole === 'commenter') && (
         <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs text-purple-300 font-mono no-print">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-purple-400" />
@@ -1827,7 +1831,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         </div>
       )}
 
-      {currentUserRole === 'reader' && (
+      {!isFocusMode && currentUserRole === 'reader' && (
         <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between text-xs text-red-300 font-mono no-print">
           <div className="flex items-center gap-2">
             <Eye className="w-4 h-4 text-red-400" />
@@ -1892,14 +1896,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         ) : null}
 
         {/* Page Top Running Header */}
-        <div className="text-right text-[10pt] text-gray-400 mb-6 border-b border-gray-100 pb-2 select-none no-print flex justify-between items-center">
-          <span className="italic uppercase">
-            {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
-          </span>
-          <span className="font-mono text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded border border-gray-200">
-            Page {currentPage} of {totalPages}
-          </span>
-        </div>
+        {!isFocusMode && (
+          <div className="text-right text-[10pt] text-gray-400 mb-6 border-b border-gray-100 pb-2 select-none no-print flex justify-between items-center">
+            <span className="italic uppercase">
+              {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
+            </span>
+            <span className="font-mono text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded border border-gray-200">
+              Page {currentPage} of {totalPages}
+            </span>
+          </div>
+        )}
 
         {/* Tiptap Screenplay Content */}
         <EditorContent editor={editor} />
@@ -1908,6 +1914,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       {/* Floating Selection -> Add ScriptNote Action Trigger */}
       {selectionCoords && canAddNotes(currentUserRole) && (
         <div
+          data-floating-ui="true"
           style={{
             position: 'fixed',
             top: selectionCoords.top,
