@@ -46,9 +46,3 @@ export type CommentReply = ScriptNoteReply;
 
 export const CommentSchema = ScriptNoteSchema;
 export type Comment = ScriptNote;
-
-/** @deprecated Use canAddComments */
-export const canAddComments = canAddNotes;
-
-/** @deprecated Use canResolveComments */
-export const canResolveComments = canResolveNotes;
