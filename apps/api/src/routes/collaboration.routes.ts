@@ -1,6 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ResilientStore } from '../services/store.service';
+import { requireProjectAccess } from '../plugins/auth.middleware';
 
 export interface PeerPresence {
   userId: string;
@@ -44,8 +45,10 @@ const HeartbeatSchema = z.object({
 });
 
 export const collaborationRoutes: FastifyPluginAsync = async (server) => {
-  // Get currently active presence for a project
-  server.get<{ Params: { id: string } }>('/api/v1/projects/:id/presence', async (request, reply) => {
+  // Get currently active presence for a project (Protected)
+  server.get<{ Params: { id: string } }>('/api/v1/projects/:id/presence', {
+    preHandler: [requireProjectAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
     cleanupStalePeers(id);
     const room = rooms.get(id);
@@ -61,8 +64,10 @@ export const collaborationRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
-  // Send presence heartbeat & return active peers
-  server.post<{ Params: { id: string } }>('/api/v1/projects/:id/presence', async (request, reply) => {
+  // Send presence heartbeat & return active peers (Protected; prevents user/role spoofing)
+  server.post<{ Params: { id: string } }>('/api/v1/projects/:id/presence', {
+    preHandler: [requireProjectAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
     const parseResult = HeartbeatSchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -81,16 +86,20 @@ export const collaborationRoutes: FastifyPluginAsync = async (server) => {
       isTyping 
     } = parseResult.data;
 
+    const effectiveUserId = request.user?.id || userId;
+    const effectiveDisplayName = request.user?.displayName || displayName;
+    const effectiveRole = (request.userRole as PeerPresence['role']) || role;
+
     if (!rooms.has(id)) {
       rooms.set(id, new Map());
     }
     const room = rooms.get(id)!;
 
-    room.set(userId, {
-      userId,
-      displayName,
+    room.set(effectiveUserId, {
+      userId: effectiveUserId,
+      displayName: effectiveDisplayName,
       color,
-      role,
+      role: effectiveRole,
       activeBlockId,
       activeSceneHeading,
       activeBlockSnippet,
@@ -112,12 +121,14 @@ export const collaborationRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
-  // Leave room
-  server.post<{ Params: { id: string }; Body: { userId: string } }>('/api/v1/projects/:id/presence/leave', async (request, reply) => {
+  // Leave room (Protected; only removes the authenticated user)
+  server.post<{ Params: { id: string }; Body: { userId?: string } }>('/api/v1/projects/:id/presence/leave', {
+    preHandler: [requireProjectAccess()],
+  }, async (request) => {
     const { id } = request.params;
-    const { userId } = request.body || {};
-    if (userId && rooms.has(id)) {
-      rooms.get(id)!.delete(userId);
+    const effectiveUserId = request.user?.id || request.body?.userId;
+    if (effectiveUserId && rooms.has(id)) {
+      rooms.get(id)!.delete(effectiveUserId);
     }
     return { success: true };
   });

@@ -1,4 +1,4 @@
-import { db, projects, documents, documentRevisions, projectMembers, scriptNotes, scriptNoteReplies, users, sessions } from '@openscript/database';
+import { db, projects, documents, documentRevisions, projectMembers, scriptNotes, scriptNoteReplies, users, sessions, passwordResets } from '@openscript/database';
 import { eq, and, ne, desc, asc } from 'drizzle-orm';
 import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
 
@@ -127,7 +127,7 @@ function handleDbErr(err: any) {
 export class ResilientStore {
   // ---- PROJECTS ----
   static async listProjects(userId?: string) {
-    try {
+    if (isDbActive()) try {
       if (userId) {
         const memberRows = await db.query.projectMembers.findMany({
           where: eq(projectMembers.userId, userId),
@@ -139,18 +139,18 @@ export class ResilientStore {
       }
       const all = await db.query.projects.findMany({ orderBy: [desc(projects.updatedAt)] });
       return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000");
-    } catch {
-      const all = Array.from(memStore.projects.values());
-      if (userId) {
-        const memMemberProjectIds = new Set(
-          Array.from(memStore.members.values())
-            .filter((m) => m.userId === userId)
-            .map((m) => m.projectId)
-        );
-        return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000" && (p.ownerId === userId || memMemberProjectIds.has(p.id)));
-      }
-      return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000");
+    } catch (err) { handleDbErr(err); }
+
+    const all = Array.from(memStore.projects.values());
+    if (userId) {
+      const memMemberProjectIds = new Set(
+        Array.from(memStore.members.values())
+          .filter((m) => m.userId === userId)
+          .map((m) => m.projectId)
+      );
+      return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000" && (p.ownerId === userId || memMemberProjectIds.has(p.id)));
     }
+    return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000");
   }
 
   static async getProject(id: string) {
@@ -408,6 +408,27 @@ export class ResilientStore {
       if (doc.projectId === projectId) return doc;
     }
     return null;
+  }
+
+  static async getProjectDocuments(projectId: string) {
+    const byId = new Map<string, any>();
+    if (isDbActive()) {
+      try {
+        const dbDocs = await db.query.documents.findMany({
+          where: eq(documents.projectId, projectId),
+          orderBy: [desc(documents.updatedAt)],
+        });
+        for (const d of dbDocs) {
+          byId.set(d.id, d);
+        }
+      } catch (err) { handleDbErr(err); }
+    }
+    for (const doc of memStore.documents.values()) {
+      if (doc.projectId === projectId && !byId.has(doc.id)) {
+        byId.set(doc.id, doc);
+      }
+    }
+    return Array.from(byId.values());
   }
 
   static async saveDocument(id: string, projectId: string, title: string, contentJson: any, revisionNumber: number) {
@@ -684,18 +705,68 @@ export class ResilientStore {
     const cleanEmail = email.trim().toLowerCase();
 
     // Check for duplicate in-memory members
-    for (const [key, existing] of memStore.members.entries()) {
+    for (const [, existing] of memStore.members.entries()) {
       if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail) {
-        // Gracefully update role if changed
         existing.role = role;
+        if (isDbActive()) try {
+          await db.update(projectMembers)
+            .set({ role })
+            .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, existing.userId)));
+        } catch (err) { handleDbErr(err); }
         return { collaborator: existing, isDuplicate: true };
       }
     }
 
-    const userId = crypto.randomUUID();
-    const id = crypto.randomUUID();
-    const displayName = cleanEmail.split('@')[0];
+    // Reuse existing user ID if user already exists in DB or memory store
+    let existingUser = await this.findUserByEmail(cleanEmail);
+    const userId = existingUser?.id || crypto.randomUUID();
+    const displayName = existingUser?.displayName || cleanEmail.split('@')[0];
     const now = new Date();
+    const isActivated = Boolean(
+      existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'placeholder' && existingUser.passwordHash.length >= 10
+    );
+
+    if (isDbActive()) try {
+      let u = await db.query.users.findFirst({ where: eq(users.email, cleanEmail) });
+      if (!u) {
+        const [newUser] = await db.insert(users).values({ id: userId, email: cleanEmail, passwordHash: 'placeholder', displayName }).returning();
+        u = newUser;
+      }
+      if (u) {
+        const existingDbMember = await db.query.projectMembers.findFirst({
+          where: and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, u.id)),
+        });
+        if (existingDbMember) {
+          await db.update(projectMembers)
+            .set({ role })
+            .where(eq(projectMembers.id, existingDbMember.id));
+          const dupMember: InMemMember = {
+            id: existingDbMember.id,
+            projectId,
+            userId: u.id,
+            role,
+            email: cleanEmail,
+            displayName: u.displayName || displayName,
+            invitedBy,
+            status: isActivated ? 'active' : 'pending',
+            invitedAt: now,
+            createdAt: existingDbMember.createdAt,
+          };
+          memStore.members.set(`${projectId}_${u.id}`, dupMember);
+          return { collaborator: dupMember, isDuplicate: true };
+        }
+        const newMemberId = crypto.randomUUID();
+        await db.insert(projectMembers).values({
+          id: newMemberId,
+          projectId,
+          userId: u.id,
+          role,
+          invitedBy: invitedBy && invitedBy !== 'default-owner' ? invitedBy : undefined,
+        }).onConflictDoNothing();
+      }
+    } catch (e) { handleDbErr(e); console.warn('[Store] DB insert projectMembers skipped/failed:', e); }
+
+    const id = crypto.randomUUID();
     const member: InMemMember = {
       id,
       projectId,
@@ -704,14 +775,14 @@ export class ResilientStore {
       email: cleanEmail,
       displayName,
       invitedBy,
-      status: 'pending',
+      status: isActivated ? 'active' : 'pending',
       invitedAt: now,
       createdAt: now,
     };
     memStore.members.set(`${projectId}_${userId}`, member);
-    // Also record invited user with placeholder in memory store
+    // Also record invited user with placeholder in memory store if not yet present
     if (!memStore.users.has(userId)) {
-      memStore.users.set(userId, {
+      memStore.users.set(userId, existingUser || {
         id: userId,
         email: cleanEmail,
         displayName,
@@ -720,42 +791,93 @@ export class ResilientStore {
         createdAt: now,
       });
     }
-    if (isDbActive()) try {
-      let u = await db.query.users.findFirst({ where: eq(users.email, cleanEmail) });
-      if (!u) {
-        const [newUser] = await db.insert(users).values({ id: userId, email: cleanEmail, passwordHash: "placeholder", displayName }).returning();
-        u = newUser;
-      }
-      if (u) {
-        await db.insert(projectMembers).values({ id, projectId, userId: u.id, role, invitedBy: invitedBy && invitedBy !== "default-owner" ? invitedBy : undefined }).onConflictDoNothing();
-      }
-    } catch (e) { handleDbErr(e); console.warn("[Store] DB insert projectMembers skipped/failed:", e); }
     return { collaborator: member, isDuplicate: false };
   }
 
   static async updateCollaboratorRole(projectId: string, userId: string, role: string) {
+    let dbUpdated: any = null;
+    if (isDbActive()) try {
+      const [row] = await db.update(projectMembers)
+        .set({ role })
+        .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+        .returning();
+      if (row) dbUpdated = row;
+    } catch (err) { handleDbErr(err); }
+
     const key = `${projectId}_${userId}`;
     const member = memStore.members.get(key);
     if (member) {
       member.role = role;
       return member;
     }
+    if (dbUpdated) {
+      const u = await this.findUserById(userId);
+      const restored: InMemMember = {
+        id: dbUpdated.id,
+        projectId: dbUpdated.projectId,
+        userId: dbUpdated.userId,
+        role: dbUpdated.role,
+        email: u?.email || '',
+        displayName: u?.displayName || 'Collaborator',
+        createdAt: dbUpdated.createdAt,
+      };
+      memStore.members.set(key, restored);
+      return restored;
+    }
     return null;
   }
 
   static async removeCollaborator(projectId: string, userId: string) {
+    let removedFromDb = false;
+    if (isDbActive()) try {
+      const deleted = await db.delete(projectMembers)
+        .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+        .returning();
+      removedFromDb = deleted.length > 0;
+    } catch (err) { handleDbErr(err); }
+
     const key = `${projectId}_${userId}`;
-    return memStore.members.delete(key);
+    const removedFromMem = memStore.members.delete(key);
+    return removedFromDb || removedFromMem;
   }
 
   // ---- SCRIPTNOTES ----
+  static async getNoteById(noteId: string) {
+    if (isDbActive()) try {
+      const n = await db.query.scriptNotes.findFirst({ where: eq(scriptNotes.id, noteId) });
+      if (n) {
+        const dbReplies = await db.query.scriptNoteReplies.findMany({
+          where: eq(scriptNoteReplies.noteId, n.id),
+          orderBy: [asc(scriptNoteReplies.createdAt)],
+        });
+        return { ...n, replies: dbReplies };
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const mem = memStore.notes.get(noteId);
+    if (!mem) return null;
+    return {
+      ...mem,
+      replies: memStore.replies.get(noteId) || [],
+    };
+  }
+
   static async listNotes(documentId: string) {
     if (isDbActive()) try {
       const list = await db.query.scriptNotes.findMany({
         where: eq(scriptNotes.documentId, documentId),
         orderBy: [desc(scriptNotes.createdAt)],
       });
-      if (list.length > 0) return list;
+      if (list.length > 0) {
+        const hydrated = await Promise.all(list.map(async (n) => {
+          const replies = await db.query.scriptNoteReplies.findMany({
+            where: eq(scriptNoteReplies.noteId, n.id),
+            orderBy: [asc(scriptNoteReplies.createdAt)],
+          });
+          return { ...n, replies };
+        }));
+        return hydrated;
+      }
     } catch (err) { handleDbErr(err); }
 
     const notesList = Array.from(memStore.notes.values())
@@ -779,6 +901,28 @@ export class ResilientStore {
   ) {
     const id = crypto.randomUUID();
     const now = new Date();
+    if (isDbActive()) try {
+      const [inserted] = await db.insert(scriptNotes).values({
+        id,
+        documentId,
+        blockId,
+        authorId: authorId || null,
+        authorName,
+        authorColor,
+        category,
+        content,
+        isResolved: false,
+        createdAt: now,
+        updatedAt: now,
+      }).returning();
+      if (inserted) {
+        const noteObj = { ...inserted, authorId: inserted.authorId || undefined, replies: [] };
+        memStore.notes.set(inserted.id, noteObj);
+        memStore.replies.set(inserted.id, []);
+        return noteObj;
+      }
+    } catch (err) { handleDbErr(err); }
+
     const note: InMemNote = {
       id,
       documentId,
@@ -800,6 +944,33 @@ export class ResilientStore {
 
   static async addReply(noteId: string, authorName: string, authorColor: string, content: string, authorId?: string) {
     const id = crypto.randomUUID();
+    const now = new Date();
+    if (isDbActive()) try {
+      const [inserted] = await db.insert(scriptNoteReplies).values({
+        id,
+        noteId,
+        authorId: authorId || null,
+        authorName,
+        authorColor,
+        content,
+        createdAt: now,
+      }).returning();
+      if (inserted) {
+        const replyObj: InMemReply = {
+          id: inserted.id,
+          noteId: inserted.noteId,
+          authorId: inserted.authorId || undefined,
+          authorName: inserted.authorName,
+          authorColor: inserted.authorColor,
+          content: inserted.content,
+          createdAt: inserted.createdAt,
+        };
+        if (!memStore.replies.has(noteId)) memStore.replies.set(noteId, []);
+        memStore.replies.get(noteId)!.push(replyObj);
+        return replyObj;
+      }
+    } catch (err) { handleDbErr(err); }
+
     const replyItem: InMemReply = {
       id,
       noteId,
@@ -807,7 +978,7 @@ export class ResilientStore {
       authorName,
       authorColor,
       content,
-      createdAt: new Date(),
+      createdAt: now,
     };
     if (!memStore.replies.has(noteId)) {
       memStore.replies.set(noteId, []);
@@ -817,17 +988,41 @@ export class ResilientStore {
   }
 
   static async toggleResolve(noteId: string, isResolved: boolean) {
+    const now = new Date();
+    const resolvedAt = isResolved ? now : null;
+    let dbNote: any = null;
+    if (isDbActive()) try {
+      const [updated] = await db.update(scriptNotes)
+        .set({ isResolved, resolvedAt, updatedAt: now })
+        .where(eq(scriptNotes.id, noteId))
+        .returning();
+      if (updated) dbNote = updated;
+    } catch (err) { handleDbErr(err); }
+
     const note = memStore.notes.get(noteId);
     if (note) {
       note.isResolved = isResolved;
-      note.resolvedAt = isResolved ? new Date() : null;
-      note.updatedAt = new Date();
+      note.resolvedAt = resolvedAt;
+      note.updatedAt = now;
       return note;
+    }
+    if (dbNote) {
+      const hydrated: InMemNote = {
+        ...dbNote,
+        authorId: dbNote.authorId || undefined,
+        replies: memStore.replies.get(noteId) || [],
+      };
+      memStore.notes.set(noteId, hydrated);
+      return hydrated;
     }
     return null;
   }
 
   static async deleteNote(noteId: string) {
+    if (isDbActive()) try {
+      await db.delete(scriptNotes).where(eq(scriptNotes.id, noteId));
+    } catch (err) { handleDbErr(err); }
+
     memStore.notes.delete(noteId);
     memStore.replies.delete(noteId);
     return true;
@@ -932,7 +1127,7 @@ export class ResilientStore {
   }
 
   static async findSession(tokenHash: string): Promise<InMemSession | null> {
-    try {
+    if (isDbActive()) try {
       const s = await db.query.sessions.findFirst({
         where: eq(sessions.tokenHash, tokenHash),
       });
@@ -943,6 +1138,14 @@ export class ResilientStore {
   }
 
   static async createPasswordReset(userId: string, tokenHash: string, expiresAt: Date) {
+    if (isDbActive()) try {
+      await db.insert(passwordResets).values({
+        userId,
+        tokenHash,
+        expiresAt,
+      });
+    } catch (err) { handleDbErr(err); }
+
     memStore.passwordResets.set(tokenHash, {
       userId,
       tokenHash,
@@ -951,6 +1154,23 @@ export class ResilientStore {
   }
 
   static async findPasswordReset(tokenHash: string): Promise<InMemPasswordReset | null> {
+    if (isDbActive()) try {
+      const pr = await db.query.passwordResets.findFirst({
+        where: eq(passwordResets.tokenHash, tokenHash),
+      });
+      if (pr) {
+        if (new Date() > new Date(pr.expiresAt)) {
+          await this.consumePasswordReset(tokenHash);
+          return null;
+        }
+        return {
+          userId: pr.userId,
+          tokenHash: pr.tokenHash,
+          expiresAt: pr.expiresAt,
+        };
+      }
+    } catch (err) { handleDbErr(err); }
+
     const pr = memStore.passwordResets.get(tokenHash);
     if (!pr) return null;
     if (new Date() > new Date(pr.expiresAt)) {
@@ -961,7 +1181,27 @@ export class ResilientStore {
   }
 
   static async consumePasswordReset(tokenHash: string) {
+    if (isDbActive()) try {
+      await db.delete(passwordResets).where(eq(passwordResets.tokenHash, tokenHash));
+    } catch (err) { handleDbErr(err); }
+
     memStore.passwordResets.delete(tokenHash);
+  }
+
+  static async updateUserDisplayName(userId: string, displayName: string): Promise<InMemUser | null> {
+    const cleanName = displayName.trim();
+    if (isDbActive()) try {
+      await db.update(users)
+        .set({ displayName: cleanName, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (memUser) {
+      memUser.displayName = cleanName;
+      return memUser;
+    }
+    return await this.findUserById(userId);
   }
 
   static async updateUserPassword(userId: string, newPasswordHash: string, keepTokenHash?: string): Promise<boolean> {
@@ -1005,7 +1245,7 @@ export class ResilientStore {
 
   static async activateInvitedUser(userId: string, newPasswordHash: string, displayName?: string): Promise<InMemUser | null> {
     const cleanName = displayName?.trim();
-    try {
+    if (isDbActive()) try {
       const updateData: any = { 
         passwordHash: newPasswordHash,
         updatedAt: new Date()

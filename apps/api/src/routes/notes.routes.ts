@@ -1,7 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ResilientStore } from '../services/store.service';
-import { requireDocumentAccess } from '../plugins/auth.middleware';
+import { requireDocumentAccess, requireNoteAccess } from '../plugins/auth.middleware';
 
 const CreateNoteSchema = z.object({
   blockId: z.string().uuid(),
@@ -29,9 +29,9 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
     return { notes };
   });
 
-  // Create new ScriptNote anchored to a block (Protected)
+  // Create new ScriptNote anchored to a block (Protected: readers blocked)
   server.post<{ Params: { id: string } }>('/api/v1/documents/:id/notes', {
-    preHandler: [requireDocumentAccess()],
+    preHandler: [requireDocumentAccess(['owner', 'co-writer', 'commenter', 'guest'])],
   }, async (request, reply) => {
     const { id } = request.params;
     const parseResult = CreateNoteSchema.safeParse(request.body);
@@ -40,12 +40,15 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const { blockId, authorName, authorColor, category, content, authorId } = parseResult.data;
-    const note = await ResilientStore.createNote(id, blockId, authorName, authorColor, category, content, authorId);
+    const resolvedAuthorId = request.user?.id || authorId;
+    const note = await ResilientStore.createNote(id, blockId, authorName, authorColor, category, content, resolvedAuthorId);
     return reply.status(201).send({ note });
   });
 
-  // Add reply to note
-  server.post<{ Params: { id: string } }>('/api/v1/notes/:id/replies', async (request, reply) => {
+  // Add reply to note (Protected: verified project members, readers blocked)
+  server.post<{ Params: { id: string } }>('/api/v1/notes/:id/replies', {
+    preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+  }, async (request, reply) => {
     const { id } = request.params;
     const parseResult = AddReplySchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -53,13 +56,17 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const { authorName, authorColor, content, authorId } = parseResult.data;
-    const replyItem = await ResilientStore.addReply(id, authorName, authorColor, content, authorId);
+    const resolvedAuthorId = request.user?.id || authorId;
+    const replyItem = await ResilientStore.addReply(id, authorName, authorColor, content, resolvedAuthorId);
     return reply.status(201).send({ reply: replyItem });
   });
 
-  // Toggle resolve status
+  // Toggle resolve status (Protected: verified project members, readers blocked)
   server.patch<{ Params: { id: string }; Body: { isResolved: boolean } }>(
     '/api/v1/notes/:id/resolve',
+    {
+      preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+    },
     async (request, reply) => {
       const { id } = request.params;
       const { isResolved } = request.body || {};
@@ -71,9 +78,19 @@ export const noteRoutes: FastifyPluginAsync = async (server) => {
     }
   );
 
-  // Delete note
-  server.delete<{ Params: { id: string } }>('/api/v1/notes/:id', async (request) => {
+  // Delete note (Protected: owner or note author only)
+  server.delete<{ Params: { id: string } }>('/api/v1/notes/:id', {
+    preHandler: [requireNoteAccess(['owner', 'co-writer', 'commenter', 'guest'])],
+  }, async (request, reply) => {
     const { id } = request.params;
+    const note = request.noteRecord;
+    const canDelete =
+      request.userRole === 'owner' ||
+      (note?.authorId && request.user?.id && note.authorId === request.user.id) ||
+      (request.userRole === 'co-writer' && !note?.authorId);
+    if (!canDelete) {
+      return reply.status(403).send({ error: 'Forbidden: Only project owners or the note author can delete this note' });
+    }
     await ResilientStore.deleteNote(id);
     return { success: true };
   });

@@ -1441,7 +1441,7 @@ export default function App() {
       try {
         fetch('/api/v1/projects/' + presenceRoomId + '/presence/leave', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ userId: effectiveUserId }),
           keepalive: true,
         });

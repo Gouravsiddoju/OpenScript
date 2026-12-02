@@ -220,7 +220,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     // Check if user was invited and has a placeholder password
     const isInvitedPlaceholder = !user.passwordHash || user.passwordHash === 'placeholder' || user.passwordHash.length < 10;
     if (isInvitedPlaceholder) {
-      if (password && password.length >= 6) {
+      const pwCheck = StrongPasswordSchema.safeParse(password);
+      if (pwCheck.success) {
         // Seamlessly activate and set their password!
         const passwordHash = await AuthService.hashPassword(password);
         const activatedUser = await ResilientStore.activateInvitedUser(user.id, passwordHash);
@@ -245,7 +246,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       }
 
       return reply.status(400).send({
-        error: 'You have been invited to collaborate! Please enter a password of at least 6 characters or switch to "Create Production Account" to complete your profile.',
+        error: 'You have been invited to collaborate! Please set a strong password (8+ chars, with letters and numbers).',
         isInvited: true,
       });
     }
@@ -508,15 +509,17 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(400).send({ error: 'Validation failed' });
     }
 
+    let updatedDisplayName = user.displayName;
     if (parseResult.data.displayName) {
-      user.displayName = parseResult.data.displayName;
+      const updatedUser = await ResilientStore.updateUserDisplayName(user.id, parseResult.data.displayName);
+      updatedDisplayName = updatedUser?.displayName || parseResult.data.displayName.trim();
     }
 
     return {
       user: {
         id: user.id,
         email: user.email,
-        displayName: user.displayName,
+        displayName: updatedDisplayName,
         role: user.role || 'owner',
       },
     };

@@ -122,9 +122,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         activeRevisionColor,
       };
 
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('openscript_auth_token') : null;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch('/api/v1/storage/backup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           projectId,
           filename,

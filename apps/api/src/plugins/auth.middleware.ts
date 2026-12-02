@@ -6,6 +6,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     user?: InMemUser;
     userRole?: string;
+    noteRecord?: any;
   }
 }
 
@@ -31,7 +32,7 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
   request.user = user;
 }
 
-export function requireProjectAccess() {
+export function requireProjectAccess(allowedRoles?: string[]) {
   return async (request: FastifyRequest<{ Params: { id?: string; projectId?: string } }>, reply: FastifyReply) => {
     const targetProjectId = request.params.projectId || request.params.id;
 
@@ -53,18 +54,29 @@ export function requireProjectAccess() {
       if (!hasAccess) {
         return reply.status(403).send({ error: 'Forbidden: Access to this screenplay is restricted to verified project members' });
       }
-      request.userRole = role || 'reader';
+      const resolvedRole = role || 'reader';
+      if (allowedRoles && !allowedRoles.includes(resolvedRole)) {
+        return reply.status(403).send({ error: `Forbidden: Action requires one of roles: ${allowedRoles.join(', ')}` });
+      }
+      request.userRole = resolvedRole;
     }
   };
 }
 
-export function requireDocumentAccess() {
+export function requireDocumentAccess(allowedRoles?: string[]) {
   return async (request: FastifyRequest<{ Params: { id?: string; documentId?: string } }>, reply: FastifyReply) => {
     const docId = request.params.documentId || request.params.id;
     if (!docId) return;
 
     const doc = await ResilientStore.getDocument(docId);
     if (!doc) {
+      // Require valid session even before 404 to prevent unauthenticated enumeration
+      const authHeader = request.headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return reply.status(401).send({ error: 'Unauthorized: Authorization header required to access this screenplay document' });
+      }
+      await authenticateToken(request, reply);
+      if (reply.sent) return;
       return; // Let the downstream route handler return 404
     }
 
@@ -85,7 +97,46 @@ export function requireDocumentAccess() {
       if (!hasAccess) {
         return reply.status(403).send({ error: 'Forbidden: Access to this screenplay document is restricted to verified project members' });
       }
-      request.userRole = role || 'reader';
+      const resolvedRole = role || 'reader';
+      if (allowedRoles && !allowedRoles.includes(resolvedRole)) {
+        return reply.status(403).send({ error: `Forbidden: Action requires one of roles: ${allowedRoles.join(', ')}` });
+      }
+      request.userRole = resolvedRole;
+    }
+  };
+}
+
+export function requireNoteAccess(allowedRoles?: string[]) {
+  return async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    await authenticateToken(request, reply);
+    if (reply.sent) return;
+
+    const note = await ResilientStore.getNoteById(request.params.id);
+    if (!note) {
+      return reply.status(404).send({ error: 'Note not found' });
+    }
+    request.noteRecord = note;
+
+    const doc = await ResilientStore.getDocument(note.documentId);
+    if (!doc) {
+      return reply.status(404).send({ error: 'Document not found' });
+    }
+
+    if (doc.projectId === '00000000-0000-0000-0000-000000000000') {
+      request.userRole = 'owner';
+      return;
+    }
+
+    if (request.user) {
+      const { hasAccess, role } = await ResilientStore.checkProjectAccess(doc.projectId, request.user.id, request.user.email);
+      if (!hasAccess) {
+        return reply.status(403).send({ error: 'Forbidden: Access to this note is restricted to verified project members' });
+      }
+      const resolvedRole = role || 'reader';
+      if (allowedRoles && !allowedRoles.includes(resolvedRole)) {
+        return reply.status(403).send({ error: `Forbidden: Role '${resolvedRole}' cannot perform this note action` });
+      }
+      request.userRole = resolvedRole;
     }
   };
 }

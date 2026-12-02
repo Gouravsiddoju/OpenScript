@@ -5,10 +5,31 @@ import { RateLimiterService } from '../apps/api/src/services/rate-limit.service'
 
 describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
   let server: FastifyInstance;
+  let ownerToken: string;
+  let projectId: string;
 
   beforeAll(async () => {
     server = buildServer();
     await server.ready();
+
+    const reg = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: `storage_owner_${Date.now()}@studio.test`,
+        password: 'Password123!',
+        displayName: 'Storage Owner',
+      },
+    });
+    ownerToken = JSON.parse(reg.body).token;
+
+    const proj = await server.inject({
+      method: 'POST',
+      url: '/api/v1/projects',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { name: 'Storage Test Project' },
+    });
+    projectId = JSON.parse(proj.body).project.id;
   });
 
   afterAll(async () => {
@@ -33,8 +54,9 @@ describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
       const res = await server.inject({
         method: 'POST',
         url: '/api/v1/storage/backup',
+        headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
-          projectId: 'project-backup-test-001',
+          projectId,
           filename: 'snapshot_v1.json',
           content: JSON.stringify({ title: 'Backup Script', rev: 1 }),
           contentType: 'application/json',

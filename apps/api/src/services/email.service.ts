@@ -6,11 +6,11 @@ export class EmailService {
   private static getTransporter(): Transporter | null {
     if (this.transporter) return this.transporter;
 
-    const user = process.env.SMTP_USER || 'ssnpictures1@gmail.com';
-    const pass = process.env.SMTP_PASS || 'dplfroehddmmldke';
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
 
     if (!user || !pass) {
-      console.warn('[EmailService] SMTP credentials missing. Outgoing emails disabled.');
+      console.warn('[EmailService] SMTP_USER/SMTP_PASS not set. SMTP fallback disabled.');
       return null;
     }
 
