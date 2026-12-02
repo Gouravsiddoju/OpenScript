@@ -156,9 +156,74 @@ export const WritersRoomDataSchema = z.object({
 export type WritersRoomData = z.infer<typeof WritersRoomDataSchema>;
 
 /**
+ * Generates clean editable story beats for classic screenplay frameworks (Issue #82).
+ */
+export function generateStructureTemplate(templateType: StructureTemplateType): StructureBeat[] {
+  const mkId = (idx: number) =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `beat-${crypto.randomUUID()}`
+      : `beat-${Date.now()}-${idx}`;
+  const mk = (idx: number, actLabel: string, title: string, description: string): StructureBeat => ({
+    id: mkId(idx),
+    actLabel,
+    title,
+    description,
+  });
+
+  if (templateType === 'three-act') {
+    return [
+      mk(1, 'Act I', 'Opening Image & Setup', 'Establish the protagonist’s ordinary world, status quo, and central flaw.'),
+      mk(2, 'Act I', 'Inciting Incident', 'The catalyst event that disrupts equilibrium and poses the dramatic question.'),
+      mk(3, 'Act I', 'Plot Point 1 (Break into Two)', 'Protagonist commits to the central goal; no turning back.'),
+      mk(4, 'Act II-A', 'Rising Action & B-Story', 'New allies, rules, or subplot relationships test the protagonist.'),
+      mk(5, 'Act II', 'Midpoint', 'A major reversal, revelation, or false victory raises the personal stakes.'),
+      mk(6, 'Act II-B', 'All Is Lost / Dark Night', 'The lowest point where the protagonist’s flaw catches up with them.'),
+      mk(7, 'Act III', 'Climax', 'Final confrontation where the protagonist proves internal growth or falls.'),
+      mk(8, 'Act III', 'Resolution', 'New equilibrium showing how the world and characters have changed.'),
+    ];
+  }
+
+  if (templateType === 'save-the-cat') {
+    return [
+      mk(1, 'Act I', '1. Opening Image', 'Visual snapshot of the story world before change.'),
+      mk(2, 'Act I', '2. Theme Stated', 'A line or moment hinting at the story’s central truth.'),
+      mk(3, 'Act I', '3. Set-Up', 'Protagonist’s flaws, daily life, and what needs fixing.'),
+      mk(4, 'Act I', '4. Catalyst', 'Life-changing disruption sets the plot in motion.'),
+      mk(5, 'Act I', '5. Debate', 'Protagonist hesitates before crossing the threshold.'),
+      mk(6, 'Act I', '6. Break into Two', 'Active choice enters the upside-down Act II world.'),
+      mk(7, 'Act II-A', '7. B Story', 'Secondary storyline carrying the heart and theme.'),
+      mk(8, 'Act II-A', '8. Fun and Games', 'Promise of the premise — core set-pieces and exploration.'),
+      mk(9, 'Act II', '9. Midpoint', 'Stakes escalate via false victory or false defeat.'),
+      mk(10, 'Act II-B', '10. Bad Guys Close In', 'External pressure and internal dissent tighten the vise.'),
+      mk(11, 'Act II-B', '11. All Is Lost', 'Apparent defeat; whiff of death to the old self.'),
+      mk(12, 'Act II-B', '12. Dark Night of the Soul', 'Grief and reflection before realizing the true answer.'),
+      mk(13, 'Act III', '13. Break into Three', 'A-story and B-story merge into a final plan.'),
+      mk(14, 'Act III', '14. Finale', 'Execute the plan, defeat the threat, transform the world.'),
+      mk(15, 'Act III', '15. Final Image', 'Mirror opposite of the Opening Image proving transformation.'),
+    ];
+  }
+
+  if (templateType === 'tv-episodic') {
+    return [
+      mk(1, 'Teaser', 'Cold Open / Teaser', 'High-hook opening before titles framing the episode’s immediate problem.'),
+      mk(2, 'Act I', 'Act I — Inciting Disruption', 'Introduce episode stakes and A/B/C runner threads.'),
+      mk(3, 'Act II', 'Act II — First Complication', 'Initial plan fails or uncovers deeper opposition.'),
+      mk(4, 'Act III', 'Act III — Escalation & Turn', 'Mid-episode twist shifts alliances or raises deadline pressure.'),
+      mk(5, 'Act IV', 'Act IV — Crisis Act-Out', 'Protagonist cornered at an emotional or physical cliffhanger.'),
+      mk(6, 'Act V', 'Act V — Climax & Fallout', 'Resolve episode crisis while advancing series-long character arcs.'),
+      mk(7, 'Tag', 'Tag / Stinger', 'Final character beat or setup for next episode.'),
+    ];
+  }
+
+  return [];
+}
+
+/**
  * Returns a clean empty Writer's Room structure for a screenplay project.
  */
-export function createDefaultWritersRoomData(): WritersRoomData {
+export function createDefaultWritersRoomData(
+  templateType: StructureTemplateType = 'blank'
+): WritersRoomData {
   return {
     pitch: {
       logline: '',
@@ -174,8 +239,8 @@ export function createDefaultWritersRoomData(): WritersRoomData {
     worldRules: [],
     treatment: {
       treatmentProse: '',
-      templateType: 'blank',
-      beats: [],
+      templateType,
+      beats: templateType === 'blank' ? [] : generateStructureTemplate(templateType),
     },
     scratchpad: [],
   };

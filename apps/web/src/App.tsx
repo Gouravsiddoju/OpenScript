@@ -611,6 +611,19 @@ export default function App() {
     writersRoomRef.current = writersRoom;
   }, [writersRoom]);
 
+  const [isImportedProject, setIsImportedProject] = useState<boolean>(() => {
+    try {
+      const activeProj = getProject(documentId);
+      return Boolean(activeProj?.metadata?.isImported);
+    } catch {
+      return false;
+    }
+  });
+  const isImportedProjectRef = useRef<boolean>(isImportedProject);
+  useEffect(() => {
+    isImportedProjectRef.current = isImportedProject;
+  }, [isImportedProject]);
+
   const handleUpdateWritersRoom = (next: WritersRoomData) => {
     setWritersRoom(next);
     writersRoomRef.current = next;
@@ -628,6 +641,7 @@ export default function App() {
     draftLabel: titleMetadata.draftLabel,
     draftColor: activeRevisionColor,
     isLocked: isScriptLocked,
+    isImported: isImportedProjectRef.current,
     beatSummaries: beatSummariesRef.current,
     writersRoom: writersRoomRef.current,
     ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
@@ -658,6 +672,7 @@ export default function App() {
         notes: existing?.notes || notes,
         metadata: {
           ...(existing?.metadata || {}),
+          isImported: isImportedProjectRef.current,
           beatSummaries: beatSummariesRef.current,
           writersRoom: writersRoomRef.current,
         },
@@ -858,6 +873,9 @@ export default function App() {
       setWritersRoom(fallbackRoom);
       writersRoomRef.current = fallbackRoom;
     }
+    const projIsImported = Boolean(proj.metadata?.isImported);
+    setIsImportedProject(projIsImported);
+    isImportedProjectRef.current = projIsImported;
 
     try {
       const savedCollabs = localStorage.getItem('openscript_collaborators_' + proj.id);
@@ -896,7 +914,7 @@ export default function App() {
     if (result.notes) newProj.notes = result.notes;
     if (result.fullMetadata?.writersRoom) {
       const importedRoom = normalizeWritersRoomData(result.fullMetadata.writersRoom);
-      newProj.metadata = { ...(newProj.metadata || {}), writersRoom: importedRoom };
+      newProj.metadata = { ...(newProj.metadata || {}), isImported: true, writersRoom: importedRoom };
       setWritersRoom(importedRoom);
       writersRoomRef.current = importedRoom;
       try {
@@ -904,9 +922,15 @@ export default function App() {
       } catch {}
     } else {
       const emptyRoom = createDefaultWritersRoomData();
+      newProj.metadata = { ...(newProj.metadata || {}), isImported: true, writersRoom: emptyRoom };
       setWritersRoom(emptyRoom);
       writersRoomRef.current = emptyRoom;
+      try {
+        localStorage.setItem('openscript_writers_room_' + newProj.id, JSON.stringify(emptyRoom));
+      } catch {}
     }
+    setIsImportedProject(true);
+    isImportedProjectRef.current = true;
     saveProject(newProj);
     setActiveProjectId(newProj.id);
 
@@ -1672,6 +1696,10 @@ export default function App() {
                     localStorage.setItem('openscript_writers_room_' + documentId, JSON.stringify(hydratedRoom));
                   } catch {}
                 }
+                if (typeof meta.isImported === 'boolean') {
+                  setIsImportedProject(meta.isImported);
+                  isImportedProjectRef.current = meta.isImported;
+                }
               } else if (serverDoc.title) {
                 setTitleMetadata((prev) => ({ ...prev, title: serverDoc.title }));
               }
@@ -1783,11 +1811,12 @@ export default function App() {
             updatedAt: new Date().toISOString(),
             sceneTakes: existing?.sceneTakes || sceneTakes,
             notes: existing?.notes || notes,
-            metadata: {
-              ...(existing?.metadata || {}),
-              beatSummaries: beatSummariesRef.current,
-              writersRoom: writersRoomRef.current,
-            },
+              metadata: {
+                ...(existing?.metadata || {}),
+                isImported: isImportedProjectRef.current,
+                beatSummaries: beatSummariesRef.current,
+                writersRoom: writersRoomRef.current,
+              },
           });
         } catch (e) {
           console.warn('Failed to sync local project store:', e);
@@ -3382,6 +3411,7 @@ export default function App() {
               onChange={handleUpdateWritersRoom}
               scriptHtml={scriptHtml}
               currentUserRole={currentUserRole}
+              isImported={isImportedProject}
               folders={sceneFolders}
               scriptWordCount={metrics.words}
               scriptEstimatedPages={metrics.estimatedPages}

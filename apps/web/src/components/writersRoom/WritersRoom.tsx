@@ -35,6 +35,7 @@ interface WritersRoomProps {
   onChange: (next: WritersRoomData) => void;
   scriptHtml: string;
   currentUserRole?: CollaboratorRole;
+  isImported?: boolean;
   folders?: SceneFolder[];
   scriptWordCount?: number;
   scriptEstimatedPages?: number;
@@ -58,6 +59,7 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
   onChange,
   scriptHtml,
   currentUserRole = 'owner',
+  isImported = false,
   folders = [],
   scriptWordCount = 0,
   scriptEstimatedPages = 1,
@@ -190,6 +192,7 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
             treatment={data.treatment}
             onChange={(treatment) => onChange({ ...data, treatment })}
             canEdit={canEdit}
+            isImported={isImported}
             folders={folders}
             scriptWordCount={scriptWordCount}
             scriptEstimatedPages={scriptEstimatedPages}

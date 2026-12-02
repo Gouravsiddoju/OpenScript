@@ -6,6 +6,7 @@ import {
   createDefaultWritersRoomData,
   createScreenplayBlock,
 } from '../packages/screenplay-schema/src';
+import { createProject } from '../apps/web/src/utils/projectStore';
 import {
   countLoglineWords,
   normalizeWritersRoomData,
@@ -154,10 +155,24 @@ describe("Sprint 9: Writer's Room Modules (#79–#83)", () => {
       const threeAct = generateStructureTemplate('three-act');
       const saveTheCat = generateStructureTemplate('save-the-cat');
       const tvEpisodic = generateStructureTemplate('tv-episodic');
+      const blankBeats = generateStructureTemplate('blank');
 
       expect(threeAct).toHaveLength(8);
       expect(saveTheCat).toHaveLength(15);
       expect(tvEpisodic).toHaveLength(7);
+      expect(blankBeats).toHaveLength(0);
+
+      // Verify structure selection at creation time populates beats for new projects only
+      const storeMock: Record<string, string> = {};
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => storeMock[k] ?? null,
+        setItem: (k: string, v: string) => { storeMock[k] = v; },
+        removeItem: (k: string) => { delete storeMock[k]; },
+      };
+      const newProj = createProject('Structured Spec', 'Author', 'feature', 'save-the-cat');
+      expect(newProj.metadata?.isImported).toBe(false);
+      expect(newProj.metadata?.writersRoom?.treatment?.templateType).toBe('save-the-cat');
+      expect(newProj.metadata?.writersRoom?.treatment?.beats).toHaveLength(15);
 
       const room = normalizeWritersRoomData({
         pitch: {

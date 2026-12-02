@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   StructureBeat,
   StructureTemplateType,
   TreatmentOutline,
 } from '@openscript/screenplay-schema';
 import { Layers, FileText, Plus, Trash2, Clock } from 'lucide-react';
-import { generateStructureTemplate } from '../../utils/writersRoomSync';
 import { SceneFolder } from '../SceneNavigator';
 import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
@@ -13,13 +12,14 @@ interface TreatmentTabProps {
   treatment: TreatmentOutline;
   onChange: (next: TreatmentOutline) => void;
   canEdit: boolean;
+  isImported?: boolean;
   folders?: SceneFolder[];
   scriptWordCount?: number;
   scriptEstimatedPages?: number;
 }
 
 const TEMPLATE_LABELS: Record<StructureTemplateType, string> = {
-  blank: 'Blank Custom Structure',
+  blank: 'Freeform Treatment',
   'three-act': '3-Act Classic (8 Beats)',
   'save-the-cat': 'Save the Cat (15 Beats)',
   'tv-episodic': 'TV Episodic (Teaser + 5 Acts + Tag)',
@@ -29,29 +29,18 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
   treatment,
   onChange,
   canEdit,
+  isImported = false,
   folders = [],
   scriptWordCount = 0,
   scriptEstimatedPages = 1,
 }) => {
-  const [pendingTemplate, setPendingTemplate] = useState<StructureTemplateType | null>(null);
   const treatmentWords = treatment.treatmentProse.trim().split(/\s+/).filter(Boolean).length;
-
-  const applyTemplate = (templateType: StructureTemplateType, bypassConfirm = false) => {
-    if (!canEdit) return;
-    if (!bypassConfirm && treatment.beats.length > 0) {
-      setPendingTemplate(templateType);
-      return;
-    }
-    setPendingTemplate(null);
-    onChange({
-      ...treatment,
-      templateType,
-      beats: generateStructureTemplate(templateType),
-    });
-  };
+  const hasChosenStructure =
+    !isImported && (treatment.templateType !== 'blank' || treatment.beats.length > 0);
+  const showBeatsSection = hasChosenStructure || (isImported && treatment.beats.length > 0);
 
   const addBeat = () => {
-    if (!canEdit) return;
+    if (!canEdit || isImported) return;
     const id =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? `beat-${crypto.randomUUID()}`
@@ -103,46 +92,40 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
             <Clock className="w-3.5 h-3.5" />≈ {scriptEstimatedPages} min screenplay runtime
           </span>
         </div>
-        <span className="text-[11px] text-gray-500">Non-destructive outline (script pages untouched)</span>
+        <span className="text-[11px] text-gray-500">
+          {isImported ? 'Imported Script — Narrative Treatment Only' : 'Non-destructive outline (script pages untouched)'}
+        </span>
       </div>
 
       {/* Treatment Prose Editor */}
       <section className="p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-3">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-white">Narrative Treatment & Step Outline</h3>
+          <h3 className="text-sm font-semibold text-white">Narrative Treatment &amp; Step Outline</h3>
         </div>
         <AutoResizeTextarea
           value={treatment.treatmentProse}
           onChange={(e) => canEdit && onChange({ ...treatment, treatmentProse: e.target.value })}
           readOnly={!canEdit}
           rows={8}
-          placeholder="Draft the flowing prose story treatment from opening hook to climax before or alongside screenplay formatting..."
+          placeholder="Draft the flowing prose story treatment from opening hook to climax alongside your screenplay..."
           className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-4 py-3 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed"
         />
       </section>
 
-      {/* Act Structure & Story Beat Framework */}
-      <section className="p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-sky-400" />
-            <h3 className="text-sm font-semibold text-white">Act Structure & Story Beat Sheet</h3>
-          </div>
+      {/* Story Structure & Beats (Only shown if selected during New Project creation; never selectable later or on imported scripts) */}
+      {showBeatsSection && (
+        <section className="p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Layers className="w-4 h-4 text-sky-400" />
+              <h3 className="text-sm font-semibold text-white">Act Structure &amp; Story Beat Sheet</h3>
+              <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[11px] font-mono text-sky-300">
+                {TEMPLATE_LABELS[treatment.templateType] || treatment.templateType}
+              </span>
+            </div>
 
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={treatment.templateType}
-                onChange={(e) => applyTemplate(e.target.value as StructureTemplateType)}
-                className="rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500/60"
-              >
-                {Object.entries(TEMPLATE_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+            {canEdit && !isImported && (
               <button
                 type="button"
                 onClick={addBeat}
@@ -151,55 +134,9 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
                 <Plus className="w-3.5 h-3.5" />
                 Add Beat
               </button>
-            </div>
-          )}
-        </div>
-
-        {pendingTemplate && (
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-amber-200">
-              Replace current beat sheet with <strong>{TEMPLATE_LABELS[pendingTemplate]}</strong>? (Your screenplay pages and treatment prose will not be altered.)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => applyTemplate(pendingTemplate, true)}
-                className="px-2.5 py-1 rounded bg-amber-500 text-black font-semibold"
-              >
-                Replace Beats
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingTemplate(null)}
-                className="px-2.5 py-1 rounded bg-[#181b22] text-gray-300"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {treatment.beats.length === 0 ? (
-          <div className="p-6 rounded-lg bg-[#0d0e12] border border-dashed border-[#262933] text-center space-y-2">
-            <p className="text-xs text-gray-400">
-              No structural beats yet. Load an optional framework (3-Act, Save the Cat, TV Episodic) or add your own custom beats.
-            </p>
-            {canEdit && (
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                {(['three-act', 'save-the-cat', 'tv-episodic'] as StructureTemplateType[]).map((tpl) => (
-                  <button
-                    key={tpl}
-                    type="button"
-                    onClick={() => applyTemplate(tpl, true)}
-                    className="px-2.5 py-1 rounded-lg bg-[#161920] hover:bg-[#1e222b] border border-[#2b2f3c] text-xs text-sky-300"
-                  >
-                    Load {TEMPLATE_LABELS[tpl]}
-                  </button>
-                ))}
-              </div>
             )}
           </div>
-        ) : (
+
           <div className="space-y-3">
             {treatment.beats.map((beat, idx) => (
               <div
@@ -262,8 +199,8 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 };

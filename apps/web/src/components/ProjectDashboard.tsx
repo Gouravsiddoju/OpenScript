@@ -21,7 +21,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject, isProjectDeleted } from '../utils/projectStore';
-import { CollaboratorProfile, CollaboratorRole } from '@openscript/screenplay-schema';
+import { CollaboratorProfile, CollaboratorRole, StructureTemplateType } from '@openscript/screenplay-schema';
 
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string) => void;
@@ -48,6 +48,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newAuthor, setNewAuthor] = useState(currentUser.displayName || '');
   const [selectedTemplate, setSelectedTemplate] = useState<ScreenplayProjectTemplate>('blank');
+  const [selectedStructure, setSelectedStructure] = useState<StructureTemplateType>('blank');
 
   const refreshProjects = () => {
     setProjects(listProjects());
@@ -114,10 +115,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     e.preventDefault();
     const title = newTitle.trim() || 'Untitled Screenplay';
     const author = newAuthor.trim() || currentUser.displayName || 'Screenwriter';
-    const created = createProject(title, author, selectedTemplate);
+    const created = createProject(title, author, selectedTemplate, selectedStructure);
     refreshProjects();
     setIsNewProjectModalOpen(false);
     setNewTitle('');
+    setSelectedStructure('blank');
 
     // If authenticated, also register the project on the server
     const token = localStorage.getItem('openscript_auth_token');
@@ -624,6 +626,33 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       }`}
                     >
                       {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-mono text-gray-300 block mb-1.5 font-bold">
+                  Story Beat Sheet Structure <span className="text-gray-500 font-normal">(optional, new scripts only)</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'blank', label: 'None / Freeform' },
+                    { id: 'three-act', label: '3-Act Classic (8 Beats)' },
+                    { id: 'save-the-cat', label: 'Save the Cat (15 Beats)' },
+                    { id: 'tv-episodic', label: 'TV Episodic (7 Beats)' },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSelectedStructure(s.id as StructureTemplateType)}
+                      className={`py-2 px-2 rounded-xl text-[11px] font-mono border transition-all ${
+                        selectedStructure === s.id
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/50 font-bold'
+                          : 'bg-[#0d0f15] text-gray-400 border-[#232736] hover:bg-[#151822]'
+                      }`}
+                    >
+                      {s.label}
                     </button>
                   ))}
                 </div>
