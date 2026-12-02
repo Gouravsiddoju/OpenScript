@@ -821,14 +821,18 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
   const hasSeededRef = useRef(false);
 
-  // Sync initial content when document loads from remote server / join URL
+  useEffect(() => {
+    hasSeededRef.current = false;
+  }, [documentId]);
+
+  // Sync initial content when document loads cleanly, with fallback if collaborative WS cannot sync
   useEffect(() => {
     if (!editor || !initialContent || editor.isDestroyed) return;
 
     if (ydoc && collabProvider) {
-      // In real-time collaboration, wait until provider is synced before inspecting document
+      // In real-time collaboration, inspect Yjs fragment once synced or after a brief fallback timeout if WS is unavailable
       const seedIfEmpty = () => {
-        if (hasSeededRef.current) return;
+        if (editor.isDestroyed) return;
         const fragment = ydoc.getXmlFragment('default');
         if (fragment && fragment.length === 0 && initialContent) {
           console.log('[OpenScript Collab] Empty Yjs document detected. Seeding initialContent template into editor.');
@@ -841,14 +845,28 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
       if (collabProvider.isSynced) {
         seedIfEmpty();
-      } else {
-        collabProvider.once?.('synced', seedIfEmpty) || collabProvider.on('synced', seedIfEmpty);
+        return;
       }
-      return;
+
+      if (typeof collabProvider.once === 'function') {
+        collabProvider.once('synced', seedIfEmpty);
+      } else {
+        collabProvider.on?.('synced', seedIfEmpty);
+      }
+      collabProvider.on?.('close', seedIfEmpty);
+      const fallbackTimer = window.setTimeout(seedIfEmpty, 350);
+
+      return () => {
+        window.clearTimeout(fallbackTimer);
+        try {
+          collabProvider.off?.('synced', seedIfEmpty);
+          collabProvider.off?.('close', seedIfEmpty);
+        } catch {}
+      };
     }
 
     const currentHtml = editor.getHTML();
-    if (initialContent && initialContent !== currentHtml && !hasSeededRef.current) {
+    if (initialContent && initialContent !== currentHtml && (!hasSeededRef.current || editor.isEmpty)) {
       hasSeededRef.current = true;
       editor.commands.setContent(initialContent);
     }

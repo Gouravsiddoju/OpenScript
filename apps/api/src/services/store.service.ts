@@ -431,27 +431,43 @@ export class ResilientStore {
     return Array.from(byId.values());
   }
 
-  static async saveDocument(id: string, projectId: string, title: string, contentJson: any, revisionNumber: number) {
+  static async saveDocument(
+    id: string,
+    projectId: string,
+    title: string,
+    contentJson: any,
+    revisionNumber: number,
+    requesterUserId?: string
+  ) {
     const now = new Date();
+    const resolvedOwnerId = requesterUserId || contentJson?.metadata?.ownerId;
     if (isDbActive()) {
       try {
         // 1. Ensure parent project row exists in PostgreSQL to guarantee foreign key integrity
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
           const proj = await db.query.projects.findFirst({ where: eq(projects.id, projectId) });
           if (!proj) {
-            let ownerId = contentJson?.metadata?.ownerId;
-            if (!ownerId) {
-              const u = await db.query.users.findFirst();
-              ownerId = u?.id || crypto.randomUUID();
+            if (!resolvedOwnerId) {
+              throw new Error(`Cannot auto-create missing parent project ${projectId} without an authenticated ownerId`);
             }
+            const projName = title || 'Untitled Screenplay';
+            const projDesc = `Screenplay: ${title || 'Untitled'}`;
             await db.insert(projects).values({
               id: projectId,
-              name: title || 'Untitled Screenplay',
-              ownerId,
-              description: `Screenplay: ${title || 'Untitled'}`,
+              name: projName,
+              ownerId: resolvedOwnerId,
+              description: projDesc,
               createdAt: now,
               updatedAt: now,
             }).onConflictDoNothing();
+            memStore.projects.set(projectId, {
+              id: projectId,
+              name: projName,
+              description: projDesc,
+              ownerId: resolvedOwnerId,
+              createdAt: now,
+              updatedAt: now,
+            });
           }
         }
 
@@ -523,6 +539,23 @@ export class ResilientStore {
     }
 
     // Memory store fallback
+    if (
+      projectId &&
+      projectId !== '00000000-0000-0000-0000-000000000000' &&
+      !memStore.projects.has(projectId)
+    ) {
+      if (!resolvedOwnerId) {
+        throw new Error(`Cannot auto-create missing parent project ${projectId} without an authenticated ownerId`);
+      }
+      memStore.projects.set(projectId, {
+        id: projectId,
+        name: title || 'Untitled Screenplay',
+        description: `Screenplay: ${title || 'Untitled'}`,
+        ownerId: resolvedOwnerId,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
     const existing = memStore.documents.get(id);
     if (!existing) {
       const doc: InMemDocument = {

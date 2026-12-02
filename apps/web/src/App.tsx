@@ -248,6 +248,7 @@ export default function App() {
   }, [documentId]);
   const [isInitialDocLoading, setIsInitialDocLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'local-only'>('synced');
   const [localSaveNotification, setLocalSaveNotification] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room'>('screenplay');
   const [writersRoomTab, setWritersRoomTab] = useState<WritersRoomTabId>('pitch');
@@ -559,14 +560,36 @@ export default function App() {
     return {};
   });
 
+  const sceneFoldersRef = useRef<SceneFolder[]>(sceneFolders);
+  useEffect(() => {
+    sceneFoldersRef.current = sceneFolders;
+  }, [sceneFolders]);
+
+  const sceneFolderMapRef = useRef<Record<number, string>>(sceneFolderMap);
+  useEffect(() => {
+    sceneFolderMapRef.current = sceneFolderMap;
+  }, [sceneFolderMap]);
+
   const handleUpdateSceneFolders = (newFolders: SceneFolder[]) => {
     setSceneFolders(newFolders);
-    localStorage.setItem(('openscript_scene_folders_' + documentId), JSON.stringify(newFolders));
+    sceneFoldersRef.current = newFolders;
+    try {
+      localStorage.setItem(('openscript_scene_folders_' + documentId), JSON.stringify(newFolders));
+    } catch {}
+    isDirtyRef.current = true;
+    setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
   const handleUpdateSceneFolderMap = (newMap: Record<number, string>) => {
     setSceneFolderMap(newMap);
-    localStorage.setItem(('openscript_scene_folder_map_' + documentId), JSON.stringify(newMap));
+    sceneFolderMapRef.current = newMap;
+    try {
+      localStorage.setItem(('openscript_scene_folder_map_' + documentId), JSON.stringify(newMap));
+    } catch {}
+    isDirtyRef.current = true;
+    setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
   const [beatSummaries, setBeatSummaries] = useState<Record<string, string>>(() => {
@@ -632,6 +655,7 @@ export default function App() {
     } catch {}
     isDirtyRef.current = true;
     setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
   const buildCanonicalMetadata = (includeCreatedAt = false) => ({
@@ -644,6 +668,8 @@ export default function App() {
     isImported: isImportedProjectRef.current,
     beatSummaries: beatSummariesRef.current,
     writersRoom: writersRoomRef.current,
+    sceneFolders: sceneFoldersRef.current,
+    sceneFolderMap: sceneFolderMapRef.current,
     ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
     updatedAt: new Date().toISOString(),
   });
@@ -675,11 +701,47 @@ export default function App() {
           isImported: isImportedProjectRef.current,
           beatSummaries: beatSummariesRef.current,
           writersRoom: writersRoomRef.current,
+          sceneFolders: sceneFoldersRef.current,
+          sceneFolderMap: sceneFolderMapRef.current,
         },
       });
     } catch (e) {
       console.warn('saveCurrentProject error:', e);
     }
+  };
+
+  const patchDocumentWithRetry = async (
+    targetDocId: string,
+    revision: number,
+    docPayload: any,
+    title: string
+  ): Promise<Response> => {
+    const sendPatch = () =>
+      fetch(`/api/v1/documents/${targetDocId}`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          revisionNumber: revision,
+          content: docPayload,
+          title,
+        }),
+      });
+
+    const res = await sendPatch();
+    if (res.status === 404 && (authToken || localStorage.getItem('openscript_auth_token'))) {
+      // Self-heal missing parent project row (e.g. local draft / import / offline creation)
+      await fetch('/api/v1/projects', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          id: targetDocId,
+          name: title || 'Untitled Screenplay',
+          description: 'Synchronized screenplay project',
+        }),
+      }).catch(() => null);
+      return sendPatch();
+    }
+    return res;
   };
 
   const flushDocumentToServer = async (targetDocId: string) => {
@@ -699,18 +761,13 @@ export default function App() {
         content: blocks,
       };
 
-      await fetch(`/api/v1/documents/${targetDocId}`, {
-        method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          revisionNumber: curRev,
-          content: docPayload,
-          title: titleMetadata.title,
-        }),
-      });
-      lastSavedFountainRef.current = cleanFountain;
-      isDirtyRef.current = false;
-      setIsSaved(true);
+      const res = await patchDocumentWithRetry(targetDocId, curRev, docPayload, titleMetadata.title);
+      if (res.ok) {
+        lastSavedFountainRef.current = cleanFountain;
+        isDirtyRef.current = false;
+        setIsSaved(true);
+        setSyncStatus('synced');
+      }
     } catch {}
   };
 
@@ -791,15 +848,16 @@ export default function App() {
     setFountainText(resolvedFountain);
     lastSavedFountainRef.current = resolvedFountain;
     isDirtyRef.current = false;
+    try {
+      localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
+    } catch {}
 
     const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
     setRevisionNumber(savedRev);
     revisionNumberRef.current = savedRev;
     setConflictModalOpen(false);
-
-    if (editorInstance && !editorInstance.isDestroyed) {
-      editorInstance.commands.setContent(resolvedHtml);
-    }
+    // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
+    setEditorInstance(null);
 
     setTitleMetadata({
       title: proj.title || 'Untitled Screenplay',
@@ -836,16 +894,29 @@ export default function App() {
 
     try {
       const localFolders = localStorage.getItem('openscript_scene_folders_' + proj.id);
-      setSceneFolders(localFolders ? JSON.parse(localFolders) : []);
+      const resolvedFolders = localFolders ? JSON.parse(localFolders) : (proj.metadata?.sceneFolders || []);
+      const safeFolders = Array.isArray(resolvedFolders) ? resolvedFolders : [];
+      setSceneFolders(safeFolders);
+      sceneFoldersRef.current = safeFolders;
     } catch {
-      setSceneFolders([]);
+      const fallbackFolders = Array.isArray(proj.metadata?.sceneFolders) ? proj.metadata.sceneFolders : [];
+      setSceneFolders(fallbackFolders);
+      sceneFoldersRef.current = fallbackFolders;
     }
 
     try {
       const localFolderMap = localStorage.getItem('openscript_scene_folder_map_' + proj.id);
-      setSceneFolderMap(localFolderMap ? JSON.parse(localFolderMap) : {});
+      const resolvedFolderMap = localFolderMap ? JSON.parse(localFolderMap) : (proj.metadata?.sceneFolderMap || {});
+      const safeFolderMap = resolvedFolderMap && typeof resolvedFolderMap === 'object' ? resolvedFolderMap : {};
+      setSceneFolderMap(safeFolderMap);
+      sceneFolderMapRef.current = safeFolderMap;
     } catch {
-      setSceneFolderMap({});
+      const fallbackMap =
+        proj.metadata?.sceneFolderMap && typeof proj.metadata.sceneFolderMap === 'object'
+          ? proj.metadata.sceneFolderMap
+          : {};
+      setSceneFolderMap(fallbackMap);
+      sceneFolderMapRef.current = fallbackMap;
     }
 
     try {
@@ -899,71 +970,151 @@ export default function App() {
     }
 
     setIsSaved(true);
+    setSyncStatus(authToken ? 'synced' : 'local-only');
     setIsDashboardOpen(false);
   };
 
 
-  const handleApplyImportedScreenplay = (result: ImportedScreenplayResult) => {
+  const handleApplyImportedScreenplay = async (result: ImportedScreenplayResult) => {
+    // 0. Flush outgoing document & tear down previous Yjs doc/provider cleanly
+    saveCurrentProject();
+    if (isDirtyRef.current && documentId) {
+      flushDocumentToServer(documentId);
+    }
+    if (collabProvider) {
+      try { collabProvider.destroy(); } catch {}
+      setCollabProvider(null);
+    }
+    if (ydoc) {
+      try { ydoc.destroy(); } catch {}
+      setYdoc(null);
+    }
+    setEditorInstance(null);
+
     // 1. Create and persist project into projectStore
-    const newProj = createProject(result.title || 'Imported Screenplay', result.author || 'Author');
+    const resolvedTitle = result.title || 'Imported Screenplay';
+    const resolvedAuthor = result.author || currentUser.displayName || 'Author';
+    const newProj = createProject(resolvedTitle, resolvedAuthor, 'blank', 'blank');
     newProj.scriptHtml = result.scriptHtml;
     newProj.fountainText = result.fountainText;
     newProj.sceneCount = result.sceneCount;
     newProj.wordCount = result.wordCount;
     if (result.sceneTakes) newProj.sceneTakes = result.sceneTakes;
     if (result.notes) newProj.notes = result.notes;
-    if (result.fullMetadata?.writersRoom) {
-      const importedRoom = normalizeWritersRoomData(result.fullMetadata.writersRoom);
-      newProj.metadata = { ...(newProj.metadata || {}), isImported: true, writersRoom: importedRoom };
-      setWritersRoom(importedRoom);
-      writersRoomRef.current = importedRoom;
-      try {
-        localStorage.setItem('openscript_writers_room_' + newProj.id, JSON.stringify(importedRoom));
-      } catch {}
-    } else {
-      const emptyRoom = createDefaultWritersRoomData();
-      newProj.metadata = { ...(newProj.metadata || {}), isImported: true, writersRoom: emptyRoom };
-      setWritersRoom(emptyRoom);
-      writersRoomRef.current = emptyRoom;
-      try {
-        localStorage.setItem('openscript_writers_room_' + newProj.id, JSON.stringify(emptyRoom));
-      } catch {}
-    }
+
+    const importedRoom = result.fullMetadata?.writersRoom
+      ? normalizeWritersRoomData(result.fullMetadata.writersRoom)
+      : createDefaultWritersRoomData();
+    const importedFolders: SceneFolder[] = Array.isArray(result.fullMetadata?.sceneFolders)
+      ? result.fullMetadata.sceneFolders
+      : [];
+    const importedFolderMap: Record<number, string> =
+      result.fullMetadata?.sceneFolderMap && typeof result.fullMetadata.sceneFolderMap === 'object'
+        ? result.fullMetadata.sceneFolderMap
+        : {};
+    const importedBeatSummaries: Record<string, string> =
+      result.fullMetadata?.beatSummaries && typeof result.fullMetadata.beatSummaries === 'object'
+        ? result.fullMetadata.beatSummaries
+        : {};
+
+    newProj.metadata = {
+      ...(newProj.metadata || {}),
+      isImported: true,
+      writersRoom: importedRoom,
+      sceneFolders: importedFolders,
+      sceneFolderMap: importedFolderMap,
+      beatSummaries: importedBeatSummaries,
+    };
+
+    setWritersRoom(importedRoom);
+    writersRoomRef.current = importedRoom;
+    setSceneFolders(importedFolders);
+    sceneFoldersRef.current = importedFolders;
+    setSceneFolderMap(importedFolderMap);
+    sceneFolderMapRef.current = importedFolderMap;
+    setBeatSummaries(importedBeatSummaries);
+    beatSummariesRef.current = importedBeatSummaries;
     setIsImportedProject(true);
     isImportedProjectRef.current = true;
     saveProject(newProj);
     setActiveProjectId(newProj.id);
 
-    // 2. Load into editor state
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', newProj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
+
+    // 2. Reset revision & load into fresh editor state
+    setRevisionNumber(1);
+    revisionNumberRef.current = 1;
+    setConflictModalOpen(false);
+    lastSavedFountainRef.current = '';
+    isDirtyRef.current = true;
     setDocumentId(newProj.id);
     setScriptHtml(result.scriptHtml);
     setFountainText(result.fountainText);
-    if (editorInstance) {
-      editorInstance.commands.setContent(result.scriptHtml, { emitUpdate: true });
-    }
-    if (result.title || result.author || result.fullMetadata) {
-      setTitleMetadata((prev) => ({
-        ...prev,
-        title: result.title || prev.title,
-        author: result.author || prev.author,
-        showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? prev.showTitlePage),
-        ...(result.fullMetadata || {}),
-      }));
-    }
+
+    const nextTitleMetadata = {
+      title: result.title || newProj.title,
+      author: result.author || resolvedAuthor,
+      credit: result.fullMetadata?.credit || 'written by',
+      draftLabel: result.fullMetadata?.draftLabel || 'First Draft',
+      draftColor: (result.fullMetadata?.draftColor || 'white') as RevisionColor,
+      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? true),
+      contact: result.fullMetadata?.contact || '',
+      basedOn: result.fullMetadata?.basedOn || '',
+      showWatermark: Boolean(result.fullMetadata?.showWatermark),
+      watermarkText: result.fullMetadata?.watermarkText || '',
+    };
+    setTitleMetadata(nextTitleMetadata);
+
     if (result.sceneTakes && Array.isArray(result.sceneTakes)) {
       setSceneTakes(result.sceneTakes);
       localStorage.setItem(('openscript_scene_takes_' + newProj.id), JSON.stringify(result.sceneTakes));
+    } else {
+      setSceneTakes([]);
     }
     if (result.notes && Array.isArray(result.notes)) {
       setNotes(result.notes);
       localStorage.setItem(('openscript_script_notes_' + newProj.id), JSON.stringify(result.notes));
+    } else {
+      setNotes([]);
     }
     try {
       localStorage.setItem('openscript_draft_html_' + newProj.id, result.scriptHtml);
       localStorage.setItem('openscript_draft_fountain_' + newProj.id, result.fountainText);
+      localStorage.setItem('openscript_title_metadata_' + newProj.id, JSON.stringify(nextTitleMetadata));
+      localStorage.setItem('openscript_writers_room_' + newProj.id, JSON.stringify(importedRoom));
+      localStorage.setItem('openscript_scene_folders_' + newProj.id, JSON.stringify(importedFolders));
+      localStorage.setItem('openscript_scene_folder_map_' + newProj.id, JSON.stringify(importedFolderMap));
+      localStorage.setItem('openscript_beat_summaries_' + newProj.id, JSON.stringify(importedBeatSummaries));
+      localStorage.setItem(`openscript_rev_${newProj.id}`, '1');
+      localStorage.setItem(`openscript_loaded_doc_${newProj.id}`, 'true');
     } catch {}
+
     setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
     setIsDashboardOpen(false);
+
+    // 3. Register imported project row on the backend so initial autosave owns and persists it cleanly
+    const token = authToken || localStorage.getItem('openscript_auth_token');
+    if (token) {
+      try {
+        await fetch('/api/v1/projects', {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            id: newProj.id,
+            name: resolvedTitle,
+            description: `Imported screenplay (${result.sourceApp || 'file'})`,
+          }),
+        });
+      } catch (err) {
+        console.warn('Imported project registration deferred to autosave retry:', err);
+      }
+    }
   };
 
   const [currentUserRole, setCurrentUserRole] = useState<CollaboratorRole>(() => {
@@ -1666,7 +1817,7 @@ export default function App() {
               setFountainText(sFountain);
               setScriptHtml(newHtml);
               // Only reset editor content if local draft was truly blank, preserving writer's cursor and scroll on refresh
-              if (isLocalBlank && editorInstance && (!ydoc || !collabProvider)) {
+              if (isLocalBlank && editorInstance && (!ydoc || !collabProvider || !collabProvider.isSynced)) {
                 editorInstance.commands.setContent(newHtml);
               }
               if (serverDoc.contentJson.metadata) {
@@ -1696,6 +1847,20 @@ export default function App() {
                     localStorage.setItem('openscript_writers_room_' + documentId, JSON.stringify(hydratedRoom));
                   } catch {}
                 }
+                if (Array.isArray(meta.sceneFolders)) {
+                  setSceneFolders(meta.sceneFolders);
+                  sceneFoldersRef.current = meta.sceneFolders;
+                  try {
+                    localStorage.setItem('openscript_scene_folders_' + documentId, JSON.stringify(meta.sceneFolders));
+                  } catch {}
+                }
+                if (meta.sceneFolderMap && typeof meta.sceneFolderMap === 'object') {
+                  setSceneFolderMap(meta.sceneFolderMap);
+                  sceneFolderMapRef.current = meta.sceneFolderMap;
+                  try {
+                    localStorage.setItem('openscript_scene_folder_map_' + documentId, JSON.stringify(meta.sceneFolderMap));
+                  } catch {}
+                }
                 if (typeof meta.isImported === 'boolean') {
                   setIsImportedProject(meta.isImported);
                   isImportedProjectRef.current = meta.isImported;
@@ -1712,6 +1877,7 @@ export default function App() {
               lastSavedFountainRef.current = sFountain;
               isDirtyRef.current = false;
               setIsSaved(true);
+              setSyncStatus('synced');
 
               // Automatically register in Projects Dashboard so it appears in the collaborator's projects list
               try {
@@ -1745,7 +1911,7 @@ export default function App() {
                 setFountainText(sFountain);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = sFountain;
-                if (editorInstance && (!ydoc || !collabProvider)) {
+                if (editorInstance && (!ydoc || !collabProvider || !collabProvider.isSynced)) {
                   editorInstance.commands.setContent(newHtml);
                 }
                 setRevisionNumber(serverRev);
@@ -1754,6 +1920,7 @@ export default function App() {
                 localStorage.setItem('openscript_draft_fountain_' + documentId, sFountain);
                 localStorage.setItem('openscript_draft_html_' + documentId, newHtml);
                 setIsSaved(true);
+                setSyncStatus('synced');
               } else {
                 // Non-destructive synchronization without comment markers
                 const cleanMerged = stripConflictMarkers(sFountain);
@@ -1761,7 +1928,7 @@ export default function App() {
                 const newHtml = fountainToHtml(cleanMerged);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = cleanMerged;
-                if (editorInstance && !collabProvider) {
+                if (editorInstance && (!collabProvider || !collabProvider.isSynced)) {
                   editorInstance.commands.setContent(newHtml);
                 }
                 setRevisionNumber(serverRev);
@@ -1783,45 +1950,59 @@ export default function App() {
 
   // Debounced API concurrency autosave (800ms)
   useEffect(() => {
-    if (!authToken) return;
+    const syncLocalProjectStore = () => {
+      try {
+        const cleanFountain = stripConflictMarkers(fountainTextRef.current || '');
+        const existing = getProject(documentId);
+        saveProject({
+          id: documentId,
+          title: titleMetadata.title || 'Untitled Screenplay',
+          author: titleMetadata.author || 'Screenwriter',
+          credit: titleMetadata.credit || 'written by',
+          draftLabel: titleMetadata.draftLabel || 'First Draft',
+          draftColor: activeRevisionColor,
+          isLocked: isScriptLocked,
+          fountainText: cleanFountain,
+          scriptHtml: fountainToHtml(cleanFountain),
+          sceneCount: (cleanFountain.match(/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/gim) || []).length || 1,
+          wordCount: cleanFountain.trim().split(/\s+/).filter(Boolean).length,
+          createdAt: existing?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          sceneTakes: existing?.sceneTakes || sceneTakes,
+          notes: existing?.notes || notes,
+          metadata: {
+            ...(existing?.metadata || {}),
+            isImported: isImportedProjectRef.current,
+            beatSummaries: beatSummariesRef.current,
+            writersRoom: writersRoomRef.current,
+            sceneFolders: sceneFoldersRef.current,
+            sceneFolderMap: sceneFolderMapRef.current,
+          },
+        });
+      } catch (e) {
+        console.warn('Failed to sync local project store:', e);
+      }
+    };
+
+    if (!authToken) {
+      if (isDirtyRef.current || !isSaved) {
+        syncLocalProjectStore();
+        isDirtyRef.current = false;
+        setIsSaved(true);
+      }
+      setSyncStatus('local-only');
+      return;
+    }
+
     // Pause autosave while resolving a conflict to avoid infinite loops
     if (conflictModalOpen || isResolvingConflictRef.current || isInitialDocLoading) return;
     if (!isDirtyRef.current && isSaved) return;
 
+    setSyncStatus('saving');
+
     const timer = setTimeout(async () => {
       const cleanFountain = stripConflictMarkers(fountainTextRef.current || '');
-      if (cleanFountain === lastSavedFountainRef.current && isSavedRef.current) return;
-
-      const syncLocalProjectStore = () => {
-        try {
-          const existing = getProject(documentId);
-          saveProject({
-            id: documentId,
-            title: titleMetadata.title || 'Untitled Screenplay',
-            author: titleMetadata.author || 'Screenwriter',
-            credit: titleMetadata.credit || 'written by',
-            draftLabel: titleMetadata.draftLabel || 'First Draft',
-            draftColor: activeRevisionColor,
-            isLocked: isScriptLocked,
-            fountainText: cleanFountain,
-            scriptHtml: fountainToHtml(cleanFountain),
-            sceneCount: (cleanFountain.match(/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/gim) || []).length || 1,
-            wordCount: cleanFountain.trim().split(/\s+/).filter(Boolean).length,
-            createdAt: existing?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            sceneTakes: existing?.sceneTakes || sceneTakes,
-            notes: existing?.notes || notes,
-              metadata: {
-                ...(existing?.metadata || {}),
-                isImported: isImportedProjectRef.current,
-                beatSummaries: beatSummariesRef.current,
-                writersRoom: writersRoomRef.current,
-              },
-          });
-        } catch (e) {
-          console.warn('Failed to sync local project store:', e);
-        }
-      };
+      if (cleanFountain === lastSavedFountainRef.current && isSavedRef.current && !isDirtyRef.current) return;
 
       try {
         const blocks = parseFountain(cleanFountain);
@@ -1835,15 +2016,7 @@ export default function App() {
           content: blocks,
         };
 
-        const res = await fetch(`/api/v1/documents/${documentId}`, {
-          method: 'PATCH',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-            revisionNumber: curRev,
-            content: docPayload,
-            title: titleMetadata.title,
-          }),
-        });
+        const res = await patchDocumentWithRetry(documentId, curRev, docPayload, titleMetadata.title);
 
         if (res.status === 409) {
           const data = await res.json();
@@ -1855,6 +2028,7 @@ export default function App() {
           }
           isDirtyRef.current = false;
           setIsSaved(true);
+          setSyncStatus('synced');
           syncLocalProjectStore();
         } else if (res.ok) {
           const data = await res.json();
@@ -1865,18 +2039,39 @@ export default function App() {
           lastSavedFountainRef.current = cleanFountain;
           isDirtyRef.current = false;
           setIsSaved(true);
+          setSyncStatus('synced');
           syncLocalProjectStore();
         } else {
+          // Preserve locally when backend rejects (e.g. expired auth 401 / forbidden 403 / 5xx) without spinning forever
           syncLocalProjectStore();
+          isDirtyRef.current = false;
+          setIsSaved(true);
+          setSyncStatus('local-only');
         }
       } catch (err) {
         // Backend not running / offline / fetch network error: graceful local preservation
         syncLocalProjectStore();
+        isDirtyRef.current = false;
+        setIsSaved(true);
+        setSyncStatus('local-only');
       }
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [fountainText, titleMetadata, activeRevisionColor, isScriptLocked, conflictModalOpen, documentId]);
+  }, [
+    fountainText,
+    titleMetadata,
+    activeRevisionColor,
+    isScriptLocked,
+    conflictModalOpen,
+    documentId,
+    authToken,
+    isInitialDocLoading,
+    writersRoom,
+    beatSummaries,
+    sceneFolders,
+    sceneFolderMap,
+  ]);
 
   // Extract Scene Items for Final Draft Navigator & Beat Board
   const scenes = useMemo(() => {
@@ -2465,6 +2660,7 @@ export default function App() {
   };
 
   const handleSaveCheckpoint = async () => {
+    setSyncStatus(authToken ? 'saving' : 'local-only');
     try {
       const blocks = parseFountain(fountainText);
       const docPayload = {
@@ -2472,28 +2668,11 @@ export default function App() {
         id: documentId,
         projectId: documentId || getActiveProjectId(),
         revisionNumber,
-        metadata: {
-          title: titleMetadata.title,
-          credit: titleMetadata.credit,
-          authors: [titleMetadata.author],
-          draftLabel: titleMetadata.draftLabel,
-          draftColor: activeRevisionColor,
-          isLocked: isScriptLocked,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
+        metadata: buildCanonicalMetadata(true),
         content: blocks,
       };
 
-      const res = await fetch(`/api/v1/documents/${documentId}`, {
-        method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          revisionNumber,
-          content: docPayload,
-          title: titleMetadata.title,
-        }),
-      });
+      const res = await patchDocumentWithRetry(documentId, revisionNumber, docPayload, titleMetadata.title);
 
       if (res.status === 409) {
         const data = await res.json();
@@ -2509,9 +2688,14 @@ export default function App() {
         lastSavedFountainRef.current = fountainText;
         isDirtyRef.current = false;
         setIsSaved(true);
+        setSyncStatus('synced');
+      } else {
+        setIsSaved(true);
+        setSyncStatus('local-only');
       }
     } catch {
       setIsSaved(true);
+      setSyncStatus('local-only');
     } finally {
       saveCurrentProject();
     }
@@ -2531,15 +2715,7 @@ export default function App() {
             id: documentId,
             projectId: documentId || getActiveProjectId(),
             revisionNumber: curRev,
-            metadata: {
-              title: titleMetadata.title,
-              credit: titleMetadata.credit,
-              authors: [titleMetadata.author],
-              draftLabel: titleMetadata.draftLabel,
-              draftColor: activeRevisionColor,
-              isLocked: isScriptLocked,
-              updatedAt: new Date().toISOString(),
-            },
+            metadata: buildCanonicalMetadata(true),
             content: blocks,
           };
           fetch(`/api/v1/documents/${documentId}`, {
@@ -2948,7 +3124,7 @@ export default function App() {
                 {titleMetadata.title}
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden xl:inline shrink-0" />
-              <span className="text-gray-400 hidden xl:inline truncate max-w-[110px] shrink-0">{scenes[0]?.slugline || 'SCENE 1'}</span>
+              <span className="text-gray-400 hidden xl:inline truncate max-w-[110px] shrink-0">{scenes[0]?.slugline || 'No Scenes'}</span>
               <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden 2xl:inline shrink-0" />
               <span className="text-amber-500/90 hidden 2xl:flex items-center gap-1 shrink-0 whitespace-nowrap">
                 <Clock className="w-3 h-3 shrink-0" />
@@ -3481,7 +3657,12 @@ export default function App() {
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Saved to {localSaveNotification}</span>
                 </span>
-              ) : isSaved ? (
+              ) : syncStatus === 'local-only' || !authToken ? (
+                <span className="flex items-center gap-1.5 text-amber-400/90" title="Saved safely in browser storage">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Local Only</span>
+                </span>
+              ) : isSaved && syncStatus === 'synced' ? (
                 <span className="flex items-center gap-1.5 text-emerald-400">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Cloud Synced</span>

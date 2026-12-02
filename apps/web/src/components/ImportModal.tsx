@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Sparkles,
   Info,
+  Loader2,
 } from 'lucide-react';
 import { importScreenplayFile, ImportedScreenplayResult, parseScrivenerFolderEntries, FileEntry } from '../utils/importer';
 import JSZip from 'jszip';
@@ -91,6 +92,20 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   if (!isOpen) return null;
 
+  const resetModalState = () => {
+    setPreviewResult(null);
+    setError(null);
+    setIsLoading(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleCloseModal = () => {
+    resetModalState();
+    onClose();
+  };
+
   const processFile = async (file: File) => {
     setIsLoading(true);
     setError(null);
@@ -107,6 +122,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input value so re-selecting the exact same file fires onChange
+    e.target.value = '';
     if (file) {
       processFile(file);
     }
@@ -145,8 +162,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const handleConfirmImport = () => {
     if (previewResult) {
       onImportScreenplay(previewResult);
-      onClose();
-      setPreviewResult(null);
+      handleCloseModal();
     }
   };
 
@@ -172,10 +188,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           </div>
           <button
-            onClick={() => {
-              onClose();
-              setPreviewResult(null);
-            }}
+            onClick={handleCloseModal}
             className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1f2333] transition-colors"
           >
             <X className="w-5 h-5" />
@@ -193,8 +206,24 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             className="hidden"
           />
 
-          {/* Drag & Drop Zone */}
-          {!previewResult ? (
+          {/* Drag & Drop Zone / Loading / Preview */}
+          {isLoading ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="border-2 border-dashed border-amber-500/40 rounded-2xl p-8 flex flex-col items-center justify-center text-center bg-[#151720]/70"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-3">
+                <Loader2 className="w-6 h-6 animate-spin" />
+              </div>
+              <h3 className="text-sm font-bold text-white mb-1">
+                Parsing screenplay file...
+              </h3>
+              <p className="text-xs text-gray-400 max-w-sm">
+                Extracting scenes, dialogue blocks, and title page metadata.
+              </p>
+            </div>
+          ) : !previewResult ? (
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
@@ -293,7 +322,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <div className="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setPreviewResult(null)}
+                  onClick={resetModalState}
                   className="px-3 py-1.5 rounded-lg text-xs font-mono text-gray-400 hover:text-white bg-[#1a1d26] transition-colors"
                 >
                   Choose Different File
@@ -390,10 +419,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* Footer */}
         <div className="p-4 border-t border-[#20232e] bg-[#161821] flex justify-end">
           <button
-            onClick={() => {
-              onClose();
-              setPreviewResult(null);
-            }}
+            onClick={handleCloseModal}
             className="px-4 py-2 bg-[#202430] hover:bg-[#2b3040] text-gray-200 text-xs font-mono rounded-lg transition-colors"
           >
             Close
