@@ -57,7 +57,7 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
         })}
       </div>
 
-      {/* ScriptNotes Toggle Button */}
+      {/* Comments Toggle Button */}
       <button
         onClick={onToggleNotesPanel}
         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono border transition-all ${
@@ -65,10 +65,10 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
             ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
             : 'bg-[#181a1f] hover:bg-[#22252c] text-gray-400 hover:text-white border-[#2b2e36]'
         }`}
-        title="Toggle ScriptNotes & Production Feedback (Alt+N)"
+        title="Toggle Comments & Production Feedback (Alt+N)"
       >
         <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-        <span className="hidden xl:inline">Notes</span>
+        <span className="hidden xl:inline">Comments</span>
         {unresolvedNotesCount > 0 && (
           <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-bold text-[10px] leading-tight shrink-0">
             {unresolvedNotesCount}
@@ -96,7 +96,7 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       {(currentUserRole === 'guest' || currentUserRole === 'commenter') && (
         <span className="flex items-center gap-1 px-2 py-1 rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 text-[11px] font-mono">
           <MessageSquare className="w-3 h-3" />
-          <span className="hidden lg:inline">Guest (Notes)</span>
+          <span className="hidden lg:inline">Guest (Commenter)</span>
         </span>
       )}
 

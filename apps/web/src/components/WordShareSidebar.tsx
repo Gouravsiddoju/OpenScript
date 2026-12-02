@@ -48,7 +48,7 @@ interface WordShareSidebarProps {
 
 const ROLE_OPTIONS: { role: CollaboratorRole; label: string; desc: string }[] = [
   { role: 'co-writer', label: 'Can edit', desc: 'Can write, edit scenes, format, and edit in real time' },
-  { role: 'commenter', label: 'Can comment', desc: 'Can leave margin ScriptNotes and feedback' },
+  { role: 'commenter', label: 'Can comment', desc: 'Can leave margin Comments and feedback' },
   { role: 'reader', label: 'Can view', desc: 'Read-only access with watermarked screenplay view' },
 ];
 

@@ -207,7 +207,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       border: 'border-blue-500/30',
     },
     guest: {
-      label: 'Invited Guest (Notes & Feedback)',
+      label: 'Invited Guest (Comments & Feedback)',
       bg: 'bg-purple-500/10',
       text: 'text-purple-400',
       border: 'border-purple-500/30',

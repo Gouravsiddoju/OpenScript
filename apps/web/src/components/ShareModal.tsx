@@ -36,8 +36,8 @@ interface ShareModalProps {
 const ROLE_DESCRIPTIONS: Record<CollaboratorRole, { label: string; icon: any; desc: string }> = {
   owner: { label: 'Owner', icon: Shield, desc: 'Full administrative rights and script control' },
   'co-writer': { label: 'Co-Writer', icon: Edit3, desc: 'Can write, edit scenes, format, and propose takes' },
-  guest: { label: 'Guest', icon: MessageSquare, desc: 'Can read final script, leave ScriptNotes and feedback' },
-  commenter: { label: 'Commenter / Producer', icon: MessageSquare, desc: 'Can leave margin ScriptNotes and reply to feedback' },
+  guest: { label: 'Guest', icon: MessageSquare, desc: 'Can read final script, leave inline Comments and feedback' },
+  commenter: { label: 'Commenter / Producer', icon: MessageSquare, desc: 'Can leave margin Comments and reply to feedback' },
   reader: { label: 'Reader / Viewer', icon: Eye, desc: 'Read-only access with watermarked view' },
 };
 
@@ -235,7 +235,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   className="px-3 py-2 bg-[#0e1014] border border-[#2b303e] rounded-lg text-xs text-amber-400 font-mono focus:outline-none cursor-pointer"
                 >
                   <option value="co-writer">Co-Writer</option>
-                  <option value="guest">Guest (Notes only)</option>
+                  <option value="guest">Guest (Comments only)</option>
                   <option value="commenter">Commenter</option>
                   <option value="reader">Reader (View only)</option>
                 </select>

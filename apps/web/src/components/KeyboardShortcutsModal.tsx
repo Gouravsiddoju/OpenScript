@@ -68,7 +68,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         },
         {
           keys: ['Alt', 'N'],
-          desc: 'Toggle ScriptNotes & Production Comments drawer',
+          desc: 'Toggle Comments & Production Feedback drawer',
         },
         {
           keys: ['Ctrl / Alt', 'S'],

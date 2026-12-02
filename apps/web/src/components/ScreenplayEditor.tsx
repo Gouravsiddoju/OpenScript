@@ -1618,7 +1618,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
               </span>
               <span className="text-[11px] text-gray-400 font-sans border-l border-white/10 pl-2.5">
-                {currentUserRole === 'commenter' ? 'You can highlight text to add notes & feedback' : 'Document editing is restricted'}
+                {currentUserRole === 'commenter' ? 'You can highlight text to add Comments & feedback' : 'Document editing is restricted'}
               </span>
             </div>
           </div>
@@ -1779,7 +1779,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs text-purple-300 font-mono no-print">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-purple-400" />
-            <span>Viewing in Guest Mode ΓÇö Screenplay is in Comment-Only mode. Highlighting text allows adding ScriptNotes.</span>
+            <span>Viewing in Guest Mode — Screenplay is in Comment-Only mode. Highlight text to add a Comment.</span>
           </div>
         </div>
       )}
@@ -1887,7 +1887,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#12141a] hover:bg-[#1c1f28] text-amber-300 border border-amber-500/50 rounded-full shadow-2xl text-xs font-mono font-bold tracking-wide transition-transform hover:scale-105 active:scale-95 ring-2 ring-black/50"
             >
               <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-              <span>Add Note</span>
+              <span>Add Comment</span>
             </button>
           ) : (
             <div 
@@ -1972,7 +1972,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                     disabled={!inlineCommentText.trim()}
                     className="px-3 py-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-black text-xs font-mono font-bold rounded-lg shadow transition-all"
                   >
-                    Post Note
+                    Post Comment
                   </button>
                 </div>
               </div>
