@@ -21,6 +21,22 @@ const triggerHaptic = (duration = 10) => {
   }
 };
 
+/**
+ * Determines which next block type (if any) SmartType should advance into after accepting a suggestion.
+ */
+export function getNextBlockAfterSmartTypeAccept(
+  blockType: string | undefined,
+  acceptedText: string
+): 'dialogue' | 'sceneHeading' | 'action' | null {
+  if (blockType === 'character') return 'dialogue';
+  if (blockType === 'transition') return 'sceneHeading';
+  if (blockType === 'shot') return 'action';
+  // Only advance out of sceneHeading when a full Time-of-Day is completed (e.g., "INT. LAB - DAY"),
+  // not after a partial prefix ("INT. ") or location stub ("INT. LAB - ").
+  if (blockType === 'sceneHeading' && /\s-\s\S/.test(acceptedText)) return 'action';
+  return null;
+}
+
 // Suggestion type icon helper for mobile SmartType chips (Issue #34)
 const getSuggestionIcon = (type: string) => {
   switch (type) {
@@ -193,6 +209,72 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(0);
   const [currentSuggestionType, setCurrentSuggestionType] = useState<string>('Character Match');
 
+  const activeSuggestionRef = useRef<string | null>(null);
+  const matchedSuggestionsRef = useRef<string[]>([]);
+  const selectedSuggestionIndexRef = useRef(0);
+  activeSuggestionRef.current = activeSuggestion;
+  matchedSuggestionsRef.current = matchedSuggestions;
+  selectedSuggestionIndexRef.current = selectedSuggestionIndex;
+
+  const showSmartTypeSuggestions = (
+    view: any,
+    selectionFrom: number,
+    matches: string[],
+    suggestionType: string
+  ) => {
+    matchedSuggestionsRef.current = matches;
+    activeSuggestionRef.current = matches[0] ?? null;
+    selectedSuggestionIndexRef.current = 0;
+    setMatchedSuggestions(matches);
+    setActiveSuggestion(matches[0] ?? null);
+    setSelectedSuggestionIndex(0);
+    setCurrentSuggestionType(suggestionType);
+    try {
+      const coords = view.coordsAtPos(selectionFrom);
+      setSuggestionCoords({
+        top: coords.bottom + 6,
+        left: coords.left,
+      });
+    } catch {
+      setSuggestionCoords(null);
+    }
+  };
+
+  const clearSmartTypeSuggestions = () => {
+    activeSuggestionRef.current = null;
+    matchedSuggestionsRef.current = [];
+    selectedSuggestionIndexRef.current = 0;
+    setActiveSuggestion(null);
+    setMatchedSuggestions([]);
+    setSuggestionCoords(null);
+    setSelectedSuggestionIndex(0);
+  };
+
+  const commitSmartTypeChoice = (view: any, chosen: string, advanceAfterAccept: boolean) => {
+    const { state } = view;
+    const { selection } = state;
+    const blockType = selection.$from.parent?.type?.name;
+    const from = selection.$from.start();
+    const to = selection.$from.end();
+    view.dispatch(state.tr.insertText(chosen, from, to));
+    clearSmartTypeSuggestions();
+
+    if (!advanceAfterAccept) return;
+
+    const nextBlock = getNextBlockAfterSmartTypeAccept(blockType, chosen);
+    if (nextBlock) {
+      setTimeout(() => {
+        const currentEditor = editorRef.current;
+        if (currentEditor && !currentEditor.isDestroyed) {
+          const currentSel = currentEditor.state.selection;
+          currentEditor.chain().insertContentAt(currentSel.$from.end(), { type: nextBlock }).focus().run();
+        }
+      }, 10);
+    } else if (editorRef.current && !editorRef.current.isDestroyed) {
+      editorRef.current.commands.focus();
+    }
+  };
+
 
   // Floating Selection -> Comment trigger
   const [selectedTextSnippet, setSelectedTextSnippet] = useState<string>('');
@@ -351,19 +433,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         c.toLowerCase().startsWith(text.toLowerCase()) && c.toLowerCase() !== text.toLowerCase()
       );
       if (matches.length > 0) {
-        setMatchedSuggestions(matches);
-        setActiveSuggestion(matches[0]);
-        setSelectedSuggestionIndex(0);
-        setCurrentSuggestionType('Character Match');
-        try {
-          const coords = view.coordsAtPos(selection.from);
-          setSuggestionCoords({
-            top: coords.bottom + 6,
-            left: coords.left,
-          });
-        } catch {
-          setSuggestionCoords(null);
-        }
+        showSmartTypeSuggestions(view, selection.from, matches, 'Character Match');
         return;
       }
     } else if (blockType === 'transition' && text.length > 0) {
@@ -371,19 +441,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         t.toLowerCase().startsWith(text.toLowerCase()) && t.toLowerCase() !== text.toLowerCase()
       );
       if (matches.length > 0) {
-        setMatchedSuggestions(matches);
-        setActiveSuggestion(matches[0]);
-        setSelectedSuggestionIndex(0);
-        setCurrentSuggestionType('Transition Match');
-        try {
-          const coords = view.coordsAtPos(selection.from);
-          setSuggestionCoords({
-            top: coords.bottom + 6,
-            left: coords.left,
-          });
-        } catch {
-          setSuggestionCoords(null);
-        }
+        showSmartTypeSuggestions(view, selection.from, matches, 'Transition Match');
         return;
       }
     } else if (blockType === 'shot' && text.length > 0) {
@@ -391,19 +449,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         s.toLowerCase().startsWith(text.toLowerCase()) && s.toLowerCase() !== text.toLowerCase()
       );
       if (matches.length > 0) {
-        setMatchedSuggestions(matches);
-        setActiveSuggestion(matches[0]);
-        setSelectedSuggestionIndex(0);
-        setCurrentSuggestionType('Shot Match');
-        try {
-          const coords = view.coordsAtPos(selection.from);
-          setSuggestionCoords({
-            top: coords.bottom + 6,
-            left: coords.left,
-          });
-        } catch {
-          setSuggestionCoords(null);
-        }
+        showSmartTypeSuggestions(view, selection.from, matches, 'Shot Match');
         return;
       }
     } else if (blockType === 'sceneHeading' && text.length > 0) {
@@ -414,19 +460,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           p.toLowerCase().startsWith(text.toLowerCase()) && p.trim().toLowerCase() !== text.toLowerCase()
         );
         if (prefixMatches.length > 0) {
-          setMatchedSuggestions(prefixMatches);
-          setActiveSuggestion(prefixMatches[0]);
-          setSelectedSuggestionIndex(0);
-          setCurrentSuggestionType('Scene Heading Prefix');
-          try {
-            const coords = view.coordsAtPos(selection.from);
-            setSuggestionCoords({
-              top: coords.bottom + 6,
-              left: coords.left,
-            });
-          } catch {
-            setSuggestionCoords(null);
-          }
+          showSmartTypeSuggestions(view, selection.from, prefixMatches, 'Scene Heading Prefix');
           return;
         }
       } else {
@@ -440,19 +474,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           ).map((t) => `${matchingPrefix}${loc} - ${t}`);
 
           if (timeMatches.length > 0) {
-            setMatchedSuggestions(timeMatches);
-            setActiveSuggestion(timeMatches[0]);
-            setSelectedSuggestionIndex(0);
-            setCurrentSuggestionType('Time of Day');
-            try {
-              const coords = view.coordsAtPos(selection.from);
-              setSuggestionCoords({
-                top: coords.bottom + 6,
-                left: coords.left,
-              });
-            } catch {
-              setSuggestionCoords(null);
-            }
+            showSmartTypeSuggestions(view, selection.from, timeMatches, 'Time of Day');
             return;
           }
         } else if (remainder.trim().length > 0) {
@@ -462,29 +484,14 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             .map((l) => `${matchingPrefix}${l} - `);
 
           if (locMatches.length > 0) {
-            setMatchedSuggestions(locMatches);
-            setActiveSuggestion(locMatches[0]);
-            setSelectedSuggestionIndex(0);
-            setCurrentSuggestionType('Scene Location');
-            try {
-              const coords = view.coordsAtPos(selection.from);
-              setSuggestionCoords({
-                top: coords.bottom + 6,
-                left: coords.left,
-              });
-            } catch {
-              setSuggestionCoords(null);
-            }
+            showSmartTypeSuggestions(view, selection.from, locMatches, 'Scene Location');
             return;
           }
         }
       }
     }
 
-    setActiveSuggestion(null);
-    setMatchedSuggestions([]);
-    setSuggestionCoords(null);
-    setSelectedSuggestionIndex(0);
+    clearSmartTypeSuggestions();
   };
 
   const isCollabActive = Boolean(ydoc && collabProvider);
@@ -621,90 +628,43 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
         // 1. Escape key dismisses SmartType suggestions
         if (event.key === 'Escape') {
-          setActiveSuggestion(null);
-          setMatchedSuggestions([]);
-          setSuggestionCoords(null);
-          setSelectedSuggestionIndex(0);
+          if (matchedSuggestionsRef.current.length > 0) {
+            clearSmartTypeSuggestions();
+            return true;
+          }
           return false;
         }
 
+        const currentMatches = matchedSuggestionsRef.current;
+
         // Arrow navigation in suggestions
-        if (matchedSuggestions.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        if (currentMatches.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
           event.preventDefault();
-          if (event.key === 'ArrowDown') {
-            setSelectedSuggestionIndex((prev) => (prev + 1) % matchedSuggestions.length);
-          } else {
-            setSelectedSuggestionIndex((prev) => (prev - 1 + matchedSuggestions.length) % matchedSuggestions.length);
-          }
+          const nextIdx =
+            event.key === 'ArrowDown'
+              ? (selectedSuggestionIndexRef.current + 1) % currentMatches.length
+              : (selectedSuggestionIndexRef.current - 1 + currentMatches.length) % currentMatches.length;
+          selectedSuggestionIndexRef.current = nextIdx;
+          setSelectedSuggestionIndex(nextIdx);
           return true;
         }
 
         // 2. Tab key completes active suggestion
         if (event.key === 'Tab' && !event.shiftKey) {
-          if (matchedSuggestions.length > 0) {
+          if (currentMatches.length > 0) {
             event.preventDefault();
-            const chosen = matchedSuggestions[selectedSuggestionIndex] || activeSuggestion || '';
-            const { state } = view;
-            const { selection } = state;
-            const from = selection.$from.start();
-            const to = selection.$from.end();
-            view.dispatch(state.tr.insertText(chosen, from, to));
-            setActiveSuggestion(null);
-            setMatchedSuggestions([]);
-            setSuggestionCoords(null);
-            setSelectedSuggestionIndex(0);
+            const chosen = currentMatches[selectedSuggestionIndexRef.current] || activeSuggestionRef.current || '';
+            commitSmartTypeChoice(view, chosen, false);
             return true;
           }
         }
 
-        // 3. Enter key completes suggestion and advances appropriately
+        // 3. Enter key completes suggestion and advances only when appropriate
         if (event.key === 'Enter') {
-          if (matchedSuggestions.length > 0) {
+          if (currentMatches.length > 0) {
             event.preventDefault();
-            const chosen = matchedSuggestions[selectedSuggestionIndex] || activeSuggestion || '';
-            const { state } = view;
-            const { selection } = state;
-            const block = selection.$from.parent;
-            const blockType = block?.type?.name;
-            const from = selection.$from.start();
-            const to = selection.$from.end();
-            view.dispatch(state.tr.insertText(chosen, from, to));
-            setActiveSuggestion(null);
-            setMatchedSuggestions([]);
-            setSuggestionCoords(null);
-            setSelectedSuggestionIndex(0);
-
-            if (blockType === 'character') {
-              setTimeout(() => {
-                if (editorRef.current) {
-                  const currentSel = editorRef.current.state.selection;
-                  editorRef.current.chain().insertContentAt(currentSel.$from.end(), { type: 'dialogue' }).focus().run();
-                }
-              }, 10);
-            } else if (blockType === 'transition') {
-              setTimeout(() => {
-                if (editorRef.current) {
-                  const currentSel = editorRef.current.state.selection;
-                  editorRef.current.chain().insertContentAt(currentSel.$from.end(), { type: 'sceneHeading' }).focus().run();
-                }
-              }, 10);
-            } else if (blockType === 'shot') {
-              setTimeout(() => {
-                if (editorRef.current) {
-                  const currentSel = editorRef.current.state.selection;
-                  editorRef.current.chain().insertContentAt(currentSel.$from.end(), { type: 'action' }).focus().run();
-                }
-              }, 10);
-            } else if (blockType === 'sceneHeading') {
-              if (chosen.includes(' - ')) {
-                setTimeout(() => {
-                  if (editorRef.current) {
-                    const currentSel = editorRef.current.state.selection;
-                    editorRef.current.chain().insertContentAt(currentSel.$from.end(), { type: 'action' }).focus().run();
-                  }
-                }, 10);
-              }
-            }
+            const chosen = currentMatches[selectedSuggestionIndexRef.current] || activeSuggestionRef.current || '';
+            commitSmartTypeChoice(view, chosen, true);
             return true;
           }
         }
@@ -1352,41 +1312,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
   const handleApplySuggestion = (suggestion: string) => {
     if (!editor) return;
-    const { state } = editor;
-    const { selection } = state;
-    const block = selection.$from.parent;
-    const blockType = block?.type?.name;
-    const from = selection.$from.start();
-    const to = selection.$from.end();
-    editor.view.dispatch(state.tr.insertText(suggestion, from, to));
-    setActiveSuggestion(null);
-    setMatchedSuggestions([]);
-    setSuggestionCoords(null);
-    setSelectedSuggestionIndex(0);
-
-    if (blockType === 'character') {
-      setTimeout(() => {
-        const currentSel = editor.state.selection;
-        editor.chain().insertContentAt(currentSel.$from.end(), { type: 'dialogue' }).focus().run();
-      }, 10);
-    } else if (blockType === 'transition') {
-      setTimeout(() => {
-        const currentSel = editor.state.selection;
-        editor.chain().insertContentAt(currentSel.$from.end(), { type: 'sceneHeading' }).focus().run();
-      }, 10);
-    } else if (blockType === 'shot') {
-      setTimeout(() => {
-        const currentSel = editor.state.selection;
-        editor.chain().insertContentAt(currentSel.$from.end(), { type: 'action' }).focus().run();
-      }, 10);
-    } else if (blockType === 'sceneHeading' && suggestion.includes(' - ')) {
-      setTimeout(() => {
-        const currentSel = editor.state.selection;
-        editor.chain().insertContentAt(currentSel.$from.end(), { type: 'action' }).focus().run();
-      }, 10);
-    } else {
-      editor.commands.focus();
-    }
+    commitSmartTypeChoice(editor.view, suggestion, true);
   };
 
   const handleInsertDualDialogue = () => {
@@ -1697,8 +1623,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 data-testid="mobile-smarttype-dismiss"
                 onClick={() => {
                   triggerHaptic(5);
-                  setActiveSuggestion(null);
-                  setMatchedSuggestions([]);
+                  clearSmartTypeSuggestions();
                 }}
                 className="p-1 rounded-full text-gray-400 hover:text-white active:bg-white/10 cursor-pointer"
                 title="Dismiss suggestions"
