@@ -30,7 +30,6 @@ import {
   BookOpen,
   SlidersHorizontal,
   Loader2,
-  StickyNote,
 } from 'lucide-react';
 import { isNonCharacterCue, isSceneHeadingCandidate } from '@openscript/screenplay-schema';
 import { InteractiveTour } from './components/InteractiveTour';
@@ -40,7 +39,6 @@ import { ProductionReports } from './components/ProductionReports';
 import { SceneNavigator, SceneItem, SceneFolder } from './components/SceneNavigator';
 import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersRoom';
-import { ScratchpadTab } from './components/writersRoom/ScratchpadTab';
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
@@ -78,7 +76,6 @@ import {
   LivePresence,
   SceneTake,
   canFinalizeSceneTake,
-  canEditScreenplay,
   WritersRoomData,
   createDefaultWritersRoomData,
 } from '@openscript/screenplay-schema';
@@ -254,7 +251,6 @@ export default function App() {
   const [localSaveNotification, setLocalSaveNotification] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room'>('screenplay');
   const [writersRoomTab, setWritersRoomTab] = useState<WritersRoomTabId>('pitch');
-  const [isScratchpadDrawerOpen, setIsScratchpadDrawerOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [isTitleModalOpen, setIsTitleModalOpen] = useState(false);
   const [isRevisionMenuOpen, setIsRevisionMenuOpen] = useState(false);
@@ -623,39 +619,6 @@ export default function App() {
     } catch {}
     isDirtyRef.current = true;
     setIsSaved(false);
-  };
-
-  const handleCaptureSelectionToScratchpad = () => {
-    if (!canEditScreenplay(currentUserRole)) return;
-    let selectedText = '';
-    if (editorInstance && !editorInstance.state.selection.empty) {
-      const { from, to } = editorInstance.state.selection;
-      selectedText = editorInstance.state.doc.textBetween(from, to, '\n').trim();
-    }
-    if (!selectedText && typeof window !== 'undefined') {
-      selectedText = window.getSelection()?.toString().trim() || '';
-    }
-    if (!selectedText) {
-      setIsScratchpadDrawerOpen(true);
-      return;
-    }
-    const noteId =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? `pad-${crypto.randomUUID()}`
-        : `pad-${Date.now()}`;
-    const newNote = {
-      id: noteId,
-      title: `Script Cut (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
-      body: selectedText,
-      category: 'cut_snippet' as const,
-      pinned: false,
-      updatedAt: new Date().toISOString(),
-    };
-    handleUpdateWritersRoom({
-      ...writersRoomRef.current,
-      scratchpad: [newNote, ...writersRoomRef.current.scratchpad],
-    });
-    setIsScratchpadDrawerOpen(true);
   };
 
   const buildCanonicalMetadata = (includeCreatedAt = false) => ({
@@ -2663,7 +2626,8 @@ export default function App() {
       }
       if (isAlt && key === 'k') {
         e.preventDefault();
-        setIsScratchpadDrawerOpen((prev) => !prev);
+        setWritersRoomTab('scratchpad');
+        switchMode('writers-room');
         return;
       }
 
@@ -3128,20 +3092,6 @@ export default function App() {
                   <span>PDF</span>
                 </button>
               </div>
-
-              {/* Quick Scratchpad & Cuts Bin Drawer */}
-              <button
-                onClick={() => setIsScratchpadDrawerOpen((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-xs font-mono transition-colors shadow-sm shrink-0 ${
-                  isScratchpadDrawerOpen
-                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                    : 'bg-[#14161d] hover:bg-[#1f222b] border-[#242835] text-gray-300 hover:text-white'
-                }`}
-                title="Quick Scratchpad & Cuts Bin (Alt+K)"
-              >
-                <StickyNote className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="hidden 2xl:inline">Scratchpad</span>
-              </button>
 
               {/* Cloud Storage & Backup Snapshots */}
               <button
@@ -3735,59 +3685,6 @@ export default function App() {
         onDeleteNote={handleDeleteNote}
         canEdit={currentUserRole !== 'reader'}
       />
-
-      {/* Quick Writer's Room Scratchpad & Cuts Bin Drawer (Issue #83) */}
-      {isScratchpadDrawerOpen && (
-        <div className="fixed inset-y-0 right-0 z-40 w-full max-w-md bg-[#0e1015] border-l border-[#23262f] shadow-2xl flex flex-col animate-in slide-in-from-right duration-150">
-          <div className="px-4 py-3 border-b border-[#23262f] bg-[#131519] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <StickyNote className="w-4 h-4 text-amber-400" />
-              <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                Writer&apos;s Scratchpad
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {canEditScreenplay(currentUserRole) && (
-                <button
-                  type="button"
-                  onClick={handleCaptureSelectionToScratchpad}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-mono text-amber-300"
-                  title="Send highlighted script selection into Scratchpad Cuts Bin"
-                >
-                  + Stash Selection
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setWritersRoomTab('scratchpad');
-                  setActiveMode('writers-room');
-                  setIsScratchpadDrawerOpen(false);
-                }}
-                className="px-2 py-1 rounded-lg bg-[#1c1f27] hover:bg-[#252933] text-[11px] font-mono text-gray-300"
-              >
-                Full View
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsScratchpadDrawerOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#1e2129]"
-                aria-label="Close Scratchpad"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4">
-            <ScratchpadTab
-              notes={writersRoom.scratchpad}
-              onChange={(scratchpad) => handleUpdateWritersRoom({ ...writersRoom, scratchpad })}
-              canEdit={canEditScreenplay(currentUserRole)}
-              compact
-            />
-          </div>
-        </div>
-      )}
 
       {/* Word-Grade Real-Time Collaboration & Sharing Sidebar */}
       <WordShareSidebar
