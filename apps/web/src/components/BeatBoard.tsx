@@ -14,6 +14,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { SceneItem } from './SceneNavigator';
+import { AutoResizeTextarea } from './AutoResizeTextarea';
 
 interface BeatBoardProps {
   scenes: SceneItem[];
@@ -216,7 +217,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
                 onDragStart={(e) => canManage && !isEditingSummary && handleDragStart(e, originalIndex)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleDrop(e, originalIndex)}
-                className={`group relative flex flex-col justify-between h-56 p-4 rounded-xl bg-[#131519] hover:bg-[#181b22] border transition-all cursor-grab active:cursor-grabbing shadow-sm hover:shadow-xl ${
+                className={`group relative flex flex-col justify-between min-h-[14rem] p-4 rounded-xl bg-[#131519] hover:bg-[#181b22] border transition-all cursor-grab active:cursor-grabbing shadow-sm hover:shadow-xl ${
                   isDragging ? 'opacity-40 border-amber-500 border-dashed' : 'border-[#23262f] hover:border-amber-500/50'
                 }`}
               >
@@ -313,7 +314,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     onMouseDown={(e) => e.stopPropagation()}
                   >
-                    <textarea
+                    <AutoResizeTextarea
                       value={beatSummaryValue}
                       onChange={(e) => handleSummaryChange(e.target.value)}
                       onFocus={() => setEditingSummaryId(scene.id)}
@@ -322,7 +323,7 @@ export const BeatBoard: React.FC<BeatBoardProps> = ({
                       rows={3}
                       aria-label={`Beat summary for ${scene.slugline}`}
                       placeholder={canManage ? 'Describe what happens in this beat...' : 'No beat summary added yet.'}
-                      className={`w-full resize-none rounded-lg bg-[#0d0e12]/80 border border-[#23262f] px-2.5 py-1.5 text-xs text-gray-300 placeholder-gray-600 leading-relaxed focus:outline-none focus:border-amber-500/50 ${
+                      className={`w-full rounded-lg bg-[#0d0e12]/80 border border-[#23262f] px-2.5 py-1.5 text-xs text-gray-300 placeholder-gray-600 leading-relaxed focus:outline-none focus:border-amber-500/50 ${
                         !canManage ? 'cursor-default opacity-80' : ''
                       }`}
                     />

@@ -16,6 +16,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { getCastMetricsFromHtml, syncCastFromHtml } from '../../utils/writersRoomSync';
+import { AutoResizeTextarea } from '../AutoResizeTextarea';
 
 interface CharactersTabProps {
   characters: CharacterProfile[];
@@ -286,58 +287,63 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
           {/* Detail Editor */}
           {activeChar && (
             <div className="lg:col-span-8 p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-5">
-              {/* Top Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-5">
-                  <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
-                    Cue / Character Name
-                  </label>
-                  <input
-                    type="text"
-                    value={activeChar.name}
-                    onChange={(e) => updateChar(activeChar.id, { name: e.target.value.toUpperCase() })}
-                    readOnly={!canEdit}
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-sm font-screenplay font-bold text-white uppercase focus:outline-none focus:border-amber-500/60"
-                  />
+              {/* Top Metadata Rows */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-8">
+                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
+                      Cue / Character Name
+                    </label>
+                    <input
+                      type="text"
+                      value={activeChar.name}
+                      onChange={(e) => updateChar(activeChar.id, { name: e.target.value.toUpperCase() })}
+                      readOnly={!canEdit}
+                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-sm font-screenplay font-bold text-white uppercase focus:outline-none focus:border-amber-500/60"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
+                      Role Tier
+                    </label>
+                    <select
+                      value={activeChar.roleType}
+                      onChange={(e) => updateChar(activeChar.id, { roleType: e.target.value as CharacterRoleType })}
+                      disabled={!canEdit}
+                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500/60"
+                    >
+                      {Object.entries(ROLE_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
-                    Role Tier
-                  </label>
-                  <select
-                    value={activeChar.roleType}
-                    onChange={(e) => updateChar(activeChar.id, { roleType: e.target.value as CharacterRoleType })}
-                    disabled={!canEdit}
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500/60"
-                  >
-                    {Object.entries(ROLE_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Age</label>
-                  <input
-                    type="text"
-                    value={activeChar.age || ''}
-                    onChange={(e) => updateChar(activeChar.id, { age: e.target.value })}
-                    readOnly={!canEdit}
-                    placeholder="30s"
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Role / Job</label>
-                  <input
-                    type="text"
-                    value={activeChar.occupation || ''}
-                    onChange={(e) => updateChar(activeChar.id, { occupation: e.target.value })}
-                    readOnly={!canEdit}
-                    placeholder="Detective"
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Age</label>
+                    <input
+                      type="text"
+                      value={activeChar.age || ''}
+                      onChange={(e) => updateChar(activeChar.id, { age: e.target.value })}
+                      readOnly={!canEdit}
+                      placeholder="30s"
+                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    />
+                  </div>
+                  <div className="sm:col-span-9">
+                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Role / Occupation</label>
+                    <input
+                      type="text"
+                      value={activeChar.occupation || ''}
+                      onChange={(e) => updateChar(activeChar.id, { occupation: e.target.value })}
+                      readOnly={!canEdit}
+                      placeholder="e.g. Detective, Software Engineer"
+                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -380,7 +386,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
                     Want (External Goal)
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     value={activeChar.want}
                     onChange={(e) => updateChar(activeChar.id, { want: e.target.value })}
                     readOnly={!canEdit}
@@ -393,7 +399,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
                     Need (Internal Arc)
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     value={activeChar.need}
                     onChange={(e) => updateChar(activeChar.id, { need: e.target.value })}
                     readOnly={!canEdit}
@@ -406,7 +412,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
                     Fatal Flaw / Ghost
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     value={activeChar.flaw}
                     onChange={(e) => updateChar(activeChar.id, { flaw: e.target.value })}
                     readOnly={!canEdit}
@@ -419,7 +425,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
                     Voice & Dialogue Notes
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     value={activeChar.voiceNotes}
                     onChange={(e) => updateChar(activeChar.id, { voiceNotes: e.target.value })}
                     readOnly={!canEdit}
@@ -434,7 +440,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                 <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
                   Backstory & Biography
                 </label>
-                <textarea
+                <AutoResizeTextarea
                   value={activeChar.backstory}
                   onChange={(e) => updateChar(activeChar.id, { backstory: e.target.value })}
                   readOnly={!canEdit}
