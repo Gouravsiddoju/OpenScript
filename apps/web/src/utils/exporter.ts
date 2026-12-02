@@ -1,8 +1,9 @@
 import { registerCourierPrimeFonts } from './courierPrimeFont';
-import { ScreenplayBlock, createScreenplayBlock, RevisionColor, SceneTake, ScriptNote } from '@openscript/screenplay-schema';
+import { ScreenplayBlock, createScreenplayBlock, RevisionColor, SceneTake, ScriptNote, WritersRoomData } from '@openscript/screenplay-schema';
 import { serializeFdx } from '@openscript/fdx';
 import { jsPDF } from 'jspdf';
 import { TitlePageMetadata } from '../components/TitlePageModal';
+import { serializeWritersRoomMarkdown } from './writersRoomSync';
 
 /**
  * Converts Screenplay HTML into structured ScreenplayBlock array.
@@ -172,6 +173,45 @@ export interface ExportScreenplayOptions {
   notes?: ScriptNote[];
   revisionNumber?: number;
   activeRevisionColor?: RevisionColor;
+  writersRoom?: WritersRoomData;
+}
+
+export function buildOpenScriptProjectSnapshot(options: ExportScreenplayOptions) {
+  const {
+    blocks,
+    metadata,
+    sceneTakes = [],
+    notes = [],
+    revisionNumber = 1,
+    activeRevisionColor = 'white',
+    writersRoom,
+  } = options;
+
+  return {
+    schemaVersion: 2,
+    generator: 'OpenScript Studio Pro',
+    exportedAt: new Date().toISOString(),
+    revisionNumber,
+    activeRevisionColor,
+    metadata: {
+      title: metadata.title || 'Untitled Screenplay',
+      credit: metadata.credit || 'written by',
+      authors: [metadata.author || 'Author Name'],
+      draftLabel: metadata.draftLabel || 'First Draft',
+      draftDate: metadata.draftDate || new Date().toISOString().split('T')[0],
+      draftColor: activeRevisionColor,
+      contact: metadata.contact || '',
+      basedOn: metadata.basedOn || '',
+      copyright: metadata.copyright || '',
+      watermark: metadata.watermarkText || '',
+      showTitlePage: metadata.showTitlePage ?? true,
+      showWatermark: metadata.showWatermark ?? false,
+      ...(writersRoom ? { writersRoom } : {}),
+    },
+    content: blocks,
+    sceneTakes,
+    notes,
+  };
 }
 
 /**
@@ -180,37 +220,10 @@ export interface ExportScreenplayOptions {
  * 100% loss-free and reloadable into OpenScript.
  */
 export function exportOpenScriptProject(options: ExportScreenplayOptions, extension: 'openscript' | 'json' = 'openscript'): void {
-  const { blocks, metadata, sceneTakes = [], notes = [], revisionNumber = 1, activeRevisionColor = 'white' } = options;
-
-  const projectSnapshot = {
-    schemaVersion: 2,
-    generator: 'OpenScript Studio Pro',
-    exportedAt: new Date().toISOString(),
-    revisionNumber,
-    activeRevisionColor,
-    metadata: {
-      title: metadata.title || 'Untitled Screenplay',
-      credit: metadata.credit || 'written by',
-      authors: [metadata.author || 'Author Name'],
-      draftLabel: metadata.draftLabel || 'First Draft',
-      draftDate: metadata.draftDate || new Date().toISOString().split('T')[0],
-      draftColor: activeRevisionColor,
-      contact: metadata.contact || '',
-      basedOn: metadata.basedOn || '',
-      copyright: metadata.copyright || '',
-      watermark: metadata.watermarkText || '',
-      showTitlePage: metadata.showTitlePage ?? true,
-      showWatermark: metadata.showWatermark ?? false,
-    },
-    content: blocks,
-    sceneTakes,
-    notes,
-  };
-
-  const filename = `${sanitizeFilename(metadata.title)}.${extension}`;
+  const projectSnapshot = buildOpenScriptProjectSnapshot(options);
+  const filename = `${sanitizeFilename(options.metadata.title)}.${extension}`;
   triggerBrowserDownload(JSON.stringify(projectSnapshot, null, 2), filename, 'application/json');
 }
-
 
 /**
  * Saves screenplay directly to local disk using Chromium File System Access API
@@ -219,35 +232,9 @@ export function exportOpenScriptProject(options: ExportScreenplayOptions, extens
 export async function saveScreenplayToLocalDisk(
   options: ExportScreenplayOptions
 ): Promise<{ success: boolean; filename: string; mode: 'picker' | 'download' }> {
-  const { blocks, metadata, sceneTakes = [], notes = [], revisionNumber = 1, activeRevisionColor = 'white' } = options;
-
-  const projectSnapshot = {
-    schemaVersion: 2,
-    generator: 'OpenScript Studio Pro',
-    exportedAt: new Date().toISOString(),
-    revisionNumber,
-    activeRevisionColor,
-    metadata: {
-      title: metadata.title || 'Untitled Screenplay',
-      credit: metadata.credit || 'written by',
-      authors: [metadata.author || 'Author Name'],
-      draftLabel: metadata.draftLabel || 'First Draft',
-      draftDate: metadata.draftDate || new Date().toISOString().split('T')[0],
-      draftColor: activeRevisionColor,
-      contact: metadata.contact || '',
-      basedOn: metadata.basedOn || '',
-      copyright: metadata.copyright || '',
-      watermark: metadata.watermarkText || '',
-      showTitlePage: metadata.showTitlePage ?? true,
-      showWatermark: metadata.showWatermark ?? false,
-    },
-    content: blocks,
-    sceneTakes,
-    notes,
-  };
-
+  const projectSnapshot = buildOpenScriptProjectSnapshot(options);
   const jsonContent = JSON.stringify(projectSnapshot, null, 2);
-  const baseName = sanitizeFilename(metadata.title);
+  const baseName = sanitizeFilename(options.metadata.title);
   const defaultFilename = `${baseName}.openscript`;
 
   // 1. Chromium File System Access API
@@ -271,7 +258,7 @@ export async function saveScreenplayToLocalDisk(
       const writable = await fileHandle.createWritable();
 
       if (chosenName.endsWith('.fountain') || chosenName.endsWith('.txt')) {
-        const fountainContent = blocksToFountainText(blocks, metadata);
+        const fountainContent = blocksToFountainText(options.blocks, options.metadata);
         await writable.write(fountainContent);
       } else {
         await writable.write(jsonContent);
@@ -435,6 +422,8 @@ export interface PdfExportOptions {
   showWatermark?: boolean;
   selectedActId?: string | null;
   sceneFolderMap?: Record<number, string>;
+  writersRoom?: WritersRoomData;
+  includePitchSheet?: boolean;
 }
 
 /**
@@ -444,7 +433,16 @@ export interface PdfExportOptions {
  * and classic title page presentation.
  */
 export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
-  const { blocks, metadata, watermarkText, showWatermark, selectedActId, sceneFolderMap } = options;
+  const {
+    blocks,
+    metadata,
+    watermarkText,
+    showWatermark,
+    selectedActId,
+    sceneFolderMap,
+    writersRoom,
+    includePitchSheet,
+  } = options;
 
   // Filter blocks by active Act if selected
   let activeBlocks = blocks;
@@ -508,6 +506,58 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
     drawWatermark();
     drawPageHeader(pageNumber);
   };
+
+  // 0. Optional Writer's Room Pitch / Logline Cover Sheet (#79)
+  const pitch = writersRoom?.pitch;
+  const hasPitchContent = Boolean(
+    pitch &&
+      (pitch.logline.trim() ||
+        pitch.shortSynopsis.trim() ||
+        pitch.genreTags.length > 0 ||
+        pitch.tone.trim() ||
+        pitch.compTitles.trim())
+  );
+  if (includePitchSheet && hasPitchContent && pitch) {
+    drawWatermark();
+    let py = TOP_MARGIN + 20;
+    doc.setFont('CourierPrime', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`${(metadata.title || 'UNTITLED SCREENPLAY').toUpperCase()} — PITCH SHEET`, LEFT_MARGIN, py);
+    py += 26;
+
+    const addPitchField = (label: string, val: string) => {
+      if (!val.trim()) return;
+      doc.setFont('CourierPrime', 'bold');
+      doc.setFontSize(11);
+      doc.text(`${label}:`, LEFT_MARGIN, py);
+      py += 15;
+      doc.setFont('CourierPrime', 'normal');
+      doc.setFontSize(11);
+      const wrapped = doc.splitTextToSize(val.trim(), CONTENT_WIDTH);
+      for (const line of wrapped) {
+        if (py > BOTTOM_MARGIN) {
+          doc.addPage();
+          drawWatermark();
+          py = TOP_MARGIN;
+        }
+        doc.text(line, LEFT_MARGIN, py);
+        py += 15;
+      }
+      py += 10;
+    };
+
+    if (pitch.genreTags.length > 0) addPitchField('GENRES', pitch.genreTags.join(', '));
+    addPitchField('TONE', pitch.tone);
+    addPitchField('COMP TITLES', pitch.compTitles);
+    addPitchField('THEME', pitch.theme);
+    addPitchField('DRAMATIC QUESTION', pitch.dramaticQuestion);
+    addPitchField('LOGLINE', pitch.logline);
+    addPitchField('SHORT SYNOPSIS', pitch.shortSynopsis);
+
+    doc.addPage();
+    currentY = TOP_MARGIN;
+  }
 
   // 1. Render Screenplay Title Page
   if (metadata.showTitlePage !== false) {
@@ -719,4 +769,80 @@ export function exportScreenplayPdf(options: PdfExportOptions): void {
   const title = options.metadata?.title || 'Screenplay';
   const filename = `${sanitizeFilename(title)}.pdf`;
   doc.save(filename);
+}
+
+/**
+ * Exports Writer's Room Story Bible as a clean Markdown packet (.md)
+ */
+export function exportWritersRoomMarkdownFile(projectTitle: string, data: WritersRoomData): void {
+  const markdown = serializeWritersRoomMarkdown(projectTitle, data);
+  const filename = `${sanitizeFilename(projectTitle)}_Story_Bible.md`;
+  triggerBrowserDownload(markdown, filename, 'text/markdown');
+}
+
+/**
+ * Generates a formatted US Letter Story Bible PDF document (#79, #80, #82)
+ */
+export function generateStoryBiblePdfDoc(projectTitle: string, data: WritersRoomData): jsPDF {
+  const doc = new jsPDF({
+    unit: 'pt',
+    format: 'letter',
+    orientation: 'portrait',
+  });
+  registerCourierPrimeFonts(doc);
+
+  const LEFT_MARGIN = 72;
+  const CONTENT_WIDTH = 612 - 144;
+  const TOP_MARGIN = 72;
+  const BOTTOM_MARGIN = 720;
+  let y = TOP_MARGIN;
+
+  const ensureSpace = (needed = 16) => {
+    if (y + needed > BOTTOM_MARGIN) {
+      doc.addPage();
+      y = TOP_MARGIN;
+    }
+  };
+
+  const writeLines = (text: string, fontStyle: 'normal' | 'bold' = 'normal', size = 11) => {
+    doc.setFont('CourierPrime', fontStyle);
+    doc.setFontSize(size);
+    const lines = doc.splitTextToSize(text, CONTENT_WIDTH);
+    for (const line of lines) {
+      ensureSpace(size + 5);
+      doc.text(line, LEFT_MARGIN, y);
+      y += size + 4;
+    }
+  };
+
+  const markdown = serializeWritersRoomMarkdown(projectTitle, data);
+  for (const rawLine of markdown.split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      y += 6;
+      continue;
+    }
+    if (trimmed.startsWith('# ')) {
+      writeLines(trimmed.slice(2), 'bold', 15);
+      y += 4;
+    } else if (trimmed.startsWith('## ')) {
+      y += 6;
+      writeLines(trimmed.slice(3).toUpperCase(), 'bold', 12);
+    } else if (trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
+      const text = trimmed.replace(/^#+\s+/, '');
+      writeLines(text, 'bold', 11);
+    } else {
+      writeLines(trimmed.replace(/\*\*/g, ''), 'normal', 10.5);
+    }
+  }
+
+  return doc;
+}
+
+/**
+ * Triggers browser download of the Story Bible PDF packet
+ */
+export function exportStoryBiblePdf(projectTitle: string, data: WritersRoomData): void {
+  const doc = generateStoryBiblePdfDoc(projectTitle, data);
+  doc.save(`${sanitizeFilename(projectTitle)}_Story_Bible.pdf`);
 }

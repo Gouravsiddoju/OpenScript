@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ScreenplayBlockSchema } from './blocks';
+import { WritersRoomDataSchema } from './writersRoom';
 
 export const CanonicalDocumentMetadataSchema = z.object({
   title: z.string().default('Untitled Screenplay'),
@@ -13,6 +14,8 @@ export const CanonicalDocumentMetadataSchema = z.object({
   isLocked: z.boolean().default(false),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
+  beatSummaries: z.record(z.string(), z.string()).optional(),
+  writersRoom: WritersRoomDataSchema.optional(),
 });
 export type CanonicalDocumentMetadata = z.infer<typeof CanonicalDocumentMetadataSchema>;
 
