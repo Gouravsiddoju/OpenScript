@@ -187,6 +187,19 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
   isTypewriterRef.current = isTypewriterMode;
 
+  const cursorStorageKeyRef = useRef(cursorStorageKey);
+  cursorStorageKeyRef.current = cursorStorageKey;
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const currentUserRoleRef = useRef(currentUserRole);
+  currentUserRoleRef.current = currentUserRole;
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const onShowHeaderRef = useRef(onShowHeader);
+  onShowHeaderRef.current = onShowHeader;
+  const onCursorPositionChangeRef = useRef(onCursorPositionChange);
+  onCursorPositionChangeRef.current = onCursorPositionChange;
+
   const [activeSuggestion, setActiveSuggestion] = useState<string | null>(null);
   const [matchedSuggestions, setMatchedSuggestions] = useState<string[]>([]);
   const [suggestionCoords, setSuggestionCoords] = useState<{ top: number; left: number } | null>(null);
@@ -207,6 +220,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     if (typeof window === 'undefined') return false;
     return window.innerWidth < 768;
   });
+  const isMobileRef = useRef(isMobile);
+  isMobileRef.current = isMobile;
   const [viewportBottomOffset, setViewportBottomOffset] = useState<number>(0);
 
   const scrollActiveLineIntoView = useCallback(() => {
@@ -576,8 +591,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         userInteractedRef.current = true;
         isRestoredRef.current = true;
         try {
-          sessionStorage.setItem(cursorStorageKey, String(pos));
-          localStorage.setItem(cursorStorageKey, String(pos));
+          sessionStorage.setItem(cursorStorageKeyRef.current, String(pos));
+          localStorage.setItem(cursorStorageKeyRef.current, String(pos));
         } catch {}
         return false;
       },
@@ -590,29 +605,31 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           if (!view.isDestroyed) {
             try {
               const pos = view.state.selection.from;
-              sessionStorage.setItem(cursorStorageKey, String(pos));
-              localStorage.setItem(cursorStorageKey, String(pos));
+              sessionStorage.setItem(cursorStorageKeyRef.current, String(pos));
+              localStorage.setItem(cursorStorageKeyRef.current, String(pos));
             } catch {}
           }
         }, 10);
 
         // Broadcast active typing indicator to collaborators in real-time
         if (collabProvider?.awareness && !event.ctrlKey && !event.altKey && !event.metaKey && event.key !== 'Shift') {
+          const activeUser = currentUserRef.current;
+          const activeRole = currentUserRoleRef.current;
+          const awarenessUser = {
+            userId: activeUser?.id,
+            name: activeUser?.displayName && activeUser?.displayName !== 'Screenwriter' ? activeUser.displayName : (activeRole === 'owner' ? (activeUser?.displayName || activeUser?.name || 'Screenwriter') : (activeUser?.displayName || activeUser?.name || 'Co-Writer')),
+            color: activeUser?.color || (activeRole === 'owner' ? '#f59e0b' : '#ec4899'),
+            role: activeRole || 'co-writer',
+          };
           collabProvider.setAwarenessField('user', {
-            userId: currentUser?.id,
-            name: currentUser?.displayName && currentUser?.displayName !== 'Screenwriter' ? currentUser.displayName : (currentUserRole === 'owner' ? (currentUser?.displayName || currentUser?.name || 'Screenwriter') : (currentUser?.displayName || currentUser?.name || 'Co-Writer')),
-            color: currentUser?.color || (currentUserRole === 'owner' ? '#f59e0b' : '#ec4899'),
-            role: currentUserRole || 'co-writer',
+            ...awarenessUser,
             isTyping: true,
           });
           if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
           typingTimeoutRef.current = setTimeout(() => {
             if (collabProvider?.awareness) {
               collabProvider.setAwarenessField('user', {
-                userId: currentUser?.id,
-                name: currentUser?.displayName && currentUser?.displayName !== 'Screenwriter' ? currentUser.displayName : (currentUserRole === 'owner' ? (currentUser?.displayName || currentUser?.name || 'Screenwriter') : (currentUser?.displayName || currentUser?.name || 'Co-Writer')),
-            color: currentUser?.color || (currentUserRole === 'owner' ? '#f59e0b' : '#ec4899'),
-                role: currentUserRole || 'co-writer',
+                ...awarenessUser,
                 isTyping: false,
               });
             }
@@ -714,10 +731,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     },
     onSelectionUpdate: ({ editor }) => {
       checkSmartType(editor);
-      if (onShowHeader) {
-        onShowHeader();
+      if (onShowHeaderRef.current) {
+        onShowHeaderRef.current();
       }
-      if (isMobile) {
+      if (isMobileRef.current) {
         scrollActiveLineIntoView();
       }
       const { selection } = editor.state;
@@ -725,8 +742,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       // Persist cursor selection range keyed by document ID only when user has interacted (prevents initial pos 1 from overwriting saved cursor)
       if (userInteractedRef.current && selection) {
         try {
-          sessionStorage.setItem(cursorStorageKey, String(selection.from));
-          localStorage.setItem(cursorStorageKey, String(selection.from));
+          sessionStorage.setItem(cursorStorageKeyRef.current, String(selection.from));
+          localStorage.setItem(cursorStorageKeyRef.current, String(selection.from));
         } catch {}
       }
       try {
@@ -736,7 +753,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           currentBlockFocusTextRef.current = selection.$from.parent?.textContent?.trim() || '';
         }
 
-        if (onCursorPositionChange) {
+        if (onCursorPositionChangeRef.current) {
           const currentBlockType = selection.$from.parent?.type?.name;
           const currentText = selection.$from.parent?.textContent?.trim() || '';
           let nearestHeading = '';
@@ -745,7 +762,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               nearestHeading = node.textContent.trim().toUpperCase();
             }
           });
-          onCursorPositionChange({
+          onCursorPositionChangeRef.current({
             sceneHeading: nearestHeading,
             blockType: currentBlockType,
             blockTextSnippet: currentText.slice(0, 60),
@@ -802,8 +819,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
       checkSmartType(editor);
 
-      if (onUpdate) {
-        onUpdate(editor.getHTML(), editor.getJSON());
+      if (onUpdateRef.current) {
+        onUpdateRef.current(editor.getHTML(), editor.getJSON());
       }
     },
   }, [ydoc, collabProvider, isEditable]);
@@ -988,6 +1005,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     }
   };
 
+  const updatePaginationRef = useRef(updatePagination);
+  updatePaginationRef.current = updatePagination;
+
   const paginationTimerRef = useRef<any>(null);
 
   useEffect(() => {
@@ -998,7 +1018,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         clearTimeout(paginationTimerRef.current);
       }
       // 300ms debounce: eliminates page jumping while typing by letting keystrokes flow smoothly
-      paginationTimerRef.current = setTimeout(updatePagination, 1000);
+      paginationTimerRef.current = setTimeout(() => updatePaginationRef.current(), 1000);
     };
 
     runPagination();
@@ -1015,12 +1035,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [editor]);
 
   useEffect(() => {
-    const timer = setTimeout(updatePagination, 150);
+    const timer = setTimeout(() => updatePaginationRef.current(), 150);
     return () => clearTimeout(timer);
   }, [initialContent]);
 
   useEffect(() => {
-    updatePagination();
+    updatePaginationRef.current();
   }, [selectedActId, sceneFolderMap]);
 
   // Scroll Listener for Active Page Tracking
@@ -1295,23 +1315,15 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   useEffect(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       document.fonts.ready.then(() => {
-        updatePagination();
+        updatePaginationRef.current();
       });
     }
     const handleResize = () => {
-      updatePagination();
+      updatePaginationRef.current();
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-
-
-
-  useEffect(() => {
-    if (editor) {
-      editor.setEditable(canEditScreenplay(currentUserRole));
-    }
-  }, [editor, currentUserRole]);
 
   // Extract known characters in the script for autocomplete
   const knownCharacters = useMemo(() => {

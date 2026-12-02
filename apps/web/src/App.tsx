@@ -2885,16 +2885,19 @@ export default function App() {
     }
   };
 
+  const handleSaveToLocalDiskRef = useRef(handleSaveToLocalDisk);
+  handleSaveToLocalDiskRef.current = handleSaveToLocalDisk;
+
   useEffect(() => {
     const handleGlobalSaveKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        handleSaveToLocalDisk();
+        handleSaveToLocalDiskRef.current();
       }
     };
     window.addEventListener('keydown', handleGlobalSaveKey);
     return () => window.removeEventListener('keydown', handleGlobalSaveKey);
-  }, [scriptHtml, titleMetadata, sceneTakes, notes, revisionNumber, activeRevisionColor]);
+  }, []);
 
   const handleDownloadPdf = () => {
     try {
@@ -3012,124 +3015,131 @@ export default function App() {
   }, [documentId, titleMetadata, activeRevisionColor, isScriptLocked, fountainText]);
 
   // Global Studio Ergonomics & Shortcuts Engine (Lock, Track, Notes, Save, PDF, Views)
+  const handleGlobalKeyDownLatest = (e: KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    const isAlt = e.altKey;
+    const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+    const isShift = e.shiftKey;
+
+    // 1. Save Checkpoint: Ctrl+S or Alt+S
+    if ((isCtrlOrCmd && key === 's') || (isAlt && key === 's')) {
+      e.preventDefault();
+      handleSaveCheckpoint();
+      return;
+    }
+
+    // 2. Lock Script: Alt+L or Ctrl+Shift+L
+    if ((isAlt && key === 'l') || (isCtrlOrCmd && isShift && key === 'l')) {
+      e.preventDefault();
+      setIsScriptLocked((prev) => !prev);
+      return;
+    }
+
+    // 3. Track Revisions: Alt+T or Ctrl+Shift+T
+    if ((isAlt && key === 't') || (isCtrlOrCmd && isShift && key === 't')) {
+      e.preventDefault();
+      setIsTrackingRevisions((prev) => !prev);
+      return;
+    }
+
+    // 4. ScriptNotes Panel: Alt+N or Ctrl+Shift+N
+    if ((isAlt && key === 'n') || (isCtrlOrCmd && isShift && key === 'n')) {
+      e.preventDefault();
+      setIsNotesPanelOpen((prev) => !prev);
+      return;
+    }
+
+    // 5. Focus Mode: Alt+F or Escape
+    if (isAlt && key === 'f') {
+      e.preventDefault();
+      toggleFocusMode();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      const hasOpenPopup =
+        typeof document !== 'undefined' &&
+        Boolean(document.querySelector('[data-smarttype-popup="true"], [role="dialog"], [role="menu"]'));
+      if (shouldExitFocusModeOnEscape({ focusMode: focusModeRef.current, hasBlockingOverlay: hasOpenPopup })) {
+        e.preventDefault();
+        toggleFocusMode(false);
+        return;
+      }
+    }
+
+    // 6. Sprint Stopwatch Widget: Alt+W
+    if (isAlt && key === 'w') {
+      e.preventDefault();
+      setIsSprintWidgetOpen((prev) => !prev);
+      return;
+    }
+
+    // 7. Print / PDF Export: Alt+P
+    if (isAlt && key === 'p') {
+      e.preventDefault();
+      handlePrintPdf();
+      return;
+    }
+
+    // 8. View Navigation: Alt+E, Alt+B, Alt+R, Alt+U
+    if (isAlt && key === 'e') {
+      e.preventDefault();
+      switchMode('screenplay');
+      return;
+    }
+    if (isAlt && key === 'b') {
+      e.preventDefault();
+      switchMode('beats');
+      return;
+    }
+    if (isAlt && key === 'r') {
+      e.preventDefault();
+      switchMode('reports');
+      return;
+    }
+    if (isAlt && key === 'u') {
+      e.preventDefault();
+      switchMode('fountain');
+      return;
+    }
+    if ((isAlt && key === 'w') || ((isAlt || isCtrlOrCmd) && key === '5')) {
+      e.preventDefault();
+      switchMode('writers-room');
+      return;
+    }
+    if (isAlt && key === 'k') {
+      e.preventDefault();
+      setWritersRoomTab('scratchpad');
+      switchMode('writers-room');
+      return;
+    }
+
+    // 9. Shortcuts Guide: Alt+/ or Ctrl+/ or ? (when not inside typing elements)
+    if ((isAlt && key === '/') || (isCtrlOrCmd && key === '/')) {
+      e.preventDefault();
+      setIsShortcutsModalOpen((prev) => !prev);
+      return;
+    }
+    const targetTag = (e.target as HTMLElement)?.tagName;
+    const isEditable = (e.target as HTMLElement)?.isContentEditable;
+    if (e.key === '?' && !['INPUT', 'TEXTAREA'].includes(targetTag) && !isEditable) {
+      e.preventDefault();
+      setIsShortcutsModalOpen((prev) => !prev);
+      return;
+    }
+  };
+
+  const globalKeyDownRef = useRef(handleGlobalKeyDownLatest);
+  globalKeyDownRef.current = handleGlobalKeyDownLatest;
+
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      const isAlt = e.altKey;
-      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
-      const isShift = e.shiftKey;
-
-      // 1. Save Checkpoint: Ctrl+S or Alt+S
-      if ((isCtrlOrCmd && key === 's') || (isAlt && key === 's')) {
-        e.preventDefault();
-        handleSaveCheckpoint();
-        return;
-      }
-
-      // 2. Lock Script: Alt+L or Ctrl+Shift+L
-      if ((isAlt && key === 'l') || (isCtrlOrCmd && isShift && key === 'l')) {
-        e.preventDefault();
-        setIsScriptLocked((prev) => !prev);
-        return;
-      }
-
-      // 3. Track Revisions: Alt+T or Ctrl+Shift+T
-      if ((isAlt && key === 't') || (isCtrlOrCmd && isShift && key === 't')) {
-        e.preventDefault();
-        setIsTrackingRevisions((prev) => !prev);
-        return;
-      }
-
-      // 4. ScriptNotes Panel: Alt+N or Ctrl+Shift+N
-      if ((isAlt && key === 'n') || (isCtrlOrCmd && isShift && key === 'n')) {
-        e.preventDefault();
-        setIsNotesPanelOpen((prev) => !prev);
-        return;
-      }
-
-      // 5. Focus Mode: Alt+F or Escape
-      if (isAlt && key === 'f') {
-        e.preventDefault();
-        toggleFocusMode();
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        const hasOpenPopup =
-          typeof document !== 'undefined' &&
-          Boolean(document.querySelector('[data-smarttype-popup="true"], [role="dialog"], [role="menu"]'));
-        if (shouldExitFocusModeOnEscape({ focusMode: focusModeRef.current, hasBlockingOverlay: hasOpenPopup })) {
-          e.preventDefault();
-          toggleFocusMode(false);
-          return;
-        }
-      }
-
-      // 6. Sprint Stopwatch Widget: Alt+W
-      if (isAlt && key === 'w') {
-        e.preventDefault();
-        setIsSprintWidgetOpen((prev) => !prev);
-        return;
-      }
-
-      // 7. Print / PDF Export: Alt+P
-      if (isAlt && key === 'p') {
-        e.preventDefault();
-        handlePrintPdf();
-        return;
-      }
-
-      // 8. View Navigation: Alt+E, Alt+B, Alt+R, Alt+U
-      if (isAlt && key === 'e') {
-        e.preventDefault();
-        switchMode('screenplay');
-        return;
-      }
-      if (isAlt && key === 'b') {
-        e.preventDefault();
-        switchMode('beats');
-        return;
-      }
-      if (isAlt && key === 'r') {
-        e.preventDefault();
-        switchMode('reports');
-        return;
-      }
-      if (isAlt && key === 'u') {
-        e.preventDefault();
-        switchMode('fountain');
-        return;
-      }
-      if ((isAlt && key === 'w') || ((isAlt || isCtrlOrCmd) && key === '5')) {
-        e.preventDefault();
-        switchMode('writers-room');
-        return;
-      }
-      if (isAlt && key === 'k') {
-        e.preventDefault();
-        setWritersRoomTab('scratchpad');
-        switchMode('writers-room');
-        return;
-      }
-
-      // 9. Shortcuts Guide: Alt+/ or Ctrl+/ or ? (when not inside typing elements)
-      if ((isAlt && key === '/') || (isCtrlOrCmd && key === '/')) {
-        e.preventDefault();
-        setIsShortcutsModalOpen((prev) => !prev);
-        return;
-      }
-      const targetTag = (e.target as HTMLElement)?.tagName;
-      const isEditable = (e.target as HTMLElement)?.isContentEditable;
-      if (e.key === '?' && !['INPUT', 'TEXTAREA'].includes(targetTag) && !isEditable) {
-        e.preventDefault();
-        setIsShortcutsModalOpen((prev) => !prev);
-        return;
-      }
+      globalKeyDownRef.current(e);
     };
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [documentId, fountainText, revisionNumber, titleMetadata, activeRevisionColor, isScriptLocked]);
+  }, []);
 
   const scrollToScene = (index: number) => {
     if (activeMode !== 'screenplay') {
@@ -3867,7 +3877,7 @@ export default function App() {
               isSidebarOpen={effectiveSidebarOpen}
               isFocusMode={focusMode}
               onShowHeader={() => {
-                if (focusMode) return;
+                if (focusModeRef.current) return;
                 setIsHeaderVisible(true);
                 setIsToolbarVisible(true);
               }}
