@@ -1,10 +1,13 @@
 import { FastifyPluginAsync } from 'fastify';
 import { ResilientStore } from '../services/store.service';
 import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
+import { requireDocumentAccess } from '../plugins/auth.middleware';
 
 export const reportRoutes: FastifyPluginAsync = async (server) => {
-  // Cast Speaking Report
-  server.get<{ Params: { id: string } }>('/api/v1/documents/:id/reports/speaking-cast', async (request, reply) => {
+  // Cast Speaking Report (Protected)
+  server.get<{ Params: { id: string } }>('/api/v1/documents/:id/reports/speaking-cast', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
     const docRow = await ResilientStore.getDocument(id);
 
@@ -61,8 +64,10 @@ export const reportRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
-  // Location / Set Breakdown Report
-  server.get<{ Params: { id: string } }>('/api/v1/documents/:id/reports/locations', async (request, reply) => {
+  // Location / Set Breakdown Report (Protected)
+  server.get<{ Params: { id: string } }>('/api/v1/documents/:id/reports/locations', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
     const docRow = await ResilientStore.getDocument(id);
 

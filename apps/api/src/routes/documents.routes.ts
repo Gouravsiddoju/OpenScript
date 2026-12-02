@@ -14,9 +14,9 @@ const CreateDocumentSchema = z.object({
 });
 
 export const documentRoutes: FastifyPluginAsync = async (server) => {
-  // Create document in a project (Protected)
+  // Create document in a project (Protected: owners and co-writers only)
   server.post('/api/v1/projects/:projectId/documents', {
-    preHandler: [requireProjectAccess()],
+    preHandler: [requireProjectAccess(['owner', 'co-writer'])],
   }, async (request, reply) => {
     const { projectId } = request.params as { projectId: string };
     const parseResult = CreateDocumentSchema.safeParse({ ...request.body as any, projectId });
@@ -118,9 +118,9 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
-  // Delete document (Protected)
+  // Delete document (Protected: owner only)
   server.delete<{ Params: { id: string } }>('/api/v1/documents/:id', {
-    preHandler: [requireDocumentAccess()],
+    preHandler: [requireDocumentAccess(['owner'])],
   }, async (request, reply) => {
     const { id } = request.params;
     await ResilientStore.deleteDocument(id);

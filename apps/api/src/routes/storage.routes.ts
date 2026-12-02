@@ -1,7 +1,8 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { CloudStorageService } from '../services/cloudStorage.service';
-import { requireProjectAccess } from '../plugins/auth.middleware';
+import { authenticateToken, requireProjectAccess } from '../plugins/auth.middleware';
+import { ResilientStore } from '../services/store.service';
 
 const BackupPayloadSchema = z.object({
   projectId: z.string().min(1),
@@ -29,6 +30,7 @@ export const storageRoutes: FastifyPluginAsync = async (server) => {
       tags: ['Cloud Storage'],
       description: 'Upload screenplay backup or snapshot to cloud storage',
     },
+    preHandler: [authenticateToken],
   }, async (request, reply) => {
     const parseResult = BackupPayloadSchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -36,6 +38,17 @@ export const storageRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const { projectId, filename, content, contentType, metadata } = parseResult.data;
+
+    if (projectId !== '00000000-0000-0000-0000-000000000000' && request.user) {
+      const { hasAccess, role } = await ResilientStore.checkProjectAccess(projectId, request.user.id, request.user.email);
+      if (!hasAccess) {
+        return reply.status(403).send({ error: 'Forbidden: Access to this project storage is restricted to members' });
+      }
+      if (role === 'reader' || role === 'commenter' || role === 'guest') {
+        return reply.status(403).send({ error: 'Forbidden: Read-only collaborators cannot create backups' });
+      }
+    }
+
     try {
       const backupItem = await CloudStorageService.saveBackup(
         projectId,
@@ -69,16 +82,39 @@ export const storageRoutes: FastifyPluginAsync = async (server) => {
     }
   });
 
-  // 4. Download / Fetch Backup Content
+  // 4. Download / Fetch Backup Content (Protected & Path-Traversal Guarded)
   server.get('/api/v1/storage/content/*', {
     schema: {
       tags: ['Cloud Storage'],
       description: 'Fetch snapshot file content directly',
     },
+    preHandler: [authenticateToken],
   }, async (request, reply) => {
-    const key = (request.params as any)['*'];
-    if (!key) {
+    const rawKey = (request.params as any)['*'];
+    if (!rawKey) {
       return reply.status(400).send({ error: 'Missing object key' });
+    }
+
+    let key = rawKey;
+    try {
+      key = decodeURIComponent(rawKey);
+    } catch {
+      return reply.status(400).send({ error: 'Invalid object key' });
+    }
+
+    const safePath = CloudStorageService.resolveSafeLocalPath(key);
+    if (!safePath) {
+      return reply.status(400).send({ error: 'Invalid object key' });
+    }
+
+    // Derive owning projectId from key ("projects/<projectId>/..." or "<projectId>/...")
+    const segments = key.replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(Boolean);
+    const projectId = segments[0] === 'projects' ? segments[1] : segments[0];
+    if (projectId && projectId !== '00000000-0000-0000-0000-000000000000' && request.user) {
+      const { hasAccess } = await ResilientStore.checkProjectAccess(projectId, request.user.id, request.user.email);
+      if (!hasAccess) {
+        return reply.status(403).send({ error: 'Forbidden: Access to this backup file is restricted to project members' });
+      }
     }
 
     try {
@@ -97,8 +133,9 @@ export const storageRoutes: FastifyPluginAsync = async (server) => {
         reply.header('Content-Type', 'application/json');
       }
 
-      const basename = key.split('/').pop() || 'backup';
-      reply.header('Content-Disposition', `attachment; filename="${basename}"`);
+      const rawBasename = segments[segments.length - 1] || 'backup';
+      const safeBasename = rawBasename.replace(/[^a-zA-Z0-9._-]/g, '_');
+      reply.header('Content-Disposition', `attachment; filename="${safeBasename}"`);
       return reply.send(content);
     } catch (err: any) {
       server.log.error(err);

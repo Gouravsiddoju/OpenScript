@@ -119,6 +119,7 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       const res = await server.inject({
         method: 'POST',
         url: `/api/v1/projects/${projectId}/presence`,
+        headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
           userId: ownerUser.id,
           displayName: ownerUser.displayName,
@@ -139,6 +140,7 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       const res = await server.inject({
         method: 'GET',
         url: `/api/v1/projects/${projectId}/presence`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -206,6 +208,7 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       const res = await server.inject({
         method: 'PATCH',
         url: `/api/v1/notes/${noteId}/resolve`,
+        headers: { authorization: `Bearer ${ownerToken}` },
         payload: { isResolved: true },
       });
 
@@ -219,6 +222,7 @@ describe('Backend API: Collaborators, Real-Time Presence & ScriptNotes', () => {
       const res = await server.inject({
         method: 'DELETE',
         url: `/api/v1/notes/${noteId}`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);

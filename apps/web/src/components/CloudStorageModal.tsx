@@ -279,15 +279,31 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                       </div>
                     </div>
 
-                    <a
-                      href={`/api/v1/storage/content/${b.key}`}
-                      download={b.filename}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(`/api/v1/storage/content/${b.key}`, {
+                            headers: getAuthHeaders(),
+                          });
+                          if (!res.ok) return;
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = b.filename;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          URL.revokeObjectURL(url);
+                        } catch {}
+                      }}
                       className="px-3 py-1.5 rounded-lg bg-[#1a1e2b] hover:bg-[#252b3d] text-gray-300 hover:text-white font-mono text-[11px] flex items-center gap-1.5 border border-[#2e354a] transition-colors shrink-0"
                       title="Download backup file"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download</span>
-                    </a>
+                    </button>
                   </div>
                 ))}
               </div>

@@ -4,6 +4,9 @@ export { Y };
 import { ResilientStore } from '../services/store.service';
 import { AuthService } from '../services/auth.service';
 
+const SANDBOX_DOC_ID = '00000000-0000-0000-0000-000000000000';
+const READ_ONLY_ROLES = new Set(['reader', 'commenter', 'guest']);
+
 export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 3002) {
   const collabServer = new Server({
     port,
@@ -13,26 +16,59 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
     quiet: process.env.NODE_ENV === 'test',
 
     async onAuthenticate(data: onAuthenticatePayload) {
-      const { token } = data;
+      const { token, documentName } = data;
+      const isSandbox = !documentName || documentName === SANDBOX_DOC_ID;
+
       if (!token || token === 'anonymous') {
-        return { user: { token: 'anonymous', role: 'reader' } };
-      }
-      try {
-        const tokenHash = AuthService.hashToken(token);
-        const session = await ResilientStore.findSession(tokenHash);
-        if (session && new Date() <= new Date(session.expiresAt)) {
-          const user = await ResilientStore.findUserById(session.userId);
-          return {
-            user: {
-              id: session.userId,
-              email: user?.email,
-              displayName: user?.displayName,
-              token,
-            },
-          };
+        if (isSandbox) {
+          if ((data as any).connectionConfig) {
+            (data as any).connectionConfig.readOnly = true;
+          }
+          return { user: { token: 'anonymous', role: 'reader' } };
         }
-      } catch {}
-      return { user: { token: 'anonymous', role: 'reader' } };
+        throw new Error('Unauthorized: Authentication required for collaborative document');
+      }
+
+      const tokenHash = AuthService.hashToken(token);
+      const session = await ResilientStore.findSession(tokenHash);
+      if (!session || new Date() > new Date(session.expiresAt)) {
+        throw new Error('Unauthorized: Invalid or expired collaboration session');
+      }
+
+      const user = await ResilientStore.findUserById(session.userId);
+      if (!user) {
+        throw new Error('Unauthorized: User not found');
+      }
+
+      let resolvedRole = 'co-writer';
+      if (documentName && documentName !== SANDBOX_DOC_ID) {
+        const doc = await ResilientStore.getDocument(documentName);
+        const targetProjectId = doc?.projectId || documentName;
+        if (targetProjectId !== SANDBOX_DOC_ID) {
+          const proj = await ResilientStore.getProject(targetProjectId);
+          if (doc || proj) {
+            const access = await ResilientStore.checkProjectAccess(targetProjectId, user.id, user.email);
+            if (!access.hasAccess) {
+              throw new Error('Forbidden: Project membership required for collaborative access');
+            }
+            resolvedRole = access.role || 'reader';
+          }
+        }
+      }
+
+      if (READ_ONLY_ROLES.has(resolvedRole) && (data as any).connectionConfig) {
+        (data as any).connectionConfig.readOnly = true;
+      }
+
+      return {
+        user: {
+          id: session.userId,
+          email: user.email,
+          displayName: user.displayName,
+          role: resolvedRole,
+          token,
+        },
+      };
     },
 
     async onLoadDocument(data: onLoadDocumentPayload) {
@@ -52,6 +88,11 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
 
     async onStoreDocument(data: onStoreDocumentPayload) {
       const { documentName, document: ydoc } = data;
+      const ctxUser = (data as any).context?.user;
+      if (ctxUser && (ctxUser.token === 'anonymous' || READ_ONLY_ROLES.has(ctxUser.role))) {
+        throw new Error('Forbidden: Read-only or anonymous collaborators cannot persist document updates');
+      }
+
       try {
         const state = Y.encodeStateAsUpdate(ydoc);
         const base64 = Buffer.from(state).toString('base64');

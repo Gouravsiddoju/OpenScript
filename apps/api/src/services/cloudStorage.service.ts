@@ -99,6 +99,33 @@ export class CloudStorageService {
     };
   }
 
+  private static sanitizeSegment(segment: string): string {
+    return segment.replace(/[^a-zA-Z0-9._-]/g, '_');
+  }
+
+  /**
+   * Resolves a key safely within localBackupDir, blocking path traversal (..),
+   * null bytes, and absolute paths. Returns null if unsafe.
+   */
+  public static resolveSafeLocalPath(key: string): string | null {
+    if (!key || typeof key !== 'string' || key.includes('\0')) {
+      return null;
+    }
+    const normalizedInput = key.replace(/\\/g, '/').replace(/^\/+/, '');
+    const parts = normalizedInput.split('/').filter(Boolean);
+    if (parts.length === 0 || parts.some((p) => p === '.' || p === '..')) {
+      return null;
+    }
+
+    const baseDir = path.resolve(this.localBackupDir);
+    const resolved = path.resolve(baseDir, ...parts);
+    const relative = path.relative(baseDir, resolved);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      return null;
+    }
+    return resolved;
+  }
+
   /**
    * Saves a screenplay snapshot or document backup to cloud or local storage
    */
@@ -110,8 +137,9 @@ export class CloudStorageService {
     metadata?: Record<string, string>
   ): Promise<BackupItem> {
     const timestamp = new Date();
-    const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const key = `projects/${projectId}/${timestamp.getTime()}_${safeFilename}`;
+    const safeProjectId = this.sanitizeSegment(projectId);
+    const safeFilename = this.sanitizeSegment(filename);
+    const key = `projects/${safeProjectId}/${timestamp.getTime()}_${safeFilename}`;
     const buffer = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
 
     if (this.client && this.config) {
@@ -123,7 +151,7 @@ export class CloudStorageService {
             Body: buffer,
             ContentType: contentType,
             Metadata: {
-              projectId,
+              projectId: safeProjectId,
               filename: safeFilename,
               ...metadata,
             },
@@ -138,7 +166,7 @@ export class CloudStorageService {
         return {
           key,
           filename: safeFilename,
-          projectId,
+          projectId: safeProjectId,
           size: buffer.length,
           lastModified: timestamp,
           provider: (isR2 ? 'r2' : 's3') as 's3' | 'r2' | 'minio' | 'local',
@@ -151,7 +179,7 @@ export class CloudStorageService {
     }
 
     // Local file fallback
-    const projectFolder = path.join(this.localBackupDir, projectId);
+    const projectFolder = path.resolve(this.localBackupDir, safeProjectId);
     if (!fs.existsSync(projectFolder)) {
       fs.mkdirSync(projectFolder, { recursive: true });
     }
@@ -159,9 +187,9 @@ export class CloudStorageService {
     fs.writeFileSync(localFilePath, buffer);
 
     return {
-      key: `${projectId}/${timestamp.getTime()}_${safeFilename}`,
+      key: `${safeProjectId}/${timestamp.getTime()}_${safeFilename}`,
       filename: safeFilename,
-      projectId,
+      projectId: safeProjectId,
       size: buffer.length,
       lastModified: timestamp,
       provider: 'local',
@@ -173,9 +201,10 @@ export class CloudStorageService {
    * Lists all cloud or local backups for a project
    */
   public static async listBackups(projectId: string): Promise<BackupItem[]> {
+    const safeProjectId = this.sanitizeSegment(projectId);
     if (this.client && this.config) {
       try {
-        const prefix = `projects/${projectId}/`;
+        const prefix = `projects/${safeProjectId}/`;
         const res = await this.client.send(
           new ListObjectsV2Command({
             Bucket: this.config.bucket,
@@ -195,7 +224,7 @@ export class CloudStorageService {
             return {
               key,
               filename,
-              projectId,
+              projectId: safeProjectId,
               size: obj.Size || 0,
               lastModified: obj.LastModified || new Date(),
               provider: (isR2 ? 'r2' : 's3') as 's3' | 'r2' | 'minio' | 'local',
@@ -209,7 +238,7 @@ export class CloudStorageService {
     }
 
     // Local directory scan
-    const projectFolder = path.join(this.localBackupDir, projectId);
+    const projectFolder = path.resolve(this.localBackupDir, safeProjectId);
     if (!fs.existsSync(projectFolder)) {
       return [];
     }
@@ -219,9 +248,9 @@ export class CloudStorageService {
       const fullPath = path.join(projectFolder, file);
       const stat = fs.statSync(fullPath);
       return {
-        key: `${projectId}/${file}`,
+        key: `${safeProjectId}/${file}`,
         filename: file.replace(/^\d+_/, ''),
-        projectId,
+        projectId: safeProjectId,
         size: stat.size,
         lastModified: stat.mtime,
         provider: 'local' as const,
@@ -233,9 +262,15 @@ export class CloudStorageService {
    * Retrieves a specific backup content by key
    */
   public static async getBackupContent(key: string): Promise<Buffer | null> {
+    const safeLocalPath = this.resolveSafeLocalPath(key);
+    if (!safeLocalPath) {
+      return null;
+    }
+
     if (this.client && this.config) {
       try {
-        const fullKey = key.startsWith('projects/') ? key : `projects/${key}`;
+        const cleanKey = key.replace(/\\/g, '/').replace(/^\/+/, '');
+        const fullKey = cleanKey.startsWith('projects/') ? cleanKey : `projects/${cleanKey}`;
         const res = await this.client.send(
           new GetObjectCommand({
             Bucket: this.config.bucket,
@@ -255,9 +290,8 @@ export class CloudStorageService {
       }
     }
 
-    const localPath = path.join(this.localBackupDir, key);
-    if (fs.existsSync(localPath)) {
-      return fs.readFileSync(localPath);
+    if (fs.existsSync(safeLocalPath)) {
+      return fs.readFileSync(safeLocalPath);
     }
     return null;
   }

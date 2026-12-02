@@ -9,23 +9,42 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
   let server: FastifyInstance;
   let testProjectId: string;
   let ownerToken: string;
+  let ownerId: string;
+  let writer2Token: string;
+  let writer2Id: string;
   let collaboratorUserId: string;
 
   beforeAll(async () => {
     server = buildServer();
     await server.ready();
 
-    // Register user
+    // Register owner user
     const userRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: 'room.owner@example.com',
+        email: `room.owner.${Date.now()}@example.com`,
         password: 'Password123!',
         displayName: 'Room Owner',
       },
     });
-    ownerToken = JSON.parse(userRes.body).token;
+    const ownerData = JSON.parse(userRes.body);
+    ownerToken = ownerData.token;
+    ownerId = ownerData.user.id;
+
+    // Register second participant user
+    const w2Res = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: `room.writer2.${Date.now()}@example.com`,
+        password: 'Password123!',
+        displayName: 'Active Writer 2',
+      },
+    });
+    const w2Data = JSON.parse(w2Res.body);
+    writer2Token = w2Data.token;
+    writer2Id = w2Data.user.id;
 
     // Create project
     const projRes = await server.inject({
@@ -38,6 +57,14 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       },
     });
     testProjectId = JSON.parse(projRes.body).project.id;
+
+    // Writer 2 joins project via share link
+    await server.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${testProjectId}/join`,
+      headers: { authorization: `Bearer ${writer2Token}` },
+      payload: { role: 'commenter' },
+    });
 
     // Add a collaborator
     const collabRes = await server.inject({
@@ -58,14 +85,15 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
 
   describe('Presence Room & Leave Flow', () => {
     it('records presence and allows a participant to cleanly leave', async () => {
-      // 1. Participant sends heartbeat
+      // 1. Participant 1 (owner) sends heartbeat
       const heartbeatRes = await server.inject({
         method: 'POST',
         url: `/api/v1/projects/${testProjectId}/presence`,
+        headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
-          userId: 'user_active_1',
-          displayName: 'Active Writer 1',
-          role: 'co-writer',
+          userId: ownerId,
+          displayName: 'Room Owner',
+          role: 'owner',
           color: '#3b82f6',
           isTyping: true,
           activeSceneHeading: 'INT. COFFEE SHOP - DAY',
@@ -75,14 +103,15 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       expect(heartbeatRes.statusCode).toBe(200);
       let data = JSON.parse(heartbeatRes.body);
       expect(data.count).toBe(1);
-      expect(data.peers[0].displayName).toBe('Active Writer 1');
+      expect(data.peers[0].displayName).toBe('Room Owner');
 
       // 2. Second participant enters
       await server.inject({
         method: 'POST',
         url: `/api/v1/projects/${testProjectId}/presence`,
+        headers: { authorization: `Bearer ${writer2Token}` },
         payload: {
-          userId: 'user_active_2',
+          userId: writer2Id,
           displayName: 'Active Writer 2',
           role: 'commenter',
           color: '#10b981',
@@ -93,6 +122,7 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       const getRes = await server.inject({
         method: 'GET',
         url: `/api/v1/projects/${testProjectId}/presence`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
       data = JSON.parse(getRes.body);
       expect(data.count).toBe(2);
@@ -101,22 +131,24 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       const leaveRes = await server.inject({
         method: 'POST',
         url: `/api/v1/projects/${testProjectId}/presence/leave`,
+        headers: { authorization: `Bearer ${ownerToken}` },
         payload: {
-          userId: 'user_active_1',
+          userId: ownerId,
         },
       });
 
       expect(leaveRes.statusCode).toBe(200);
       expect(JSON.parse(leaveRes.body).success).toBe(true);
 
-      // 4. Verify presence count is now 1 (only user_active_2 remains)
+      // 4. Verify presence count is now 1 (only writer2Id remains)
       const afterLeaveRes = await server.inject({
         method: 'GET',
         url: `/api/v1/projects/${testProjectId}/presence`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
       const afterData = JSON.parse(afterLeaveRes.body);
       expect(afterData.count).toBe(1);
-      expect(afterData.peers[0].userId).toBe('user_active_2');
+      expect(afterData.peers[0].userId).toBe(writer2Id);
     });
 
     it('allows resending an invitation email for an existing collaborator', async () => {
@@ -174,7 +206,7 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       });
 
       expect(result.user).toBeDefined();
-      expect(result.user.email).toBe('room.owner@example.com');
+      expect(result.user.email).toContain('room.owner.');
       expect(result.user.displayName).toBe('Room Owner');
     });
 

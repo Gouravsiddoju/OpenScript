@@ -29,15 +29,18 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
-  // Join project via share link (Protected)
-  server.post<{ Params: { id: string }; Body?: { role?: 'co-writer' | 'reader' } }>('/api/v1/projects/:id/join', {
+  // Join project via share link (Protected; cannot self-assign 'owner')
+  server.post<{ Params: { id: string }; Body?: { role?: 'co-writer' | 'commenter' | 'reader' } }>('/api/v1/projects/:id/join', {
     preHandler: [authenticateToken],
   }, async (request, reply) => {
     const { id } = request.params;
     if (!request.user) {
       return reply.status(401).send({ error: 'Authentication required to join screenplay' });
     }
-    const requestedRole = request.body?.role || 'co-writer';
+    const rawRole = request.body?.role;
+    const requestedRole = (rawRole === 'co-writer' || rawRole === 'commenter' || rawRole === 'reader')
+      ? rawRole
+      : 'co-writer';
     const result = await ResilientStore.joinProject(
       id,
       request.user.id,
@@ -59,9 +62,9 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     });
   });
 
-  // Add / invite collaborator to project with duplicate protection & direct screenplay join link
+  // Add / invite collaborator to project (Owner only)
   server.post<{ Params: { id: string } }>('/api/v1/projects/:id/collaborators', {
-    preHandler: [requireProjectAccess()],
+    preHandler: [requireProjectAccess(['owner'])],
   }, async (request, reply) => {
     const { id } = request.params;
     const parseResult = AddCollaboratorSchema.safeParse(request.body);
@@ -106,9 +109,9 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     });
   });
 
-  // Resend invitation email
+  // Resend invitation email (Owner only)
   server.post<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId/resend', {
-    preHandler: [requireProjectAccess()],
+    preHandler: [requireProjectAccess(['owner'])],
   }, async (request, reply) => {
     const { id, userId } = request.params;
     const members = await ResilientStore.listCollaborators(id);
@@ -131,9 +134,9 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     return { success: true, message: `Invitation resent to ${member.email}` };
   });
 
-  // Update collaborator role (Protected)
+  // Update collaborator role (Protected: owner only)
   server.patch<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId', {
-    preHandler: [requireProjectAccess()],
+    preHandler: [requireProjectAccess(['owner'])],
   }, async (request, reply) => {
     const { id, userId } = request.params;
     const parseResult = UpdateRoleSchema.safeParse(request.body);
@@ -149,9 +152,9 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     return { success: true, collaborator: updated };
   });
 
-  // Remove collaborator (Protected)
+  // Remove collaborator (Protected: owner only)
   server.delete<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId', {
-    preHandler: [requireProjectAccess()],
+    preHandler: [requireProjectAccess(['owner'])],
   }, async (request) => {
     const { id, userId } = request.params;
     await ResilientStore.removeCollaborator(id, userId);

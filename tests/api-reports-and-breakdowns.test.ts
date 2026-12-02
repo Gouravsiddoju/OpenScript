@@ -6,12 +6,32 @@ import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
 
 describe('Backend API: Production Reports & Breakdowns', () => {
   let server: FastifyInstance;
+  let ownerToken: string;
   let testDocId: string;
   let emptyDocId: string;
 
   beforeAll(async () => {
     server = buildServer();
     await server.ready();
+
+    const regRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: `reports_owner_${Date.now()}@studio.test`,
+        password: 'Password123!',
+        displayName: 'Lead Writer',
+      },
+    });
+    ownerToken = JSON.parse(regRes.body).token;
+
+    const projRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/projects',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { name: 'Report Test Project' },
+    });
+    const projId = JSON.parse(projRes.body).project.id;
 
     // Create a mock document with cast and locations
     const mockScreenplay: CanonicalScreenplayDocument = {
@@ -43,7 +63,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
     testDocId = 'doc_report_test_123';
     await ResilientStore.saveDocument(
       testDocId,
-      'proj_report_test',
+      projId,
       'Document For Reports',
       mockScreenplay,
       1
@@ -53,7 +73,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
     emptyDocId = 'doc_report_test_empty_456';
     await ResilientStore.saveDocument(
       emptyDocId,
-      'proj_report_test_empty',
+      projId,
       'Empty Screenplay',
       {
         version: 1,
@@ -77,6 +97,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: `/api/v1/documents/${testDocId}/reports/speaking-cast`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -115,6 +136,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: `/api/v1/documents/${emptyDocId}/reports/speaking-cast`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -128,6 +150,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: '/api/v1/documents/non_existent_doc_id/reports/speaking-cast',
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(404);
@@ -141,6 +164,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: `/api/v1/documents/${testDocId}/reports/locations`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -171,6 +195,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: `/api/v1/documents/${emptyDocId}/reports/locations`,
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -183,6 +208,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
       const res = await server.inject({
         method: 'GET',
         url: '/api/v1/documents/non_existent_doc_id/reports/locations',
+        headers: { authorization: `Bearer ${ownerToken}` },
       });
 
       expect(res.statusCode).toBe(404);
