@@ -1,11 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { canReorderScenes } from '../packages/screenplay-schema/src';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  canReorderScenes,
+  CanonicalScreenplayDocumentSchema,
+} from '../packages/screenplay-schema/src';
 import { SceneItem } from '../apps/web/src/components/SceneNavigator';
 import {
   filterBeatScenes,
   getBeatSceneKeys,
   updateBeatSummaryMap,
 } from '../apps/web/src/components/BeatBoard';
+import {
+  FLOW_GAP_X,
+  FLOW_NODE_HEIGHT,
+  FLOW_NODE_WIDTH,
+  FLOW_SPINE_Y,
+  buildCausalArcPath,
+  buildSpineArrowPath,
+  getDefaultSpinePositions,
+  resolveDefaultLinkMeta,
+  resolveSceneNodePosition,
+} from '../apps/web/src/components/BeatBoardFlow';
 
 describe('Beat Board & Visual Outline Architecture', () => {
   const sampleScenes: SceneItem[] = [
@@ -127,6 +143,92 @@ describe('Beat Board & Visual Outline Architecture', () => {
     it('denies commenters and readers from altering beat sequence', () => {
       expect(canReorderScenes('commenter')).toBe(false);
       expect(canReorderScenes('reader')).toBe(false);
+    });
+  });
+
+  describe('Issue #78: Minimal Beat Board Story Flow & Graph Persistence', () => {
+    it('lays scenes out along a clean left-to-right horizontal spine and respects saved node positions', () => {
+      const keys = getBeatSceneKeys(sampleScenes);
+      const defaults = getDefaultSpinePositions(keys);
+
+      expect(defaults[keys[0]]).toEqual({ x: 40, y: FLOW_SPINE_Y });
+      expect(defaults[keys[1]]).toEqual({ x: 40 + FLOW_GAP_X, y: FLOW_SPINE_Y });
+
+      const customPos = resolveSceneNodePosition(keys[1], 1, {
+        [keys[1]]: { x: 520, y: 80 },
+      });
+      expect(customPos).toEqual({ x: 520, y: 80 });
+      expect(resolveSceneNodePosition(keys[0], 0, {})).toEqual({ x: 40, y: FLOW_SPINE_Y });
+    });
+
+    it('routes sequential spine arrows horizontally and causal arcs cleanly above or below cards', () => {
+      const a = { x: 40, y: 200 };
+      const b = { x: 316, y: 200 };
+
+      const spineD = buildSpineArrowPath(a, b);
+      expect(spineD.startsWith(`M ${a.x + FLOW_NODE_WIDTH} ${a.y + FLOW_NODE_HEIGHT / 2}`)).toBe(true);
+
+      const topArc = buildCausalArcPath(a, b, 'top', 0);
+      expect(topArc.midY).toBeLessThan(a.y);
+
+      const bottomArc = buildCausalArcPath(a, b, 'bottom', 0);
+      expect(bottomArc.midY).toBeGreaterThan(a.y + FLOW_NODE_HEIGHT);
+    });
+
+    it('infers top Setup -> Payoff for forward links and bottom Flashback for backward links', () => {
+      expect(resolveDefaultLinkMeta(1, 4)).toEqual({ label: 'Setup → Payoff', lane: 'top' });
+      expect(resolveDefaultLinkMeta(3, 0)).toEqual({ label: 'Flashback', lane: 'bottom' });
+    });
+
+    it('preserves beatGraphPositions and beatGraphEdges in CanonicalScreenplayDocumentSchema', () => {
+      const now = new Date().toISOString();
+      const doc = CanonicalScreenplayDocumentSchema.parse({
+        schemaVersion: 2,
+        id: '11111111-1111-4111-8111-111111111111',
+        projectId: '22222222-2222-4222-8222-222222222222',
+        revisionNumber: 1,
+        metadata: {
+          title: 'Graph Test',
+          credit: 'written by',
+          authors: ['Writer'],
+          draftLabel: 'First Draft',
+          draftColor: 'white',
+          isLocked: false,
+          createdAt: now,
+          updatedAt: now,
+          beatGraphPositions: {
+            'INT. COFFEE SHOP - MORNING#1': { x: 100, y: 220 },
+          },
+          beatGraphEdges: [
+            {
+              id: 'edge-1',
+              source: 'INT. COFFEE SHOP - MORNING#1',
+              target: 'EXT. DOWNTOWN STREET - DAY#1',
+              label: 'Setup → Payoff',
+              lane: 'top',
+            },
+          ],
+        },
+        content: [],
+      });
+
+      expect(doc.metadata.beatGraphPositions?.['INT. COFFEE SHOP - MORNING#1']).toEqual({ x: 100, y: 220 });
+      expect(doc.metadata.beatGraphEdges).toHaveLength(1);
+      expect(doc.metadata.beatGraphEdges?.[0].label).toBe('Setup → Payoff');
+    });
+
+    it('wires Grid | Flow toggle and flow state persistence into BeatBoard and App', () => {
+      const boardSrc = fs.readFileSync(
+        path.resolve(__dirname, '../apps/web/src/components/BeatBoard.tsx'),
+        'utf-8'
+      );
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../apps/web/src/App.tsx'), 'utf-8');
+
+      expect(boardSrc).toContain('data-testid="beatboard-view-grid"');
+      expect(boardSrc).toContain('data-testid="beatboard-view-flow"');
+      expect(boardSrc).toContain('BeatBoardFlow');
+      expect(appSrc).toContain('beatGraphPositions');
+      expect(appSrc).toContain('beatGraphEdges');
     });
   });
 });

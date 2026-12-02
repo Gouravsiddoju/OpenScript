@@ -2,6 +2,21 @@ import { z } from 'zod';
 import { ScreenplayBlockSchema } from './blocks';
 import { WritersRoomDataSchema } from './writersRoom';
 
+export const BeatGraphPositionSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+});
+export type BeatGraphPosition = z.infer<typeof BeatGraphPositionSchema>;
+
+export const BeatGraphEdgeSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  target: z.string(),
+  label: z.string().default('Setup → Payoff'),
+  lane: z.enum(['top', 'bottom']).optional(),
+});
+export type BeatGraphEdge = z.infer<typeof BeatGraphEdgeSchema>;
+
 export const CanonicalDocumentMetadataSchema = z.object({
   title: z.string().default('Untitled Screenplay'),
   credit: z.string().default('written by'),
@@ -16,6 +31,8 @@ export const CanonicalDocumentMetadataSchema = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   beatSummaries: z.record(z.string(), z.string()).optional(),
+  beatGraphPositions: z.record(z.string(), BeatGraphPositionSchema).optional(),
+  beatGraphEdges: z.array(BeatGraphEdgeSchema).optional(),
   writersRoom: WritersRoomDataSchema.optional(),
 });
 export type CanonicalDocumentMetadata = z.infer<typeof CanonicalDocumentMetadataSchema>;

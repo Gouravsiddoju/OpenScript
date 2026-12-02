@@ -79,6 +79,8 @@ import {
   canFinalizeSceneTake,
   WritersRoomData,
   createDefaultWritersRoomData,
+  BeatGraphPosition,
+  BeatGraphEdge,
 } from '@openscript/screenplay-schema';
 
 const INITIAL_SCRIPT_HTML = `
@@ -648,6 +650,59 @@ export default function App() {
     });
     isDirtyRef.current = true;
     setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
+  };
+
+  const [beatGraphPositions, setBeatGraphPositions] = useState<Record<string, BeatGraphPosition>>(() => {
+    const saved = localStorage.getItem('openscript_beat_graph_pos_' + documentId);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {}
+    }
+    return {};
+  });
+  const beatGraphPositionsRef = useRef<Record<string, BeatGraphPosition>>(beatGraphPositions);
+  useEffect(() => {
+    beatGraphPositionsRef.current = beatGraphPositions;
+  }, [beatGraphPositions]);
+
+  const handleUpdateBeatGraphPositions = (nextPositions: Record<string, BeatGraphPosition>) => {
+    setBeatGraphPositions(nextPositions);
+    beatGraphPositionsRef.current = nextPositions;
+    try {
+      localStorage.setItem('openscript_beat_graph_pos_' + documentId, JSON.stringify(nextPositions));
+    } catch {}
+    isDirtyRef.current = true;
+    setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
+  };
+
+  const [beatGraphEdges, setBeatGraphEdges] = useState<BeatGraphEdge[]>(() => {
+    const saved = localStorage.getItem('openscript_beat_graph_edges_' + documentId);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {}
+    }
+    return [];
+  });
+  const beatGraphEdgesRef = useRef<BeatGraphEdge[]>(beatGraphEdges);
+  useEffect(() => {
+    beatGraphEdgesRef.current = beatGraphEdges;
+  }, [beatGraphEdges]);
+
+  const handleUpdateBeatGraphEdges = (nextEdges: BeatGraphEdge[]) => {
+    setBeatGraphEdges(nextEdges);
+    beatGraphEdgesRef.current = nextEdges;
+    try {
+      localStorage.setItem('openscript_beat_graph_edges_' + documentId, JSON.stringify(nextEdges));
+    } catch {}
+    isDirtyRef.current = true;
+    setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
   const [writersRoom, setWritersRoom] = useState<WritersRoomData>(() => {
@@ -697,6 +752,8 @@ export default function App() {
     isLocked: isScriptLocked,
     isImported: isImportedProjectRef.current,
     beatSummaries: beatSummariesRef.current,
+    beatGraphPositions: beatGraphPositionsRef.current,
+    beatGraphEdges: beatGraphEdgesRef.current,
     writersRoom: writersRoomRef.current,
     sceneFolders: sceneFoldersRef.current,
     sceneFolderMap: sceneFolderMapRef.current,
@@ -730,6 +787,8 @@ export default function App() {
           ...(existing?.metadata || {}),
           isImported: isImportedProjectRef.current,
           beatSummaries: beatSummariesRef.current,
+          beatGraphPositions: beatGraphPositionsRef.current,
+          beatGraphEdges: beatGraphEdgesRef.current,
           writersRoom: writersRoomRef.current,
           sceneFolders: sceneFoldersRef.current,
           sceneFolderMap: sceneFolderMapRef.current,
@@ -963,6 +1022,28 @@ export default function App() {
     }
 
     try {
+      const localGraphPos = localStorage.getItem('openscript_beat_graph_pos_' + proj.id);
+      const resolvedGraphPos = localGraphPos ? JSON.parse(localGraphPos) : (proj.metadata?.beatGraphPositions || {});
+      const safeGraphPos = resolvedGraphPos && typeof resolvedGraphPos === 'object' ? resolvedGraphPos : {};
+      setBeatGraphPositions(safeGraphPos);
+      beatGraphPositionsRef.current = safeGraphPos;
+    } catch {
+      setBeatGraphPositions({});
+      beatGraphPositionsRef.current = {};
+    }
+
+    try {
+      const localGraphEdges = localStorage.getItem('openscript_beat_graph_edges_' + proj.id);
+      const resolvedGraphEdges = localGraphEdges ? JSON.parse(localGraphEdges) : (proj.metadata?.beatGraphEdges || []);
+      const safeGraphEdges = Array.isArray(resolvedGraphEdges) ? resolvedGraphEdges : [];
+      setBeatGraphEdges(safeGraphEdges);
+      beatGraphEdgesRef.current = safeGraphEdges;
+    } catch {
+      setBeatGraphEdges([]);
+      beatGraphEdgesRef.current = [];
+    }
+
+    try {
       const localRoom = localStorage.getItem('openscript_writers_room_' + proj.id);
       const resolvedRoom = normalizeWritersRoomData(
         localRoom ? JSON.parse(localRoom) : proj.metadata?.writersRoom
@@ -1046,6 +1127,13 @@ export default function App() {
       result.fullMetadata?.beatSummaries && typeof result.fullMetadata.beatSummaries === 'object'
         ? result.fullMetadata.beatSummaries
         : {};
+    const importedGraphPos: Record<string, BeatGraphPosition> =
+      result.fullMetadata?.beatGraphPositions && typeof result.fullMetadata.beatGraphPositions === 'object'
+        ? result.fullMetadata.beatGraphPositions
+        : {};
+    const importedGraphEdges: BeatGraphEdge[] = Array.isArray(result.fullMetadata?.beatGraphEdges)
+      ? result.fullMetadata.beatGraphEdges
+      : [];
 
     newProj.metadata = {
       ...(newProj.metadata || {}),
@@ -1054,6 +1142,8 @@ export default function App() {
       sceneFolders: importedFolders,
       sceneFolderMap: importedFolderMap,
       beatSummaries: importedBeatSummaries,
+      beatGraphPositions: importedGraphPos,
+      beatGraphEdges: importedGraphEdges,
     };
 
     setWritersRoom(importedRoom);
@@ -1064,6 +1154,10 @@ export default function App() {
     sceneFolderMapRef.current = importedFolderMap;
     setBeatSummaries(importedBeatSummaries);
     beatSummariesRef.current = importedBeatSummaries;
+    setBeatGraphPositions(importedGraphPos);
+    beatGraphPositionsRef.current = importedGraphPos;
+    setBeatGraphEdges(importedGraphEdges);
+    beatGraphEdgesRef.current = importedGraphEdges;
     setIsImportedProject(true);
     isImportedProjectRef.current = true;
     saveProject(newProj);
@@ -1120,6 +1214,8 @@ export default function App() {
       localStorage.setItem('openscript_scene_folders_' + newProj.id, JSON.stringify(importedFolders));
       localStorage.setItem('openscript_scene_folder_map_' + newProj.id, JSON.stringify(importedFolderMap));
       localStorage.setItem('openscript_beat_summaries_' + newProj.id, JSON.stringify(importedBeatSummaries));
+      localStorage.setItem('openscript_beat_graph_pos_' + newProj.id, JSON.stringify(importedGraphPos));
+      localStorage.setItem('openscript_beat_graph_edges_' + newProj.id, JSON.stringify(importedGraphEdges));
       localStorage.setItem(`openscript_rev_${newProj.id}`, '1');
       localStorage.setItem(`openscript_loaded_doc_${newProj.id}`, 'true');
     } catch {}
@@ -1433,6 +1529,10 @@ export default function App() {
     sceneFolderMapRef.current = {};
     setBeatSummaries({});
     beatSummariesRef.current = {};
+    setBeatGraphPositions({});
+    beatGraphPositionsRef.current = {};
+    setBeatGraphEdges([]);
+    beatGraphEdgesRef.current = [];
     const freshRoom = createDefaultWritersRoomData();
     setWritersRoom(freshRoom);
     writersRoomRef.current = freshRoom;
@@ -1492,6 +1592,10 @@ export default function App() {
       sceneFolderMapRef.current = {};
       setBeatSummaries({});
       beatSummariesRef.current = {};
+      setBeatGraphPositions({});
+      beatGraphPositionsRef.current = {};
+      setBeatGraphEdges([]);
+      beatGraphEdgesRef.current = [];
       const freshRoom = createDefaultWritersRoomData();
       setWritersRoom(freshRoom);
       writersRoomRef.current = freshRoom;
@@ -1982,6 +2086,20 @@ export default function App() {
                     localStorage.setItem('openscript_beat_summaries_' + documentId, JSON.stringify(meta.beatSummaries));
                   } catch {}
                 }
+                if (meta.beatGraphPositions && typeof meta.beatGraphPositions === 'object') {
+                  setBeatGraphPositions(meta.beatGraphPositions);
+                  beatGraphPositionsRef.current = meta.beatGraphPositions;
+                  try {
+                    localStorage.setItem('openscript_beat_graph_pos_' + documentId, JSON.stringify(meta.beatGraphPositions));
+                  } catch {}
+                }
+                if (Array.isArray(meta.beatGraphEdges)) {
+                  setBeatGraphEdges(meta.beatGraphEdges);
+                  beatGraphEdgesRef.current = meta.beatGraphEdges;
+                  try {
+                    localStorage.setItem('openscript_beat_graph_edges_' + documentId, JSON.stringify(meta.beatGraphEdges));
+                  } catch {}
+                }
                 if (meta.writersRoom && typeof meta.writersRoom === 'object') {
                   const hydratedRoom = normalizeWritersRoomData(meta.writersRoom);
                   setWritersRoom(hydratedRoom);
@@ -2117,6 +2235,8 @@ export default function App() {
             ...(existing?.metadata || {}),
             isImported: isImportedProjectRef.current,
             beatSummaries: beatSummariesRef.current,
+            beatGraphPositions: beatGraphPositionsRef.current,
+            beatGraphEdges: beatGraphEdgesRef.current,
             writersRoom: writersRoomRef.current,
             sceneFolders: sceneFoldersRef.current,
             sceneFolderMap: sceneFolderMapRef.current,
@@ -2212,6 +2332,8 @@ export default function App() {
     isInitialDocLoading,
     writersRoom,
     beatSummaries,
+    beatGraphPositions,
+    beatGraphEdges,
     sceneFolders,
     sceneFolderMap,
   ]);
@@ -3763,6 +3885,12 @@ export default function App() {
               onOpenTakes={handleOpenSceneTakes}
               beatSummaries={beatSummaries}
               onUpdateBeatSummary={handleUpdateBeatSummary}
+              beatGraphPositions={beatGraphPositions}
+              onUpdateBeatGraphPositions={handleUpdateBeatGraphPositions}
+              beatGraphEdges={beatGraphEdges}
+              onUpdateBeatGraphEdges={handleUpdateBeatGraphEdges}
+              folders={sceneFolders}
+              sceneFolderMap={sceneFolderMap}
             />
           )}
 
