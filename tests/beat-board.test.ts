@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { canReorderScenes, CollaboratorRole } from '../packages/screenplay-schema/src';
+import { canReorderScenes } from '../packages/screenplay-schema/src';
 import { SceneItem } from '../apps/web/src/components/SceneNavigator';
+import {
+  filterBeatScenes,
+  getBeatSceneKeys,
+  updateBeatSummaryMap,
+} from '../apps/web/src/components/BeatBoard';
 
 describe('Beat Board & Visual Outline Architecture', () => {
   const sampleScenes: SceneItem[] = [
@@ -39,37 +44,60 @@ describe('Beat Board & Visual Outline Architecture', () => {
     },
   ];
 
-  describe('Search & Filter Engine', () => {
+  describe('Search & Filter Engine (Issue #77)', () => {
     it('filters beats by setting (INT vs EXT vs INT/EXT)', () => {
-      const intScenes = sampleScenes.filter((s) => s.setting === 'INT');
+      const intScenes = filterBeatScenes(sampleScenes, '', 'INT');
       expect(intScenes.length).toBe(1);
       expect(intScenes[0].slugline).toBe('INT. COFFEE SHOP - MORNING');
 
-      const extScenes = sampleScenes.filter((s) => s.setting === 'EXT');
+      const extScenes = filterBeatScenes(sampleScenes, '', 'EXT');
       expect(extScenes.length).toBe(1);
       expect(extScenes[0].slugline).toBe('EXT. DOWNTOWN STREET - DAY');
 
-      const mixedScenes = sampleScenes.filter((s) => s.setting === 'INT/EXT');
+      const mixedScenes = filterBeatScenes(sampleScenes, '', 'INT/EXT');
       expect(mixedScenes.length).toBe(1);
       expect(mixedScenes[0].slugline).toContain('SUBWAY ENTRANCE');
     });
 
-    it('searches beats across sluglines, action snippets, and character rosters', () => {
-      const searchBeats = (query: string) => {
-        const q = query.toLowerCase();
-        return sampleScenes.filter(
-          (s) =>
-            s.slugline.toLowerCase().includes(q) ||
-            (s.actionSnippet && s.actionSnippet.toLowerCase().includes(q)) ||
-            s.characters.some((c) => c.toLowerCase().includes(q))
-        );
-      };
+    it('matches search strictly against scene headings (sluglines) and ignores action/characters', () => {
+      expect(filterBeatScenes(sampleScenes, 'SUBWAY').map((s) => s.id)).toEqual([3]);
+      expect(filterBeatScenes(sampleScenes, 'coffee shop').map((s) => s.id)).toEqual([1]);
+      // Must NOT match body action ("pedestrian") or character names ("Barista", "Alex")
+      expect(filterBeatScenes(sampleScenes, 'Barista')).toHaveLength(0);
+      expect(filterBeatScenes(sampleScenes, 'pedestrian')).toHaveLength(0);
+      expect(filterBeatScenes(sampleScenes, 'Alex')).toHaveLength(0);
+      expect(filterBeatScenes(sampleScenes, 'spaceship')).toHaveLength(0);
+    });
+  });
 
-      expect(searchBeats('Barista').length).toBe(1);
-      expect(searchBeats('pedestrian').length).toBe(1);
-      expect(searchBeats('Alex').length).toBe(3);
-      expect(searchBeats('SUBWAY').length).toBe(1);
-      expect(searchBeats('spaceship').length).toBe(0);
+  describe('User-Authored Beat Summaries (Issue #77)', () => {
+    it('generates deterministic unique keys per scene including duplicate sluglines', () => {
+      const withDuplicate: SceneItem[] = [
+        ...sampleScenes,
+        {
+          ...sampleScenes[0],
+          id: 4,
+          slugline: 'INT. COFFEE SHOP - MORNING',
+        },
+      ];
+
+      expect(getBeatSceneKeys(withDuplicate)).toEqual([
+        'INT. COFFEE SHOP - MORNING#1',
+        'EXT. DOWNTOWN STREET - DAY#1',
+        'INT/EXT. SUBWAY ENTRANCE - CONTINUOUS#1',
+        'INT. COFFEE SHOP - MORNING#2',
+      ]);
+    });
+
+    it('stores, updates, and clears independent beat summaries without reading script prose', () => {
+      const keys = getBeatSceneKeys(sampleScenes);
+      let map: Record<string, string> = {};
+
+      map = updateBeatSummaryMap(map, keys[0], 'Alex gets the encrypted thumb drive from the courier.');
+      expect(map[keys[0]]).toBe('Alex gets the encrypted thumb drive from the courier.');
+
+      map = updateBeatSummaryMap(map, keys[0], '');
+      expect(map[keys[0]]).toBeUndefined();
     });
   });
 

@@ -37,7 +37,7 @@ import { ScreenplayEditor } from './components/ScreenplayEditor';
 import { FountainView } from './components/FountainView';
 import { ProductionReports } from './components/ProductionReports';
 import { SceneNavigator, SceneItem, SceneFolder } from './components/SceneNavigator';
-import { BeatBoard } from './components/BeatBoard';
+import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -564,6 +564,34 @@ export default function App() {
     localStorage.setItem(('openscript_scene_folder_map_' + documentId), JSON.stringify(newMap));
   };
 
+  const [beatSummaries, setBeatSummaries] = useState<Record<string, string>>(() => {
+    const saved = localStorage.getItem('openscript_beat_summaries_' + documentId);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {}
+    }
+    return {};
+  });
+  const beatSummariesRef = useRef<Record<string, string>>(beatSummaries);
+  useEffect(() => {
+    beatSummariesRef.current = beatSummaries;
+  }, [beatSummaries]);
+
+  const handleUpdateBeatSummary = (sceneKey: string, summary: string) => {
+    setBeatSummaries((prev) => {
+      const next = updateBeatSummaryMap(prev, sceneKey, summary);
+      beatSummariesRef.current = next;
+      try {
+        localStorage.setItem('openscript_beat_summaries_' + documentId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    isDirtyRef.current = true;
+    setIsSaved(false);
+  };
+
   const saveCurrentProject = () => {
     const activeId = getActiveProjectId() || documentId;
     if (!activeId || activeId === '00000000-0000-0000-0000-000000000000') return;
@@ -586,6 +614,10 @@ export default function App() {
         isLocked: isScriptLocked,
         sceneTakes: existing?.sceneTakes || sceneTakes,
         notes: existing?.notes || notes,
+        metadata: {
+          ...(existing?.metadata || {}),
+          beatSummaries: beatSummariesRef.current,
+        },
       });
     } catch (e) {
       console.warn('saveCurrentProject error:', e);
@@ -610,6 +642,7 @@ export default function App() {
           draftLabel: titleMetadata.draftLabel,
           draftColor: activeRevisionColor,
           isLocked: isScriptLocked,
+          beatSummaries: beatSummariesRef.current,
           updatedAt: new Date().toISOString(),
         },
         content: blocks,
@@ -762,6 +795,19 @@ export default function App() {
       setSceneFolderMap(localFolderMap ? JSON.parse(localFolderMap) : {});
     } catch {
       setSceneFolderMap({});
+    }
+
+    try {
+      const localSummaries = localStorage.getItem('openscript_beat_summaries_' + proj.id);
+      const resolvedSummaries = localSummaries
+        ? JSON.parse(localSummaries)
+        : (proj.metadata?.beatSummaries || {});
+      const safeSummaries = resolvedSummaries && typeof resolvedSummaries === 'object' ? resolvedSummaries : {};
+      setBeatSummaries(safeSummaries);
+      beatSummariesRef.current = safeSummaries;
+    } catch {
+      setBeatSummaries({});
+      beatSummariesRef.current = {};
     }
 
     try {
@@ -1549,6 +1595,13 @@ export default function App() {
                 if (meta.draftColor) {
                   setActiveRevisionColor(meta.draftColor);
                 }
+                if (meta.beatSummaries && typeof meta.beatSummaries === 'object') {
+                  setBeatSummaries(meta.beatSummaries);
+                  beatSummariesRef.current = meta.beatSummaries;
+                  try {
+                    localStorage.setItem('openscript_beat_summaries_' + documentId, JSON.stringify(meta.beatSummaries));
+                  } catch {}
+                }
               } else if (serverDoc.title) {
                 setTitleMetadata((prev) => ({ ...prev, title: serverDoc.title }));
               }
@@ -1660,6 +1713,10 @@ export default function App() {
             updatedAt: new Date().toISOString(),
             sceneTakes: existing?.sceneTakes || sceneTakes,
             notes: existing?.notes || notes,
+            metadata: {
+              ...(existing?.metadata || {}),
+              beatSummaries: beatSummariesRef.current,
+            },
           });
         } catch (e) {
           console.warn('Failed to sync local project store:', e);
@@ -1681,6 +1738,7 @@ export default function App() {
             draftLabel: titleMetadata.draftLabel,
             draftColor: activeRevisionColor,
             isLocked: isScriptLocked,
+            beatSummaries: beatSummariesRef.current,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           },
@@ -3224,6 +3282,8 @@ export default function App() {
               onReorderScenes={handleReorderScenes}
               currentUserRole={currentUserRole}
               onOpenTakes={handleOpenSceneTakes}
+              beatSummaries={beatSummaries}
+              onUpdateBeatSummary={handleUpdateBeatSummary}
             />
           )}
 

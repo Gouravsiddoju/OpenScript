@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { computeProductionReportData } from '../ProductionReports';
+import {
+  computeProductionReportData,
+  buildDoodColumns,
+  computeDoodMatrix,
+  exportDoodCsv,
+} from '../ProductionReports';
 
 describe('Production Reports Computation Engine', () => {
   it('correctly extracts speaking characters, counts lines and words, and computes ratios', () => {
@@ -85,5 +90,80 @@ describe('Production Reports Computation Engine', () => {
     expect(report.sceneHeadings[1].location).toBe('4. THE DEATH');
     expect(report.sceneHeadings[2].location).toBe('COFFEE SHOP');
     expect(report.sortedLocations.length).toBe(3);
+  });
+
+  it('filters DISCLAIMER, WARNING, NOTE, PROLOGUE, EPILOGUE and pre-scene dialogue (Issue #40)', () => {
+    const html = `
+      <div class="script-character">DISCLAIMER</div>
+      <div class="script-dialogue">All characters appearing in this work are fictitious.</div>
+      <div class="script-character">GHOST PRE SCENE</div>
+      <div class="script-dialogue">Line before any scene heading exists.</div>
+      <div class="script-scene-heading">INT. COURTROOM - DAY</div>
+      <div class="script-character">WARNING: SENSITIVE CONTENT</div>
+      <div class="script-character">AUTHOR'S NOTE</div>
+      <div class="script-character">PROLOGUE</div>
+      <div class="script-character">EPILOGUE</div>
+      <div class="script-character">ARJUN</div>
+      <div class="script-dialogue">Your Honor, we rest our case.</div>
+    `;
+
+    const report = computeProductionReportData(html);
+    const castNames = report.sortedCharacters.map(([name]) => name);
+
+    expect(castNames).toEqual(['ARJUN']);
+    expect(castNames).not.toContain('DISCLAIMER');
+    expect(castNames).not.toContain('GHOST PRE SCENE');
+    expect(castNames).not.toContain('WARNING: SENSITIVE CONTENT');
+    expect(castNames).not.toContain("AUTHOR'S NOTE");
+    expect(castNames).not.toContain('PROLOGUE');
+    expect(castNames).not.toContain('EPILOGUE');
+  });
+
+  it('computes DOOD statuses, daily cast totals, shoot-day grouping, and CSV export (Issue #40)', () => {
+    const html = `
+      <div class="script-scene-heading">INT. STUDIO - DAY</div>
+      <div class="script-character">ALICE</div>
+      <div class="script-dialogue">Rolling camera one.</div>
+      <div class="script-scene-heading">EXT. ROOFTOP - NIGHT</div>
+      <div class="script-character">BOB</div>
+      <div class="script-dialogue">Wait for my signal.</div>
+      <div class="script-scene-heading">INT. STUDIO - NIGHT</div>
+      <div class="script-character">ALICE</div>
+      <div class="script-dialogue">We wrapped the second studio setup.</div>
+      <div class="script-character">BOB</div>
+      <div class="script-dialogue">Look at the playback monitor.</div>
+    `;
+
+    const report = computeProductionReportData(html);
+
+    // 1. Chronological Scenes mode
+    const sceneCols = buildDoodColumns(report.sceneHeadings, 'scenes');
+    const sceneMatrix = computeDoodMatrix(report.sortedCharacters, sceneCols);
+
+    expect(sceneCols.map((c) => c.label)).toEqual(['#1', '#2', '#3']);
+    expect(sceneMatrix.dailyCastTotals).toEqual([1, 1, 2]);
+
+    const aliceRow = sceneMatrix.rows.find((r) => r.character === 'ALICE')!;
+    const bobRow = sceneMatrix.rows.find((r) => r.character === 'BOB')!;
+    expect(aliceRow.statuses).toEqual(['SW', 'H', 'FW']);
+    expect(bobRow.statuses).toEqual(['-', 'SW', 'FW']);
+
+    // 2. Shoot Days mode (groups Scene #1 & #3 under STUDIO -> Day 1, Scene #2 ROOFTOP -> Day 2)
+    const dayCols = buildDoodColumns(report.sceneHeadings, 'shoot-days');
+    const dayMatrix = computeDoodMatrix(report.sortedCharacters, dayCols);
+
+    expect(dayCols).toHaveLength(2);
+    expect(dayCols[0].label).toBe('Day 1');
+    expect(dayCols[0].sceneIds).toEqual([1, 3]);
+    expect(dayCols[1].label).toBe('Day 2');
+    expect(dayCols[1].sceneIds).toEqual([2]);
+    expect(dayMatrix.dailyCastTotals).toEqual([2, 1]);
+
+    // 3. CSV Export includes character rows and DAILY CAST TOTAL footer
+    const csv = exportDoodCsv(dayMatrix, 'shoot-days');
+    expect(csv).toContain('CHARACTER');
+    expect(csv).toContain('ALICE,SWF,-,1');
+    expect(csv).toContain('BOB,SW,FW,2');
+    expect(csv).toContain('DAILY CAST TOTAL,2,1,3');
   });
 });
