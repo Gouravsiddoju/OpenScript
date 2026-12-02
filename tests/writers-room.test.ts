@@ -15,7 +15,7 @@ import {
   syncLocationsFromHtml,
   generateStructureTemplate,
   sortScratchpadNotes,
-  serializeWritersRoomMarkdown,
+  serializeWritersRoomText,
 } from '../apps/web/src/utils/writersRoomSync';
 import {
   buildOpenScriptProjectSnapshot,
@@ -194,11 +194,13 @@ describe("Sprint 9: Writer's Room Modules (#79–#83)", () => {
         ],
       });
 
-      const md = serializeWritersRoomMarkdown('The Vault', room);
-      expect(md).toContain('# The Vault — Story Bible');
-      expect(md).toContain('A lone archivist discovers an erased century.');
-      expect(md).toContain('## 4. Treatment & Story Structure');
-      expect(md).toContain('Inciting Incident');
+      const plainText = serializeWritersRoomText('The Vault', room);
+      expect(plainText).toContain('THE VAULT — STORY BIBLE');
+      expect(plainText).toContain('A lone archivist discovers an erased century.');
+      expect(plainText).toContain('4. TREATMENT & STORY STRUCTURE');
+      expect(plainText).toContain('Inciting Incident');
+      expect(plainText).not.toContain('## ');
+      expect(plainText).not.toContain('**');
 
       const pdf = generateStoryBiblePdfDoc('The Vault', room);
       expect(pdf.getNumberOfPages()).toBeGreaterThanOrEqual(1);

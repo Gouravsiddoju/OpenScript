@@ -19,7 +19,7 @@ import { CharactersTab } from './CharactersTab';
 import { LocationsWorldTab } from './LocationsWorldTab';
 import { TreatmentTab } from './TreatmentTab';
 import { ScratchpadTab } from './ScratchpadTab';
-import { serializeWritersRoomMarkdown } from '../../utils/writersRoomSync';
+import { exportStoryBiblePdf, exportStoryBibleTextFile } from '../../utils/exporter';
 import { SceneFolder } from '../SceneNavigator';
 
 export type WritersRoomTabId =
@@ -77,20 +77,6 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
 
   const canEdit = canEditScreenplay(currentUserRole);
 
-  const handleExportMarkdown = () => {
-    const md = serializeWritersRoomMarkdown(projectTitle, data);
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeName = (projectTitle || 'Screenplay').replace(/[^\w-]+/g, '_');
-    link.href = url;
-    link.download = `${safeName}_Story_Bible.md`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="w-full max-w-6xl mx-auto p-6 space-y-6 font-sans">
       {/* Header */}
@@ -105,7 +91,7 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!canEdit && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#16181f] border border-[#2b2f3c] text-[11px] font-mono text-gray-400">
               <Lock className="w-3 h-3 text-amber-400" />
@@ -114,11 +100,19 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
           )}
           <button
             type="button"
-            onClick={handleExportMarkdown}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131519] hover:bg-[#1a1d24] border border-[#262933] text-xs font-mono text-amber-400 transition-colors"
+            onClick={() => exportStoryBiblePdf(projectTitle, data)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-mono font-bold transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            Export Story Bible (.md)
+            Export PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => exportStoryBibleTextFile(projectTitle, data)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131519] hover:bg-[#1a1d24] border border-[#262933] text-xs font-mono text-gray-200 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Text (.txt)
           </button>
         </div>
       </div>
