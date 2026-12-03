@@ -81,6 +81,11 @@ export const SLASH_COMMANDS = [
       },
     ],
   },
+  {
+    name: 'rules',
+    description: 'Show OpenScript branch, commit, PR & merge rules for contributors',
+    type: 1,
+  },
 ];
 
 export async function main(argv = process.argv.slice(2)) {

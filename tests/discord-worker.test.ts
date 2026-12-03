@@ -26,14 +26,23 @@ function createMemoryKv() {
 }
 
 describe('Cloudflare Worker Discord Ops (workers/discord-ops/src/index.mjs)', () => {
-  it('registers all 5 expected slash commands', () => {
+  it('registers all 6 expected slash commands', () => {
     expect(SLASH_COMMANDS.map((c) => c.name)).toEqual([
       'status',
       'prs',
       'issues',
       'bug',
       'link-github',
+      'rules',
     ]);
+  });
+
+  it('serves /rules command immediately with OpenScript contributing guidelines', async () => {
+    const resp = await handleSlashCommand(
+      { data: { name: 'rules' } },
+      { GITHUB_REPO: 'Gouravsiddoju/OpenScript' }
+    );
+    expect(resp.data.embeds[0].title).toContain('Branch, Commit, PR & Merge Rules');
   });
 
   it('verifies Ed25519 Discord Interaction signatures and handles PING cleanly', async () => {

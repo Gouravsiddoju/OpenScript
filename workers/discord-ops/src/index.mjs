@@ -253,6 +253,39 @@ export async function handleSlashCommand(interaction, env) {
     };
   }
 
+  if (name === 'rules') {
+    return {
+      type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+      data: {
+        embeds: [
+          {
+            title: `📜 [${repo}] Branch, Commit, PR & Merge Rules`,
+            description:
+              'Never push directly to `dev` or `release`. Only `@Gouravsiddoju` merges into `dev` or promotes `dev` → `release`.',
+            color: COLOR_AMBER,
+            fields: [
+              {
+                name: '1. Branch from `dev`',
+                value: '`fix/<slug>-<issue>` · `feat/<slug>-<issue>` · `docs/<slug>` · `chore/<slug>`',
+                inline: false,
+              },
+              {
+                name: '2. Commit Format & Local Checks',
+                value: 'Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`) and pass `pnpm install && pnpm build && pnpm test`.',
+                inline: false,
+              },
+              {
+                name: '3. Raise PR & Link GitHub',
+                value: 'Target **`dev`** with `Closes #<issue>`, request `@Gouravsiddoju` review, and run `/link-github` here to get Discord pings.',
+                inline: false,
+              },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
   if (name === 'link-github') {
     const githubUsername = String(getOptionValue(interaction, 'username') || '')
       .trim()

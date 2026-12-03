@@ -49,6 +49,11 @@ export const ORG_SHARED_BLUEPRINT = [
     category: 'Organization',
     channels: [
       {
+        name: 'welcome-and-rules',
+        topic: 'Onboarding guide for new joiners, git branching, commits, PR & merge rules',
+        readOnlyForEveryone: true,
+      },
+      {
         name: 'announcements',
         topic: 'Org-wide announcements, milestones, and major releases across all projects',
         webhookName: 'Org Announcements',

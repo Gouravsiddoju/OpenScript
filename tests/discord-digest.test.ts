@@ -14,6 +14,8 @@ import {
   buildSecurityAuditEmbed,
   buildReleaseNotesEmbed,
   buildStandupEmbed,
+  buildCiRecoveryEmbed,
+  buildWelcomeAndRulesEmbeds,
   main,
 } from '../scripts/discord-digest.mjs';
 
@@ -300,7 +302,7 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     expect(standupEmbed.fields?.[0].value).toContain('#138');
   });
 
-  it('executes recovery-check end-to-end via githubFetch when previous CI run failed', async () => {
+  it('executes recovery-check end-to-end with previous error log snippet and resolved-by details', async () => {
     const posted = [];
     const originalFetch = globalThis.fetch;
     const prevToken = process.env.GITHUB_TOKEN;
@@ -314,12 +316,40 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
         return new Response(
           JSON.stringify({
             workflow_runs: [
-              { id: 200, run_number: 20, conclusion: 'success', html_url: 'https://github.com/r/200' },
+              {
+                id: 200,
+                run_number: 20,
+                conclusion: 'success',
+                head_sha: 'abc1234deadbeef',
+                head_commit: { message: 'fix(ops): restore githubFetch' },
+                actor: { login: 'Gouravsiddoju' },
+                html_url: 'https://github.com/r/200',
+              },
               { id: 199, run_number: 19, conclusion: 'failure', html_url: 'https://github.com/r/199' },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
+      }
+      if (u.includes('/actions/runs/199/jobs')) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 901,
+                name: 'Build & Verify Monorepo',
+                conclusion: 'failure',
+                steps: [{ name: 'Notify Discord on CI Recovery', conclusion: 'failure' }],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.includes('/actions/jobs/901/logs')) {
+        return new Response('[discord-digest] Error: githubFetch is not defined\n##[error]Process completed with exit code 1.', {
+          status: 200,
+        });
       }
       if (u.startsWith('https://discord.example/ops')) {
         posted.push(JSON.parse(init.body));
@@ -332,7 +362,11 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
       const result = await main(['--mode', 'recovery-check', '--run-id', '200', '--branch', 'dev']);
       expect(result.recovered).toBe(true);
       expect(posted).toHaveLength(1);
-      expect(posted[0].embeds[0].title).toContain('CI Recovered');
+      const rec = posted[0].embeds[0];
+      expect(rec.title).toContain('CI Recovered');
+      expect(rec.fields.find((f) => f.name.includes('What Failed'))?.value).toContain('Notify Discord on CI Recovery');
+      expect(rec.fields.find((f) => f.name === 'Previous Error')?.value).toContain('githubFetch is not defined');
+      expect(rec.fields.find((f) => f.name === 'Resolved By')?.value).toContain('abc1234');
     } finally {
       globalThis.fetch = originalFetch;
       if (prevToken === undefined) delete process.env.GITHUB_TOKEN;
@@ -340,6 +374,18 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
       if (prevOps === undefined) delete process.env.DISCORD_OPS_WEBHOOK;
       else process.env.DISCORD_OPS_WEBHOOK = prevOps;
     }
+  });
+
+  it('builds welcome and branch/commit/PR rules embeds and supports --mode welcome-rules --dry-run', async () => {
+    const embeds = buildWelcomeAndRulesEmbeds({ channelIds: { 'welcome-and-rules': '111' } });
+    expect(embeds).toHaveLength(2);
+    expect(embeds[0].description).toContain('/link-github');
+    expect(embeds[1].title).toContain('Branch, Commit, PR & Merge Rules');
+    expect(embeds[1].fields?.some((f) => f.value.includes('dev'))).toBe(true);
+
+    const dry = await main(['--mode', 'welcome-rules', '--dry-run']);
+    expect(dry.dryRun).toBe(true);
+    expect(dry.embeds).toHaveLength(2);
   });
 
   it('runs --mode digest --dry-run cleanly without sending webhooks', async () => {
