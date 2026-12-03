@@ -4,6 +4,32 @@ import { pathToFileURL } from 'node:url';
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const CHANNEL_TYPE_TEXT = 0;
 const CHANNEL_TYPE_CATEGORY = 4;
+const PERM_VIEW_CHANNEL = 1n << 10n;
+const PERM_SEND_MESSAGES = 1n << 11n;
+
+export const ORG_ROLE_BLUEPRINT = [
+  {
+    name: 'Maintainers',
+    color: 0xf1c40f,
+    mentionable: true,
+    hoist: false,
+    githubSecret: 'DISCORD_ROLE_MAINTAINERS',
+  },
+  {
+    name: 'Devs',
+    color: 0x3498db,
+    mentionable: true,
+    hoist: false,
+    githubSecret: 'DISCORD_ROLE_DEVS',
+  },
+  {
+    name: 'Ops',
+    color: 0xe74c3c,
+    mentionable: true,
+    hoist: false,
+    githubSecret: 'DISCORD_ROLE_OPS',
+  },
+];
 
 export const DEFAULT_ORG_PROJECTS = [
   {
@@ -25,6 +51,10 @@ export const ORG_SHARED_BLUEPRINT = [
       {
         name: 'announcements',
         topic: 'Org-wide announcements, milestones, and major releases across all projects',
+        webhookName: 'Org Announcements',
+        githubSecret: 'DISCORD_ANNOUNCEMENTS_WEBHOOK',
+        scope: 'all-repos',
+        readOnlyForEveryone: true,
       },
       {
         name: 'general',
@@ -33,6 +63,9 @@ export const ORG_SHARED_BLUEPRINT = [
       {
         name: 'standup',
         topic: 'Daily async updates, priorities, and blockers across the org',
+        webhookName: 'Org Standup',
+        githubSecret: 'DISCORD_STANDUP_WEBHOOK',
+        scope: 'all-repos',
       },
       {
         name: 'ops-incidents',
@@ -40,6 +73,7 @@ export const ORG_SHARED_BLUEPRINT = [
         webhookName: 'Org Ops Incidents',
         githubSecret: 'DISCORD_OPS_WEBHOOK',
         scope: 'all-repos',
+        defaultAutoArchiveDuration: 4320,
       },
     ],
   },
@@ -148,6 +182,7 @@ export function buildOrgBlueprint(projects = DEFAULT_ORG_PROJECTS, options = {})
           githubSecret: 'DISCORD_PRS_WEBHOOK',
           githubEvents: ['pull_request', 'pull_request_review'],
           repo,
+          defaultAutoArchiveDuration: 4320,
         },
         {
           name: `${slug}-general`,
@@ -165,6 +200,19 @@ export const DISCORD_BLUEPRINT = buildOrgBlueprint(DEFAULT_ORG_PROJECTS);
 export function maskWebhookUrl(url) {
   if (!url) return '';
   return String(url).replace(/(\/webhooks\/\d+\/)([^/]+)(\/.*)?$/, '$1***REDACTED***$3');
+}
+
+export function planDiscordRoles(existingRoles = [], roleBlueprint = ORG_ROLE_BLUEPRINT) {
+  const byName = new Map(
+    (existingRoles || []).map((r) => [String(r.name || '').trim().toLowerCase(), r])
+  );
+  return roleBlueprint.map((role) => {
+    const match = byName.get(role.name.toLowerCase());
+    return {
+      ...role,
+      existingId: match?.id ?? null,
+    };
+  });
 }
 
 export function planDiscordChannels(existingChannels, blueprint = DISCORD_BLUEPRINT) {
@@ -207,6 +255,8 @@ export function planDiscordChannels(existingChannels, blueprint = DISCORD_BLUEPR
         githubEvents: channel.githubEvents ?? null,
         repo: channel.repo ?? null,
         scope: channel.scope ?? 'project',
+        readOnlyForEveryone: Boolean(channel.readOnlyForEveryone),
+        defaultAutoArchiveDuration: channel.defaultAutoArchiveDuration ?? null,
       });
     }
   }
@@ -306,8 +356,12 @@ export async function main(argv = process.argv.slice(2)) {
   const configuredRepos = Array.from(new Set(projects.map((p) => p.repo).filter(Boolean)));
 
   if (isDryRun) {
+    const rolePlan = planDiscordRoles([], ORG_ROLE_BLUEPRINT);
     const plan = planDiscordChannels([], blueprint);
     console.log('[setup-discord] Dry-run org plan (no API calls executed):');
+    console.log(
+      `  [Roles] ${rolePlan.map((r) => `@${r.name} (${r.githubSecret})`).join(', ')}`
+    );
     for (const item of plan) {
       if (item.kind === 'category') {
         console.log(`  [Category] ${item.name}`);
@@ -315,6 +369,8 @@ export async function main(argv = process.argv.slice(2)) {
         const extra = [
           item.githubSecret ? `secret=${item.githubSecret}` : null,
           item.githubEvents ? `gh-events=${item.githubEvents.join(',')}` : null,
+          item.readOnlyForEveryone ? 'read-only' : null,
+          item.defaultAutoArchiveDuration ? `threads=${item.defaultAutoArchiveDuration}m` : null,
           item.repo ? `repo=${item.repo}` : item.scope === 'all-repos' ? `repos=${configuredRepos.join(',') || 'none'}` : null,
         ]
           .filter(Boolean)
@@ -322,7 +378,7 @@ export async function main(argv = process.argv.slice(2)) {
         console.log(`    #${item.name} ${extra ? `(${extra})` : ''}`);
       }
     }
-    return { dryRun: true, plan, projects };
+    return { dryRun: true, plan, rolePlan, projects };
   }
 
   const token = process.env.DISCORD_BOT_TOKEN?.trim();
@@ -333,6 +389,34 @@ export async function main(argv = process.argv.slice(2)) {
         'Tip: run with --dry-run to preview channels without credentials.'
     );
     process.exit(1);
+  }
+
+  const existingRoles = await discordRequest('GET', `/guilds/${guildId}/roles`, token);
+  const rolePlan = planDiscordRoles(existingRoles, ORG_ROLE_BLUEPRINT);
+  const roleIdsByName = new Map();
+
+  for (const role of rolePlan) {
+    let roleId = role.existingId;
+    if (!roleId) {
+      const createdRole = await discordRequest('POST', `/guilds/${guildId}/roles`, token, {
+        name: role.name,
+        color: role.color,
+        mentionable: role.mentionable,
+        hoist: role.hoist,
+      });
+      roleId = createdRole.id;
+      console.log(`Created role: @${role.name} (${roleId})`);
+    } else {
+      console.log(`Reusing existing role: @${role.name} (${roleId})`);
+    }
+    roleIdsByName.set(role.name, roleId);
+
+    if (syncGitHub && role.githubSecret && configuredRepos.length > 0) {
+      for (const repo of configuredRepos) {
+        setGitHubSecret(repo, role.githubSecret, roleId);
+        console.log(`Synced GitHub secret ${role.githubSecret} on ${repo}`);
+      }
+    }
   }
 
   const existingChannels = await discordRequest('GET', `/guilds/${guildId}/channels`, token);
@@ -357,17 +441,50 @@ export async function main(argv = process.argv.slice(2)) {
 
     const parentId = categoryIds.get(item.category);
     let channelId = item.existingId;
+    const permissionOverwrites = item.readOnlyForEveryone
+      ? [
+          {
+            id: guildId, // @everyone role ID equals guildId
+            type: 0,
+            allow: String(PERM_VIEW_CHANNEL),
+            deny: String(PERM_SEND_MESSAGES),
+          },
+          ...['Maintainers', 'Ops']
+            .map((r) => roleIdsByName.get(r))
+            .filter(Boolean)
+            .map((roleId) => ({
+              id: roleId,
+              type: 0,
+              allow: String(PERM_VIEW_CHANNEL | PERM_SEND_MESSAGES),
+              deny: '0',
+            })),
+        ]
+      : undefined;
+
     if (!channelId) {
       const createdCh = await discordRequest('POST', `/guilds/${guildId}/channels`, token, {
         name: item.name,
         type: CHANNEL_TYPE_TEXT,
         parent_id: parentId,
         topic: item.topic,
+        ...(item.defaultAutoArchiveDuration
+          ? { default_auto_archive_duration: item.defaultAutoArchiveDuration }
+          : {}),
+        ...(permissionOverwrites ? { permission_overwrites: permissionOverwrites } : {}),
       });
       channelId = createdCh.id;
       console.log(`Created channel: #${item.name} (${item.category})`);
     } else {
       console.log(`Reusing existing channel: #${item.name}`);
+      if (item.defaultAutoArchiveDuration || permissionOverwrites) {
+        await discordRequest('PATCH', `/channels/${channelId}`, token, {
+          ...(item.defaultAutoArchiveDuration
+            ? { default_auto_archive_duration: item.defaultAutoArchiveDuration }
+            : {}),
+          ...(permissionOverwrites ? { permission_overwrites: permissionOverwrites } : {}),
+        });
+        console.log(`Updated permissions/thread defaults on #${item.name}`);
+      }
     }
 
     if (item.webhookName) {

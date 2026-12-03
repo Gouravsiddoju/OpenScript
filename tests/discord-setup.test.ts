@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   DISCORD_BLUEPRINT,
+  ORG_ROLE_BLUEPRINT,
   buildOrgBlueprint,
   parseProjectSpecs,
   maskWebhookUrl,
+  planDiscordRoles,
   planDiscordChannels,
   main,
 } from '../scripts/setup-discord.mjs';
@@ -100,5 +102,21 @@ describe('Organization Discord Provisioning Script (scripts/setup-discord.mjs)',
     expect(result.dryRun).toBe(true);
     expect(result.projects).toHaveLength(2);
     expect(result.plan?.some((p) => p.name === 'ssn-pictures-prs')).toBe(true);
+    expect(result.rolePlan?.map((r) => r.name)).toEqual(['Maintainers', 'Devs', 'Ops']);
+  });
+
+  it('plans mentionable org roles idempotently and configures announcements/standup/thread defaults', () => {
+    const rolePlan = planDiscordRoles([{ id: 'r-ops', name: 'Ops' }], ORG_ROLE_BLUEPRINT);
+    expect(rolePlan.find((r) => r.name === 'Ops')?.existingId).toBe('r-ops');
+    expect(rolePlan.find((r) => r.name === 'Maintainers')?.existingId).toBeNull();
+
+    const plan = planDiscordChannels([]);
+    const announcements = plan.find((c) => c.name === 'announcements');
+    const standup = plan.find((c) => c.name === 'standup');
+    const prs = plan.find((c) => c.name === 'openscript-prs');
+    expect(announcements?.readOnlyForEveryone).toBe(true);
+    expect(announcements?.githubSecret).toBe('DISCORD_ANNOUNCEMENTS_WEBHOOK');
+    expect(standup?.githubSecret).toBe('DISCORD_STANDUP_WEBHOOK');
+    expect(prs?.defaultAutoArchiveDuration).toBe(4320);
   });
 });

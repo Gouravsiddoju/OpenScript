@@ -64,7 +64,18 @@ jobs:
           DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
           DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
           DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
         run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"
+
+      - name: Notify Discord on CI Recovery
+        if: success() && github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+        run: node scripts/discord-digest.mjs --mode recovery-check --run-id "${{ github.run_id }}" --branch "${{ github.ref_name }}"
 
   deploy-dev:
     name: Deploy to Dev Preview (dev-openscript.ssnpictures.in)
@@ -106,6 +117,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
           DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
         run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"
 
   deploy-production:
@@ -148,4 +160,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
           DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
         run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"

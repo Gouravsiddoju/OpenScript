@@ -2,9 +2,9 @@ name: Discord Daily Digest & DevOps Alerts
 
 on:
   schedule:
-    # Daily 09:30 AM IST (04:00 UTC): Open PRs & Assigned Open Issues digest
+    # Daily 09:30 AM IST (04:00 UTC): Open PRs, Assigned Open Issues & Morning Standup
     - cron: '0 4 * * *'
-    # Every 2 hours: Probe live dev endpoint health -> #ops-incidents on failure
+    # Every 2 hours: Probe live staging + production health -> #ops-incidents on failure
     - cron: '0 */2 * * *'
   workflow_run:
     workflows: ['OpenScript CI/CD & Dual-Environment Deployment']
@@ -18,6 +18,7 @@ on:
         type: choice
         options:
           - digest
+          - standup
           - health-check
 
 permissions:
@@ -48,7 +49,33 @@ jobs:
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
           DISCORD_ISSUES_WEBHOOK: ${{ secrets.DISCORD_ISSUES_WEBHOOK }}
           DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_MAINTAINERS: ${{ secrets.DISCORD_ROLE_MAINTAINERS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
         run: node scripts/discord-digest.mjs --mode digest
+
+  daily-standup:
+    name: Morning Engineering Standup (#standup)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'standup') ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 4 * * *')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Post Morning Standup Summary to Discord (#standup)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_STANDUP_WEBHOOK: ${{ secrets.DISCORD_STANDUP_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_DEVS: ${{ secrets.DISCORD_ROLE_DEVS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+        run: node scripts/discord-digest.mjs --mode standup
 
   devops-failure-alert:
     name: Automated CI/Deploy Failure Alert (#ops-incidents)
@@ -71,10 +98,12 @@ jobs:
           DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
           DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
           DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
         run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.event.workflow_run.id }}"
 
   live-health-check:
-    name: Live Endpoint Health Monitor (#ops-incidents)
+    name: Live Staging & Production Health Monitor (#ops-incidents)
     if: >-
       (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'health-check') ||
       (github.event_name == 'schedule' && github.event.schedule == '0 */2 * * *')
@@ -88,8 +117,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check Live Dev API Health & Alert on Failure
+      - name: Check Live Staging & Prod Health
         env:
           DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
           DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+          DEV_HEALTH_URL: https://dev-openscript.ssnpictures.in/api/v1/health
+          PROD_HEALTH_URL: https://openscript.ssnpictures.in/api/v1/health
         run: node scripts/discord-digest.mjs --mode health-check

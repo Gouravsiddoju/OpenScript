@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const GITHUB_API_BASE = 'https://api.github.com';
@@ -5,6 +7,34 @@ const EMBED_COLOR_INFO = 0x3498db;
 const EMBED_COLOR_AMBER = 0xf59e0b;
 const EMBED_COLOR_RED = 0xe74c3c;
 const EMBED_COLOR_GREEN = 0x2ecc71;
+const STALE_PR_HOURS = 48;
+
+export function parseDiscordUserMap(rawJson = process.env.DISCORD_USER_MAP) {
+  if (!rawJson) return new Map();
+  try {
+    const obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    const map = new Map();
+    for (const [ghLogin, discordId] of Object.entries(obj || {})) {
+      if (ghLogin && discordId) {
+        map.set(String(ghLogin).trim().toLowerCase(), String(discordId).trim());
+      }
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+export function formatGithubPerson(login, userMap = new Map()) {
+  if (!login) return 'unknown';
+  const discordId = userMap.get(String(login).toLowerCase());
+  return discordId ? `<@${discordId}> (@${login})` : `@${login}`;
+}
+
+export function formatRoleMentions(roleIds = []) {
+  const valid = roleIds.map((r) => String(r || '').trim()).filter(Boolean);
+  return valid.map((id) => `<@&${id}>`).join(' ');
+}
 
 export function formatIstTimestamp(isoString = new Date().toISOString()) {
   const date = new Date(isoString);
@@ -76,7 +106,15 @@ export function groupOpenIssuesByAssignee(rawItems = []) {
   return sortedEntries;
 }
 
-export function buildOpenPrsEmbed(prs = [], { repo = 'Gouravsiddoju/OpenScript', timestamp = new Date().toISOString() } = {}) {
+export function buildOpenPrsEmbed(
+  prs = [],
+  {
+    repo = 'Gouravsiddoju/OpenScript',
+    timestamp = new Date().toISOString(),
+    userMap = parseDiscordUserMap(),
+    staleHours = STALE_PR_HOURS,
+  } = {}
+) {
   const openPrs = prs.filter((p) => (p.state || 'open') === 'open');
   if (openPrs.length === 0) {
     return {
@@ -84,25 +122,37 @@ export function buildOpenPrsEmbed(prs = [], { repo = 'Gouravsiddoju/OpenScript',
       description: 'No open pull requests awaiting review right now.',
       url: `https://github.com/${repo}/pulls`,
       color: EMBED_COLOR_GREEN,
+      staleCount: 0,
       footer: { text: `Updated ${formatIstTimestamp(timestamp)}` },
     };
   }
 
+  const nowMs = new Date(timestamp).getTime();
+  let staleCount = 0;
+
   const lines = openPrs.map((pr) => {
     const headRef = pr.head?.ref || '?';
     const baseRef = pr.base?.ref || 'dev';
-    const author = pr.user?.login ? `@${pr.user.login}` : 'unknown';
+    const author = formatGithubPerson(pr.user?.login, userMap);
     const draftBadge = pr.draft ? ' `[DRAFT]`' : '';
-    const reviewers = (pr.requested_reviewers || []).map((r) => `@${r.login}`).join(', ');
+    const updatedMs = new Date(pr.updated_at || pr.created_at || timestamp).getTime();
+    const ageHours = Number.isFinite(updatedMs) ? Math.floor((nowMs - updatedMs) / 3600000) : 0;
+    const isStale = !pr.draft && ageHours >= staleHours;
+    if (isStale) staleCount += 1;
+    const staleBadge = isStale ? ` ⏰ \`STALE (${Math.max(2, Math.floor(ageHours / 24))}d)\`` : '';
+    const reviewers = (pr.requested_reviewers || [])
+      .map((r) => formatGithubPerson(r.login, userMap))
+      .join(', ');
     const reviewPart = reviewers ? ` · Review: ${reviewers}` : '';
-    return `• **[#${pr.number}](${pr.html_url})** ${pr.title}${draftBadge}\n  \`${headRef}\` → \`${baseRef}\` · by ${author}${reviewPart}`;
+    return `• **[#${pr.number}](${pr.html_url})** ${pr.title}${draftBadge}${staleBadge}\n  \`${headRef}\` → \`${baseRef}\` · by ${author}${reviewPart}`;
   });
 
   return {
-    title: `[${repo}] Open Pull Requests (${openPrs.length})`,
+    title: `[${repo}] Open Pull Requests (${openPrs.length}${staleCount ? ` · ${staleCount} stale` : ''})`,
     description: truncateText(lines.join('\n'), 3900),
     url: `https://github.com/${repo}/pulls`,
-    color: EMBED_COLOR_AMBER,
+    color: staleCount > 0 ? EMBED_COLOR_RED : EMBED_COLOR_AMBER,
+    staleCount,
     footer: { text: `Daily Digest · ${formatIstTimestamp(timestamp)}` },
   };
 }
@@ -176,6 +226,7 @@ export function extractFailedJobsAndSteps(jobs = []) {
       job.conclusion === 'cancelled'
     ) {
       failures.push({
+        ...(job.id ? { jobId: job.id } : {}),
         jobName: job.name,
         conclusion: job.conclusion || 'failure',
         failedSteps,
@@ -184,6 +235,27 @@ export function extractFailedJobsAndSteps(jobs = []) {
     }
   }
   return failures;
+}
+
+export function extractLogFailureSnippet(rawLog = '', maxLines = 15) {
+  const cleanLines = String(rawLog || '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1B\[[0-9;]*m/g, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z\s+/, '').trimEnd())
+    .filter((line) => line.trim().length > 0);
+
+  if (cleanLines.length === 0) return '';
+
+  const errorIdx = cleanLines.findLastIndex((line) =>
+    /(?:Error:|ERR!|FAIL\b|AssertionError|Process completed with exit code|SyntaxError|TypeError)/i.test(line)
+  );
+  if (errorIdx !== -1) {
+    const start = Math.max(0, errorIdx - 4);
+    const end = Math.min(cleanLines.length, errorIdx + maxLines - 4);
+    return cleanLines.slice(start, end).join('\n');
+  }
+  return cleanLines.slice(-maxLines).join('\n');
 }
 
 export function buildDevOpsFailureEmbed({
@@ -197,6 +269,7 @@ export function buildDevOpsFailureEmbed({
   failedAtIso = new Date().toISOString(),
   failedJobs = [],
   customError = '',
+  logSnippet = '',
 } = {}) {
   const shortSha = commitSha ? commitSha.slice(0, 7) : 'n/a';
   const fields = [
@@ -215,6 +288,10 @@ export function buildDevOpsFailureEmbed({
     fields.push({ name: 'Failed Jobs & Steps', value: truncateText(jobText, 1000), inline: false });
   }
 
+  if (logSnippet) {
+    fields.push({ name: 'Failure Log Tail', value: truncateText(`\`\`\`\n${logSnippet}\n\`\`\``, 1000), inline: false });
+  }
+
   if (customError) {
     fields.push({ name: 'Failure Detail', value: truncateText(`\`\`\`\n${customError}\n\`\`\``, 1000), inline: false });
   }
@@ -230,29 +307,282 @@ export function buildDevOpsFailureEmbed({
   };
 }
 
-async function githubFetch(path, token) {
-  const headers = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'OpenScript-Discord-Ops/1.0',
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${GITHUB_API_BASE}${path}`, { headers });
-  if (!res.ok) {
-    throw new Error(`GitHub API GET ${path} failed (${res.status}): ${await res.text()}`);
+export function buildCuratedPrEventEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  eventName = 'pull_request',
+  action = 'opened',
+  pr = {},
+  review = null,
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  if (!pr || !pr.number) return null;
+
+  const headRef = pr.head?.ref || '?';
+  const baseRef = pr.base?.ref || 'dev';
+  const author = formatGithubPerson(pr.user?.login, userMap);
+  const diffStats =
+    pr.changed_files !== undefined
+      ? `${pr.changed_files} files (+${pr.additions || 0} / -${pr.deletions || 0})`
+      : 'n/a';
+  const reviewers = (pr.requested_reviewers || [])
+    .map((r) => formatGithubPerson(r.login, userMap))
+    .join(', ');
+
+  if (eventName === 'pull_request') {
+    if (action === 'opened' && pr.draft) {
+      return null; // Suppress noisy draft PR alerts until ready_for_review
+    }
+    if (action === 'closed' && pr.merged) {
+      return {
+        shouldPingMaintainers: false,
+        embed: {
+          title: `✅ [${repo}] PR #${pr.number} Merged into \`${baseRef}\``,
+          description: `**${pr.title}**`,
+          url: pr.html_url,
+          color: EMBED_COLOR_GREEN,
+          fields: [
+            { name: 'Branch', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
+            { name: 'Author', value: author, inline: true },
+            { name: 'Diff', value: diffStats, inline: true },
+          ],
+          footer: { text: `Merged · ${formatIstTimestamp(timestamp)}` },
+        },
+      };
+    }
+    if (['opened', 'ready_for_review', 'reopened'].includes(action)) {
+      const label = action === 'ready_for_review' ? 'Ready for Review' : action === 'reopened' ? 'Reopened' : 'New PR';
+      const fields = [
+        { name: 'Target', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
+        { name: 'Author', value: author, inline: true },
+        { name: 'Changes', value: diffStats, inline: true },
+      ];
+      if (reviewers) {
+        fields.push({ name: 'Requested Reviewers', value: reviewers, inline: false });
+      }
+      return {
+        shouldPingMaintainers: true,
+        embed: {
+          title: `🔀 [${repo}] ${label} #${pr.number}: ${pr.title}`,
+          url: pr.html_url,
+          color: EMBED_COLOR_AMBER,
+          fields,
+          footer: { text: `PR Review · ${formatIstTimestamp(timestamp)}` },
+        },
+      };
+    }
+    return null;
   }
-  return res.json();
+
+  if (eventName === 'pull_request_review' && action === 'submitted' && review) {
+    const state = String(review.state || '').toLowerCase();
+    if (state === 'commented' && !String(review.body || '').trim()) {
+      return null;
+    }
+    const reviewer = formatGithubPerson(review.user?.login, userMap);
+    const stateBadge =
+      state === 'approved' ? '✅ Approved' : state === 'changes_requested' ? '🔴 Changes Requested' : '💬 Review Comment';
+    const color =
+      state === 'approved' ? EMBED_COLOR_GREEN : state === 'changes_requested' ? EMBED_COLOR_RED : EMBED_COLOR_INFO;
+    return {
+      shouldPingMaintainers: false,
+      embed: {
+        title: `${stateBadge} on PR #${pr.number}: ${pr.title}`,
+        description: review.body ? truncateText(review.body, 500) : undefined,
+        url: review.html_url || pr.html_url,
+        color,
+        fields: [
+          { name: 'Reviewer', value: reviewer, inline: true },
+          { name: 'Target', value: `\`${baseRef}\``, inline: true },
+        ],
+        footer: { text: `Review · ${formatIstTimestamp(timestamp)}` },
+      },
+    };
+  }
+
+  return null;
 }
 
-async function postDiscordWebhook(webhookUrl, embeds) {
+export function parsePnpmAuditAdvisories(auditData = {}) {
+  const advisoriesObj = auditData?.advisories || {};
+  const list = [];
+  for (const adv of Object.values(advisoriesObj)) {
+    const sev = String(adv.severity || '').toLowerCase();
+    if (sev === 'high' || sev === 'critical') {
+      list.push({
+        id: adv.id,
+        moduleName: adv.module_name || 'unknown',
+        severity: sev,
+        title: adv.title || 'Security vulnerability',
+        patchedVersions: adv.patched_versions || 'check advisory',
+        url: adv.url || '',
+      });
+    }
+  }
+  return list.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1));
+}
+
+export function buildSecurityAuditEmbed(
+  advisories = [],
+  { repo = 'Gouravsiddoju/OpenScript', branch = 'dev', timestamp = new Date().toISOString() } = {}
+) {
+  if (advisories.length === 0) return null;
+  const criticalCount = advisories.filter((a) => a.severity === 'critical').length;
+  const highCount = advisories.filter((a) => a.severity === 'high').length;
+  const lines = advisories.slice(0, 15).map((a) => {
+    const tag = a.severity === 'critical' ? '🚨 CRITICAL' : '⚠️ HIGH';
+    const linkPart = a.url ? ` ([advisory](${a.url}))` : '';
+    return `• ${tag} **${a.moduleName}**: ${a.title} · Fix: \`${a.patchedVersions}\`${linkPart}`;
+  });
+  return {
+    title: `🛡️ [${repo}] Security Advisories (${criticalCount} Critical · ${highCount} High)`,
+    description: truncateText(lines.join('\n'), 3900),
+    url: `https://github.com/${repo}/security`,
+    color: criticalCount > 0 ? EMBED_COLOR_RED : EMBED_COLOR_AMBER,
+    fields: [{ name: 'Branch', value: `\`${branch}\``, inline: true }],
+    footer: { text: `pnpm audit · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildReleaseNotesEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  tagOrRef = 'release',
+  compareUrl,
+  commits = [],
+  mergedPrs = [],
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const items = mergedPrs.length > 0
+    ? mergedPrs.map((p) => ({ title: `${p.title} (#${p.number})`, author: p.user?.login, url: p.html_url }))
+    : commits.map((c) => ({
+        title: String(c.commit?.message || '').split('\n')[0],
+        author: c.author?.login || c.commit?.author?.name,
+        url: c.html_url,
+      }));
+
+  const features = [];
+  const fixes = [];
+  const opsSecurity = [];
+  const other = [];
+  const contributors = new Set();
+
+  for (const item of items) {
+    if (item.author) contributors.add(item.author);
+    const t = item.title.toLowerCase();
+    const line = item.url ? `• [${item.title}](${item.url})` : `• ${item.title}`;
+    if (t.startsWith('feat')) features.push(line);
+    else if (t.startsWith('fix')) fixes.push(line);
+    else if (t.includes('sec') || t.includes('ops') || t.includes('ci')) opsSecurity.push(line);
+    else other.push(line);
+  }
+
+  const fields = [];
+  if (features.length) fields.push({ name: '🚀 Features', value: truncateText(features.join('\n'), 1000), inline: false });
+  if (fixes.length) fields.push({ name: '🐛 Fixes', value: truncateText(fixes.join('\n'), 1000), inline: false });
+  if (opsSecurity.length) fields.push({ name: '🛡️ Ops & Security', value: truncateText(opsSecurity.join('\n'), 1000), inline: false });
+  if (other.length) fields.push({ name: '📦 Other Updates', value: truncateText(other.join('\n'), 1000), inline: false });
+  if (contributors.size > 0) {
+    fields.push({
+      name: 'Contributors',
+      value: Array.from(contributors).map((c) => formatGithubPerson(c, userMap)).join(', '),
+      inline: false,
+    });
+  }
+
+  return {
+    title: `🎉 [${repo}] Production Release Published (${tagOrRef})`,
+    description: `${items.length} changes deployed to **https://openscript.ssnpictures.in**.`,
+    url: compareUrl || `https://github.com/${repo}/releases`,
+    color: EMBED_COLOR_GREEN,
+    fields,
+    footer: { text: `Release Notes · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildStandupEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  mergedLast24h = [],
+  openIssues = [],
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const groupedIssues = groupOpenIssuesByAssignee(openIssues);
+  const mergedLines = mergedLast24h.length
+    ? mergedLast24h.slice(0, 10).map((p) => `• [#${p.number}](${p.html_url}) ${p.title} (${formatGithubPerson(p.user?.login, userMap)})`)
+    : ['• No PRs merged into `dev` in the last 24h.'];
+
+  const fields = [
+    { name: 'Merged to `dev` (Last 24h)', value: truncateText(mergedLines.join('\n'), 1000), inline: false },
+  ];
+
+  for (const [assignee, list] of groupedIssues.slice(0, 8)) {
+    const label = assignee === 'Unassigned' ? `Unassigned (${list.length})` : `${assignee} (${list.length} open)`;
+    const topItems = list.slice(0, 4).map((i) => `• [#${i.number}](${i.html_url}) ${i.title}`).join('\n');
+    fields.push({ name: label, value: truncateText(topItems, 1000), inline: false });
+  }
+
+  return {
+    title: `☀️ [${repo}] Daily Engineering Standup`,
+    url: `https://github.com/${repo}/pulls`,
+    color: EMBED_COLOR_INFO,
+    fields,
+    footer: { text: `Morning Standup · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+async function fetchFailedStepLogSnippet(repo, jobId, token) {
+  if (!jobId || !token) return '';
+  try {
+    const res = await fetch(`${GITHUB_API_BASE}/repos/${repo}/actions/jobs/${jobId}/logs`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'OpenScript-Discord-Ops/1.0',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return '';
+    const text = await res.text();
+    return extractLogFailureSnippet(text);
+  } catch {
+    return '';
+  }
+}
+
+async function postDiscordWebhook(webhookUrl, embeds, { content, threadName } = {}) {
   if (!webhookUrl) return { skipped: true };
-  const res = await fetch(webhookUrl, {
+  const targetUrl = threadName && process.env.DISCORD_BOT_TOKEN ? `${webhookUrl}?wait=true` : webhookUrl;
+  const body = { embeds };
+  if (content) body.content = content;
+
+  const res = await fetch(targetUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ embeds }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new Error(`Discord webhook POST failed (${res.status}): ${await res.text()}`);
   }
+
+  if (threadName && process.env.DISCORD_BOT_TOKEN) {
+    const msg = await res.json().catch(() => null);
+    if (msg?.channel_id && msg?.id) {
+      await fetch(`https://discord.com/api/v10/channels/${msg.channel_id}/messages/${msg.id}/threads`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: String(threadName).slice(0, 95),
+          auto_archive_duration: 4320,
+        }),
+      }).catch(() => null);
+    }
+  }
+
   return { skipped: false, status: res.status };
 }
 
@@ -265,6 +595,10 @@ export async function main(argv = process.argv.slice(2)) {
   const isDryRun = argv.includes('--dry-run');
   const repo = getArg('--repo') || process.env.GITHUB_REPOSITORY || 'Gouravsiddoju/OpenScript';
   const token = process.env.GITHUB_TOKEN || '';
+  const userMap = parseDiscordUserMap();
+  const roleOps = formatRoleMentions([process.env.DISCORD_ROLE_OPS]);
+  const roleMaintainers = formatRoleMentions([process.env.DISCORD_ROLE_MAINTAINERS]);
+  const roleDevs = formatRoleMentions([process.env.DISCORD_ROLE_DEVS]);
 
   if (mode === 'digest') {
     const [prs, issues] = isDryRun && !token
@@ -274,7 +608,7 @@ export async function main(argv = process.argv.slice(2)) {
           githubFetch(`/repos/${repo}/issues?state=open&per_page=100`, token),
         ]);
 
-    const prEmbed = buildOpenPrsEmbed(prs, { repo });
+    const prEmbed = buildOpenPrsEmbed(prs, { repo, userMap });
     const issueEmbed = buildAssignedIssuesEmbed(issues, { repo });
 
     if (isDryRun) {
@@ -284,8 +618,11 @@ export async function main(argv = process.argv.slice(2)) {
 
     const prsWebhook = process.env.DISCORD_PRS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
     const issuesWebhook = process.env.DISCORD_ISSUES_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    const prContent = prEmbed.staleCount > 0 && roleMaintainers
+      ? `${roleMaintainers} ${prEmbed.staleCount} PR(s) waiting > 48h for review.`
+      : undefined;
 
-    await postDiscordWebhook(prsWebhook, [prEmbed]);
+    await postDiscordWebhook(prsWebhook, [prEmbed], { content: prContent });
     await postDiscordWebhook(issuesWebhook, [issueEmbed]);
     console.log(`[discord-digest] Sent open PRs (${prs.length}) and grouped open issues.`);
     return { dryRun: false };
@@ -301,6 +638,8 @@ export async function main(argv = process.argv.slice(2)) {
       githubFetch(`/repos/${repo}/actions/runs/${runId}/jobs?per_page=50`, token),
     ]);
     const failedJobs = extractFailedJobsAndSteps(jobsData.jobs || []);
+    const primaryJob = failedJobs.find((j) => j.jobId);
+    const logSnippet = primaryJob ? await fetchFailedStepLogSnippet(repo, primaryJob.jobId, token) : '';
     const targetBranch = process.env.GITHUB_BASE_REF || run.pull_requests?.[0]?.base?.ref || run.head_branch || '';
     const embed = buildDevOpsFailureEmbed({
       repo,
@@ -312,6 +651,7 @@ export async function main(argv = process.argv.slice(2)) {
       actor: run.triggering_actor?.login || run.actor?.login || 'github-actions',
       failedAtIso: run.status !== 'completed' ? new Date().toISOString() : run.updated_at || new Date().toISOString(),
       failedJobs,
+      logSnippet,
     });
 
     if (isDryRun) {
@@ -320,7 +660,10 @@ export async function main(argv = process.argv.slice(2)) {
     }
 
     const opsWebhook = process.env.DISCORD_OPS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
-    await postDiscordWebhook(opsWebhook, [embed]);
+    await postDiscordWebhook(opsWebhook, [embed], {
+      content: roleOps || undefined,
+      threadName: `Incident: ${run.name || 'CI Failure'} (${(run.head_sha || '').slice(0, 7) || runId})`,
+    });
     if (targetBranch === 'release' && process.env.DISCORD_PROD_WEBHOOK) {
       await postDiscordWebhook(process.env.DISCORD_PROD_WEBHOOK, [embed]);
     } else if (
@@ -334,30 +677,81 @@ export async function main(argv = process.argv.slice(2)) {
     return { dryRun: false };
   }
 
+  if (mode === 'recovery-check') {
+    const runId = getArg('--run-id') || process.env.GITHUB_RUN_ID;
+    const branch = getArg('--branch') || process.env.GITHUB_REF_NAME || 'dev';
+    const workflowFile = getArg('--workflow') || 'ci-cd.yml';
+    if (!token || !runId) {
+      return { skipped: true };
+    }
+    const runsData = await githubFetch(
+      `/repos/${repo}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=5`,
+      token
+    );
+    const previousRuns = (runsData.workflow_runs || []).filter((r) => String(r.id) !== String(runId));
+    const prevRun = previousRuns[0];
+    if (!prevRun || prevRun.conclusion !== 'failure') {
+      return { recovered: false };
+    }
+
+    const embed = {
+      title: `✅ [${repo}] CI Recovered on \`${branch}\``,
+      description: `Build & tests passed after previous failure ([Run #${prevRun.run_number}](${prevRun.html_url})).`,
+      url: `https://github.com/${repo}/actions/runs/${runId}`,
+      color: EMBED_COLOR_GREEN,
+      footer: { text: `Recovered · ${formatIstTimestamp()}` },
+    };
+
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, embed }, null, 2));
+      return { dryRun: true, recovered: true, embed };
+    }
+
+    await postDiscordWebhook(process.env.DISCORD_OPS_WEBHOOK, [embed]);
+    const branchWebhook = branch === 'release' ? process.env.DISCORD_PROD_WEBHOOK : process.env.DISCORD_DEV_WEBHOOK;
+    if (branchWebhook && branchWebhook !== process.env.DISCORD_OPS_WEBHOOK) {
+      await postDiscordWebhook(branchWebhook, [embed]);
+    }
+    console.log(`[discord-digest] Posted CI recovery alert for branch ${branch}.`);
+    return { recovered: true };
+  }
+
   if (mode === 'health-check') {
+    const maxLatencyMs = Number(process.env.HEALTH_MAX_LATENCY_MS || 5000);
     const targets = [
       {
         name: 'Staging Dev API Health',
         url: process.env.DEV_HEALTH_URL || 'https://dev-openscript.ssnpictures.in/api/v1/health',
         branch: 'dev',
       },
+      {
+        name: 'Production API Health',
+        url: process.env.PROD_HEALTH_URL || 'https://openscript.ssnpictures.in/api/v1/health',
+        branch: 'release',
+      },
     ];
     const failures = [];
-    for (const target of targets) {
-      try {
-        const res = await fetch(target.url, { signal: AbortSignal.timeout(10000) });
-        if (!res.ok) {
-          failures.push(`${target.name} (${target.url}) returned HTTP ${res.status}`);
-        } else {
-          const body = await res.json().catch(() => null);
-          if (!body || body.status !== 'ok') {
-            failures.push(`${target.name} (${target.url}) unhealthy payload: ${JSON.stringify(body)}`);
+    await Promise.all(
+      targets.map(async (target) => {
+        const started = Date.now();
+        try {
+          const res = await fetch(target.url, { signal: AbortSignal.timeout(10000) });
+          const latencyMs = Date.now() - started;
+          if (!res.ok) {
+            failures.push(`${target.name} (${target.url}) returned HTTP ${res.status} (${latencyMs}ms)`);
+          } else {
+            const body = await res.json().catch(() => null);
+            if (!body || body.status !== 'ok') {
+              failures.push(`${target.name} (${target.url}) unhealthy payload: ${JSON.stringify(body)}`);
+            } else if (latencyMs > maxLatencyMs) {
+              failures.push(`${target.name} (${target.url}) slow response: ${latencyMs}ms > ${maxLatencyMs}ms`);
+            }
           }
+        } catch (err) {
+          failures.push(`${target.name} (${target.url}) unreachable: ${err.message || err}`);
         }
-      } catch (err) {
-        failures.push(`${target.name} (${target.url}) unreachable: ${err.message || err}`);
-      }
-    }
+      })
+    );
 
     if (failures.length === 0) {
       console.log('[discord-digest] All DevOps health endpoints healthy.');
@@ -370,16 +764,150 @@ export async function main(argv = process.argv.slice(2)) {
       runUrl: process.env.GITHUB_RUN_ID
         ? `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`
         : undefined,
-      branch: 'dev',
+      branch: 'dev + release',
       actor: 'scheduled-health-check',
       failedAtIso: new Date().toISOString(),
       customError: failures.join('\n'),
     });
 
     if (!isDryRun) {
-      await postDiscordWebhook(process.env.DISCORD_OPS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK, [embed]);
+      await postDiscordWebhook(process.env.DISCORD_OPS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK, [embed], {
+        content: roleOps || undefined,
+      });
     }
     throw new Error(`Health check failed: ${failures.join('; ')}`);
+  }
+
+  if (mode === 'pr-event') {
+    const eventPath = getArg('--event-file') || process.env.GITHUB_EVENT_PATH;
+    const eventName = getArg('--event-name') || process.env.GITHUB_EVENT_NAME || 'pull_request';
+    if (!eventPath) {
+      throw new Error('pr-event mode requires GITHUB_EVENT_PATH or --event-file');
+    }
+    const payload = JSON.parse(readFileSync(eventPath, 'utf-8'));
+    const built = buildCuratedPrEventEmbed({
+      repo,
+      eventName,
+      action: payload.action,
+      pr: payload.pull_request,
+      review: payload.review,
+      userMap,
+    });
+    if (!built) {
+      console.log('[discord-digest] PR event filtered out (draft/non-notifiable action).');
+      return { skipped: true };
+    }
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, built }, null, 2));
+      return { dryRun: true, built };
+    }
+    const prsWebhook = process.env.DISCORD_PRS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    const content = built.shouldPingMaintainers && roleMaintainers ? roleMaintainers : undefined;
+    const threadName =
+      payload.action === 'opened' || payload.action === 'ready_for_review'
+        ? `PR #${payload.pull_request?.number} · ${payload.pull_request?.title}`
+        : undefined;
+    await postDiscordWebhook(prsWebhook, [built.embed], { content, threadName });
+    console.log(`[discord-digest] Sent curated PR notification for #${payload.pull_request?.number}.`);
+    return { dryRun: false };
+  }
+
+  if (mode === 'security-audit') {
+    const auditFile = getArg('--audit-file');
+    let rawAuditText = '';
+    if (auditFile) {
+      rawAuditText = readFileSync(auditFile, 'utf-8');
+    } else {
+      const auditRun =
+        process.platform === 'win32'
+          ? spawnSync('cmd.exe', ['/d', '/c', 'pnpm audit --json'], { encoding: 'utf-8' })
+          : spawnSync('pnpm', ['audit', '--json'], { encoding: 'utf-8' });
+      if (auditRun.error) throw auditRun.error;
+      rawAuditText = auditRun.stdout || '{}';
+    }
+    const auditData = JSON.parse(rawAuditText || '{}');
+    const advisories = parsePnpmAuditAdvisories(auditData);
+    const embed = buildSecurityAuditEmbed(advisories, {
+      repo,
+      branch: process.env.GITHUB_REF_NAME || 'dev',
+    });
+
+    if (!embed) {
+      console.log('[discord-digest] No High/Critical vulnerabilities found.');
+      return { advisoriesCount: 0 };
+    }
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, advisoriesCount: advisories.length, embed }, null, 2));
+      return { dryRun: true, advisoriesCount: advisories.length, embed };
+    }
+    await postDiscordWebhook(process.env.DISCORD_SECURITY_WEBHOOK || process.env.DISCORD_OPS_WEBHOOK, [embed], {
+      content: roleOps || undefined,
+    });
+    console.log(`[discord-digest] Sent ${advisories.length} High/Critical security alerts.`);
+    return { advisoriesCount: advisories.length };
+  }
+
+  if (mode === 'release-notes') {
+    const baseRef = getArg('--base') || process.env.GITHUB_EVENT_BEFORE || '';
+    const headRef = getArg('--head') || process.env.GITHUB_SHA || 'release';
+    const tagOrRef = process.env.GITHUB_REF_NAME || 'release';
+    let commits = [];
+    let compareUrl = `https://github.com/${repo}/releases`;
+
+    if (token && baseRef && !/^0+$/.test(baseRef)) {
+      const cmp = await githubFetch(
+        `/repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(headRef)}`,
+        token
+      );
+      commits = cmp.commits || [];
+      compareUrl = cmp.html_url || compareUrl;
+    } else if (token) {
+      const recent = await githubFetch(`/repos/${repo}/commits?sha=${encodeURIComponent(headRef)}&per_page=15`, token);
+      commits = Array.isArray(recent) ? recent : [];
+    }
+
+    const embed = buildReleaseNotesEmbed({
+      repo,
+      tagOrRef,
+      compareUrl,
+      commits,
+      userMap,
+    });
+
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, embed }, null, 2));
+      return { dryRun: true, embed };
+    }
+    await postDiscordWebhook(process.env.DISCORD_ANNOUNCEMENTS_WEBHOOK, [embed]);
+    if (process.env.DISCORD_PROD_WEBHOOK) {
+      await postDiscordWebhook(process.env.DISCORD_PROD_WEBHOOK, [embed]);
+    }
+    console.log(`[discord-digest] Published release notes for ${tagOrRef}.`);
+    return { dryRun: false };
+  }
+
+  if (mode === 'standup') {
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [closedPrs, openIssues] = isDryRun && !token
+      ? [[], []]
+      : await Promise.all([
+          githubFetch(`/repos/${repo}/pulls?state=closed&base=dev&sort=updated&direction=desc&per_page=30`, token),
+          githubFetch(`/repos/${repo}/issues?state=open&per_page=100`, token),
+        ]);
+    const mergedLast24h = closedPrs.filter(
+      (p) => p.merged_at && new Date(p.merged_at).getTime() >= new Date(sinceIso).getTime()
+    );
+    const embed = buildStandupEmbed({ repo, mergedLast24h, openIssues, userMap });
+
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, embed }, null, 2));
+      return { dryRun: true, embed };
+    }
+    await postDiscordWebhook(process.env.DISCORD_STANDUP_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK, [embed], {
+      content: roleDevs || undefined,
+    });
+    console.log('[discord-digest] Posted daily standup summary.');
+    return { dryRun: false };
   }
 
   throw new Error(`Unknown mode: ${mode}`);
