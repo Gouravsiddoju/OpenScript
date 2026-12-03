@@ -22,6 +22,7 @@ describe('Organization Discord Provisioning Script (scripts/setup-discord.mjs)',
     const channelNames = DISCORD_BLUEPRINT.flatMap((g) => g.channels.map((c) => c.name));
     expect(channelNames).toEqual(
       expect.arrayContaining([
+        'welcome-and-rules',
         'announcements',
         'general',
         'standup',

@@ -531,6 +531,150 @@ export function buildStandupEmbed({
   };
 }
 
+export function buildCiRecoveryEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  runId,
+  branch = 'dev',
+  currentRun = null,
+  prevRun = {},
+  prevFailedJobs = [],
+  prevLogSnippet = '',
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const fields = [];
+  if (prevFailedJobs.length > 0) {
+    const jobText = prevFailedJobs
+      .map((j) => {
+        const steps = j.failedSteps.length > 0 ? ` → Steps: \`${j.failedSteps.join('`, `')}\`` : '';
+        return `• **${j.jobName}** (${j.conclusion})${steps}`;
+      })
+      .join('\n');
+    fields.push({
+      name: `What Failed in Run #${prevRun.run_number || '?'}`,
+      value: truncateText(jobText, 1000),
+      inline: false,
+    });
+  }
+  if (prevLogSnippet) {
+    fields.push({
+      name: 'Previous Error',
+      value: truncateText(`\`\`\`\n${prevLogSnippet}\n\`\`\``, 1000),
+      inline: false,
+    });
+  }
+  if (currentRun) {
+    const actor = formatGithubPerson(
+      currentRun.triggering_actor?.login || currentRun.actor?.login || 'github-actions',
+      userMap
+    );
+    const shortSha = currentRun.head_sha ? `\`${currentRun.head_sha.slice(0, 7)}\`` : '`n/a`';
+    const commitMsg = currentRun.head_commit?.message
+      ? ` — ${currentRun.head_commit.message.split('\n')[0]}`
+      : '';
+    fields.push({
+      name: 'Resolved By',
+      value: truncateText(`${shortSha} by ${actor}${commitMsg}`, 1000),
+      inline: false,
+    });
+  }
+  return {
+    title: `✅ [${repo}] CI Recovered on \`${branch}\``,
+    description: `Build & tests passed after previous failure ([Run #${prevRun.run_number || '?'}](${
+      prevRun.html_url || `https://github.com/${repo}/actions`
+    })).`,
+    url: runId ? `https://github.com/${repo}/actions/runs/${runId}` : `https://github.com/${repo}/actions`,
+    color: EMBED_COLOR_GREEN,
+    fields,
+    footer: { text: `Recovered · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildWelcomeAndRulesEmbeds({
+  repo = 'Gouravsiddoju/OpenScript',
+  channelIds = {},
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const ch = (name) => (channelIds[name] ? `<#${channelIds[name]}>` : `\`#${name}\``);
+
+  const welcomeEmbed = {
+    title: '🎬 Welcome to SSN Pictures & OpenScript Engineering!',
+    description:
+      `**OpenScript** ([\`${repo}\`](https://github.com/${repo})) is our AGPL-3.0 open-source screenplay writing & pre-production suite.\n\n` +
+      `• **Staging Preview:** https://dev-openscript.ssnpictures.in (\`dev\` branch)\n` +
+      `• **Production:** https://openscript.ssnpictures.in (\`release\` branch)\n` +
+      `• **First Step:** Run \`/link-github username:<your-github-login>\` in chat so PR pings, digests & \`/issues\` map to your Discord account!`,
+    color: EMBED_COLOR_INFO,
+    fields: [
+      {
+        name: 'Channel Directory',
+        value: [
+          `• ${ch('welcome-and-rules')} & ${ch('announcements')} — Onboarding rules & release notes`,
+          `• ${ch('standup')} — Automated morning standup summary (09:30 AM IST)`,
+          `• ${ch('ops-incidents')} — Live CI failures, health outages & recovery details`,
+          `• ${ch('security-alerts')} — Automated \`pnpm audit\` High/Critical dependency alerts`,
+          `• ${ch('openscript-prs')} & ${ch('openscript-issues')} — Live PR updates, daily digests & issue triage`,
+          `• ${ch('openscript-dev')} & ${ch('openscript-prod')} — Branch CI & deployment status`,
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: 'Slash Commands',
+        value: '`/status` · `/prs` · `/issues` · `/bug` · `/link-github` · `/rules`',
+        inline: false,
+      },
+    ],
+    footer: { text: `SSN Pictures Engineering · ${formatIstTimestamp(timestamp)}` },
+  };
+
+  const rulesEmbed = {
+    title: '📜 Branch, Commit, PR & Merge Rules (Required)',
+    description:
+      'Direct pushes to **`dev`** and **`release`** are restricted. Only **`@Gouravsiddoju`** (`@Maintainers`) merges PRs into `dev` or promotes `dev` → `release`.',
+    color: EMBED_COLOR_AMBER,
+    fields: [
+      {
+        name: '1. Branch Naming (Always Branch from `dev`)',
+        value: [
+          '```bash',
+          'git checkout dev && git pull origin dev',
+          'git checkout -b fix/your-issue-slug-123   # or feat/... docs/... chore/...',
+          '```',
+          '• **Fixes:** `fix/<short-description>-<issue-number>`',
+          '• **Features:** `feat/<short-description>-<issue-number>`',
+          '• **Docs / Chore:** `docs/<short-description>` or `chore/<short-description>`',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '2. Commit Convention (Conventional Commits)',
+        value:
+          'Use `feat(scope): ...`, `fix(scope): ...`, `chore(ops): ...`, or `docs: ...` so automated release notes group changes cleanly.',
+        inline: false,
+      },
+      {
+        name: '3. Local Verification Before Raising a PR',
+        value:
+          'Run `pnpm install && pnpm build && pnpm test` locally and ensure all checks pass. For dev staging QA accounts, see `docs/TEST_ACCOUNTS.md`.',
+        inline: false,
+      },
+      {
+        name: '4. Raising & Merging Pull Requests (No Self-Merges)',
+        value: [
+          '1. Push your feature branch (**never** push directly to `dev` or `release`).',
+          '2. Raise PR targeting **`dev`** (never straight to `release` — `dev` → `release` happens only at release time).',
+          '3. Include `Closes #<issue-number>` and test verification output in the PR description.',
+          '4. Request review from **`@Gouravsiddoju`** and wait for green CI + approval.',
+        ].join('\n'),
+        inline: false,
+      },
+    ],
+    footer: { text: `Synced from README.md §10 · ${repo}` },
+  };
+
+  return [welcomeEmbed, rulesEmbed];
+}
+
 async function githubFetch(path, token) {
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -643,6 +787,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (mode === 'failure-alert') {
     const runId = getArg('--run-id') || process.env.FAILED_RUN_ID;
+    const logFile = getArg('--log-file') || process.env.CI_LOG_FILE;
     if (!runId) {
       throw new Error('failure-alert mode requires --run-id <workflow_run_id>');
     }
@@ -652,7 +797,16 @@ export async function main(argv = process.argv.slice(2)) {
     ]);
     const failedJobs = extractFailedJobsAndSteps(jobsData.jobs || []);
     const primaryJob = failedJobs.find((j) => j.jobId);
-    const logSnippet = primaryJob ? await fetchFailedStepLogSnippet(repo, primaryJob.jobId, token) : '';
+    let localLogSnippet = '';
+    if (logFile) {
+      try {
+        localLogSnippet = extractLogFailureSnippet(readFileSync(logFile, 'utf-8'));
+      } catch {
+        localLogSnippet = '';
+      }
+    }
+    const logSnippet =
+      localLogSnippet || (primaryJob ? await fetchFailedStepLogSnippet(repo, primaryJob.jobId, token) : '');
     const targetBranch = process.env.GITHUB_BASE_REF || run.pull_requests?.[0]?.base?.ref || run.head_branch || '';
     const embed = buildDevOpsFailureEmbed({
       repo,
@@ -698,22 +852,43 @@ export async function main(argv = process.argv.slice(2)) {
       return { skipped: true };
     }
     const runsData = await githubFetch(
-      `/repos/${repo}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=5`,
+      `/repos/${repo}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=10`,
       token
     );
-    const previousRuns = (runsData.workflow_runs || []).filter((r) => String(r.id) !== String(runId));
-    const prevRun = previousRuns[0];
+    const runs = runsData.workflow_runs || [];
+    const currentIdx = runs.findIndex((r) => String(r.id) === String(runId));
+    const currentRun = currentIdx !== -1 ? runs[currentIdx] : await githubFetch(`/repos/${repo}/actions/runs/${runId}`, token).catch(() => null);
+    const prevRun =
+      currentIdx !== -1
+        ? runs[currentIdx + 1]
+        : runs.find((r) => String(r.id) !== String(runId));
     if (!prevRun || prevRun.conclusion !== 'failure') {
       return { recovered: false };
     }
 
-    const embed = {
-      title: `✅ [${repo}] CI Recovered on \`${branch}\``,
-      description: `Build & tests passed after previous failure ([Run #${prevRun.run_number}](${prevRun.html_url})).`,
-      url: `https://github.com/${repo}/actions/runs/${runId}`,
-      color: EMBED_COLOR_GREEN,
-      footer: { text: `Recovered · ${formatIstTimestamp()}` },
-    };
+    let prevFailedJobs = [];
+    let prevLogSnippet = '';
+    try {
+      const prevJobsData = await githubFetch(`/repos/${repo}/actions/runs/${prevRun.id}/jobs?per_page=50`, token);
+      prevFailedJobs = extractFailedJobsAndSteps(prevJobsData.jobs || []);
+      const primaryPrevJob = prevFailedJobs.find((j) => j.jobId);
+      if (primaryPrevJob) {
+        prevLogSnippet = await fetchFailedStepLogSnippet(repo, primaryPrevJob.jobId, token);
+      }
+    } catch {
+      // Keep recovery notification working even if previous job logs already expired
+    }
+
+    const embed = buildCiRecoveryEmbed({
+      repo,
+      runId,
+      branch,
+      currentRun,
+      prevRun,
+      prevFailedJobs,
+      prevLogSnippet,
+      userMap,
+    });
 
     if (isDryRun) {
       console.log(JSON.stringify({ mode, embed }, null, 2));
@@ -921,6 +1096,60 @@ export async function main(argv = process.argv.slice(2)) {
     });
     console.log('[discord-digest] Posted daily standup summary.');
     return { dryRun: false };
+  }
+
+  if (mode === 'welcome-rules') {
+    const guildId = getArg('--guild-id') || process.env.DISCORD_GUILD_ID || '1577737486111744010';
+    const channelIdArg = getArg('--channel-id') || process.env.DISCORD_WELCOME_CHANNEL_ID;
+    const botToken = process.env.DISCORD_BOT_TOKEN?.trim();
+    const channelIds = {};
+
+    if (!isDryRun && botToken && guildId) {
+      const chansRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/channels`, {
+        headers: { Authorization: `Bot ${botToken}` },
+      });
+      if (chansRes.ok) {
+        const chans = await chansRes.json();
+        for (const c of chans) {
+          if (c.type === 0) channelIds[String(c.name).toLowerCase()] = c.id;
+        }
+      }
+    }
+
+    const embeds = buildWelcomeAndRulesEmbeds({ repo, channelIds });
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, embeds }, null, 2));
+      return { dryRun: true, embeds };
+    }
+
+    const targetChannelId = channelIdArg || channelIds['welcome-and-rules'] || channelIds['announcements'];
+    if (botToken && targetChannelId) {
+      const postRes = await fetch(`https://discord.com/api/v10/channels/${targetChannelId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ embeds }),
+      });
+      if (!postRes.ok) {
+        throw new Error(`Discord welcome message failed (${postRes.status}): ${await postRes.text()}`);
+      }
+      const msg = await postRes.json();
+      await fetch(`https://discord.com/api/v10/channels/${targetChannelId}/pins/${msg.id}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bot ${botToken}` },
+      }).catch(() => null);
+      console.log(`[discord-digest] Posted and pinned welcome & rules in channel ${targetChannelId}.`);
+      return { dryRun: false, channelId: targetChannelId, messageId: msg.id };
+    }
+
+    if (process.env.DISCORD_WELCOME_WEBHOOK) {
+      await postDiscordWebhook(process.env.DISCORD_WELCOME_WEBHOOK, embeds);
+      console.log('[discord-digest] Posted welcome & rules via DISCORD_WELCOME_WEBHOOK.');
+      return { dryRun: false };
+    }
+    throw new Error('welcome-rules requires DISCORD_BOT_TOKEN (with channel) or DISCORD_WELCOME_WEBHOOK');
   }
 
   throw new Error(`Unknown mode: ${mode}`);
