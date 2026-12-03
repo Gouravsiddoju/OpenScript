@@ -6,65 +6,160 @@ const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const CHANNEL_TYPE_TEXT = 0;
 const CHANNEL_TYPE_CATEGORY = 4;
 
+export const DEFAULT_ORG_PROJECTS = [
+  {
+    slug: 'openscript',
+    name: 'OpenScript',
+    repo: 'Gouravsiddoju/OpenScript',
+    devUrl: 'https://dev-openscript.ssnpictures.in',
+    prodUrl: 'https://openscript.ssnpictures.in',
+  },
+];
+
 /**
- * Canonical OpenScript Discord server layout: categories, channels, and optional
- * GitHub/CI automation bindings.
+ * Shared organization-wide Discord categories & channels across all projects/repos.
  */
-export const DISCORD_BLUEPRINT = [
+export const ORG_SHARED_BLUEPRINT = [
   {
-    category: 'Engineering & Releases',
+    category: 'Organization',
     channels: [
       {
-        name: 'dev',
-        topic: 'Dev branch CI builds and https://dev-openscript.ssnpictures.in deployments',
-        webhookName: 'OpenScript Dev CI',
-        githubSecret: 'DISCORD_DEV_WEBHOOK',
+        name: 'announcements',
+        topic: 'Org-wide announcements, milestones, and major releases across all projects',
       },
-      {
-        name: 'prod',
-        topic: 'Production release builds and https://openscript.ssnpictures.in deployments',
-        webhookName: 'OpenScript Prod CI',
-        githubSecret: 'DISCORD_PROD_WEBHOOK',
-      },
-    ],
-  },
-  {
-    category: 'Tracking & Security',
-    channels: [
-      {
-        name: 'issues',
-        topic: 'GitHub bug reports, feature tickets, and triage assignments',
-        webhookName: 'OpenScript GitHub Issues',
-        githubEvents: ['issues', 'issue_comment'],
-      },
-      {
-        name: 'prs',
-        topic: 'Pull requests targeting dev/release, code reviews, and merges',
-        webhookName: 'OpenScript GitHub PRs',
-        githubEvents: ['pull_request', 'pull_request_review'],
-      },
-      {
-        name: 'security-alerts',
-        topic: 'Security fixes, SAST findings, and dependency audit alerts',
-        webhookName: 'OpenScript Security Bot',
-        githubSecret: 'DISCORD_SECURITY_WEBHOOK',
-      },
-    ],
-  },
-  {
-    category: 'Team',
-    channels: [
       {
         name: 'general',
-        topic: 'General team coordination for OpenScript Studio',
+        topic: 'General organization discussion across all teams and projects',
       },
       {
         name: 'standup',
-        topic: 'Daily async engineering updates and blockers',
+        topic: 'Daily async updates, priorities, and blockers across the org',
+      },
+      {
+        name: 'ops-incidents',
+        topic: 'Org-wide outages, Cloudflare/database incidents, and on-call coordination',
+        webhookName: 'Org Ops Incidents',
+        githubSecret: 'DISCORD_OPS_WEBHOOK',
+        scope: 'all-repos',
+      },
+    ],
+  },
+  {
+    category: 'Security & Compliance',
+    channels: [
+      {
+        name: 'security-alerts',
+        topic: 'Cross-org security fixes, SAST scan results, and dependency audit alerts',
+        webhookName: 'Org Security Bot',
+        githubSecret: 'DISCORD_SECURITY_WEBHOOK',
+        scope: 'all-repos',
       },
     ],
   },
 ];
+
+export function sanitizeSlug(input) {
+  return String(input || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Parses `--project <slug>[:owner/repo[:Display Name]]` flags (or falls back to DEFAULT_ORG_PROJECTS).
+ */
+export function parseProjectSpecs(argv = []) {
+  const defaultsBySlug = new Map(DEFAULT_ORG_PROJECTS.map((p) => [p.slug, p]));
+  const specs = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--project' && argv[i + 1]) {
+      const parts = argv[++i].split(':');
+      const rawSlug = parts[0] || '';
+      const repo = parts[1]?.trim() || null;
+      const customName = parts[2]?.trim() || null;
+      const slug = sanitizeSlug(rawSlug);
+      if (slug) {
+        const known = defaultsBySlug.get(slug);
+        const displayName =
+          customName ||
+          known?.name ||
+          rawSlug
+            .trim()
+            .split(/[-_\s]+/)
+            .filter(Boolean)
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+        specs.push({
+          ...(known || {}),
+          slug,
+          name: displayName || slug,
+          repo: repo ?? known?.repo ?? null,
+        });
+      }
+    }
+  }
+  return specs.length > 0 ? specs : DEFAULT_ORG_PROJECTS;
+}
+
+export function buildOrgBlueprint(projects = DEFAULT_ORG_PROJECTS, options = {}) {
+  const includeOrgChannels = !options.projectOnly;
+  const blueprint = includeOrgChannels
+    ? ORG_SHARED_BLUEPRINT.map((g) => ({
+        category: g.category,
+        channels: g.channels.map((c) => ({ ...c })),
+      }))
+    : [];
+
+  for (const proj of projects) {
+    const slug = sanitizeSlug(proj.slug);
+    const name = proj.name || slug;
+    const repo = proj.repo || null;
+    if (!slug) continue;
+
+    blueprint.push({
+      category: `Project: ${name}`,
+      channels: [
+        {
+          name: `${slug}-dev`,
+          topic: `${name} dev CI builds and staging deploys${proj.devUrl ? ` (${proj.devUrl})` : ''}`,
+          webhookName: `${name} Dev CI`,
+          githubSecret: 'DISCORD_DEV_WEBHOOK',
+          repo,
+        },
+        {
+          name: `${slug}-prod`,
+          topic: `${name} production builds and live releases${proj.prodUrl ? ` (${proj.prodUrl})` : ''}`,
+          webhookName: `${name} Prod CI`,
+          githubSecret: 'DISCORD_PROD_WEBHOOK',
+          repo,
+        },
+        {
+          name: `${slug}-issues`,
+          topic: `${name} bug reports, feature tickets, and issue triage${repo ? ` (${repo})` : ''}`,
+          webhookName: `${name} GitHub Issues`,
+          githubEvents: ['issues', 'issue_comment'],
+          repo,
+        },
+        {
+          name: `${slug}-prs`,
+          topic: `${name} pull requests, reviews, and merges${repo ? ` (${repo})` : ''}`,
+          webhookName: `${name} GitHub PRs`,
+          githubEvents: ['pull_request', 'pull_request_review'],
+          repo,
+        },
+        {
+          name: `${slug}-general`,
+          topic: `${name} project engineering and design discussion`,
+        },
+      ],
+    });
+  }
+
+  return blueprint;
+}
+
+export const DISCORD_BLUEPRINT = buildOrgBlueprint(DEFAULT_ORG_PROJECTS);
 
 export function maskWebhookUrl(url) {
   if (!url) return '';
@@ -109,6 +204,8 @@ export function planDiscordChannels(existingChannels, blueprint = DISCORD_BLUEPR
         webhookName: channel.webhookName ?? null,
         githubSecret: channel.githubSecret ?? null,
         githubEvents: channel.githubEvents ?? null,
+        repo: channel.repo ?? null,
+        scope: channel.scope ?? 'project',
       });
     }
   }
@@ -122,7 +219,7 @@ async function discordRequest(method, path, token, body) {
     headers: {
       Authorization: `Bot ${token}`,
       'Content-Type': 'application/json',
-      'User-Agent': 'OpenScript-Org-Setup/1.0',
+      'User-Agent': 'OpenScript-Org-Setup/2.0',
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -160,7 +257,7 @@ function setGitHubSecret(repo, secretName, secretValue) {
     encoding: 'utf-8',
   });
   if (result.status !== 0) {
-    throw new Error(`gh secret set ${secretName} failed: ${result.stderr || result.stdout}`);
+    throw new Error(`gh secret set ${secretName} (${repo}) failed: ${result.stderr || result.stdout}`);
   }
 }
 
@@ -202,15 +299,14 @@ function ensureGitHubWebhook(repo, discordWebhookUrl, events) {
 export async function main(argv = process.argv.slice(2)) {
   const isDryRun = argv.includes('--dry-run');
   const syncGitHub = argv.includes('--sync-github');
-  const repoArgIdx = argv.indexOf('--repo');
-  const repo =
-    repoArgIdx !== -1 && argv[repoArgIdx + 1]
-      ? argv[repoArgIdx + 1]
-      : process.env.GITHUB_REPOSITORY || 'Gouravsiddoju/OpenScript';
+  const projectOnly = argv.includes('--project-only');
+  const projects = parseProjectSpecs(argv);
+  const blueprint = buildOrgBlueprint(projects, { projectOnly });
+  const configuredRepos = Array.from(new Set(projects.map((p) => p.repo).filter(Boolean)));
 
   if (isDryRun) {
-    const plan = planDiscordChannels([]);
-    console.log('[setup-discord] Dry-run plan (no API calls executed):');
+    const plan = planDiscordChannels([], blueprint);
+    console.log('[setup-discord] Dry-run org plan (no API calls executed):');
     for (const item of plan) {
       if (item.kind === 'category') {
         console.log(`  [Category] ${item.name}`);
@@ -218,13 +314,14 @@ export async function main(argv = process.argv.slice(2)) {
         const extra = [
           item.githubSecret ? `secret=${item.githubSecret}` : null,
           item.githubEvents ? `gh-events=${item.githubEvents.join(',')}` : null,
+          item.repo ? `repo=${item.repo}` : item.scope === 'all-repos' ? `repos=${configuredRepos.join(',') || 'none'}` : null,
         ]
           .filter(Boolean)
           .join(' ');
         console.log(`    #${item.name} ${extra ? `(${extra})` : ''}`);
       }
     }
-    return { dryRun: true, plan };
+    return { dryRun: true, plan, projects };
   }
 
   const token = process.env.DISCORD_BOT_TOKEN?.trim();
@@ -238,7 +335,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   const existingChannels = await discordRequest('GET', `/guilds/${guildId}/channels`, token);
-  const plan = planDiscordChannels(existingChannels);
+  const plan = planDiscordChannels(existingChannels, blueprint);
   const categoryIds = new Map();
   const provisionedWebhooks = [];
 
@@ -280,30 +377,36 @@ export async function main(argv = process.argv.slice(2)) {
         webhookUrl,
         githubSecret: item.githubSecret,
         githubEvents: item.githubEvents,
+        repo: item.repo,
       });
 
+      const targetRepos =
+        item.scope === 'all-repos' ? configuredRepos : item.repo ? [item.repo] : [];
+
       if (syncGitHub && item.githubSecret) {
-        setGitHubSecret(repo, item.githubSecret, webhookUrl);
-        console.log(`Synced GitHub Actions secret ${item.githubSecret} (${maskWebhookUrl(webhookUrl)})`);
+        for (const repo of targetRepos) {
+          setGitHubSecret(repo, item.githubSecret, webhookUrl);
+          console.log(`Synced GitHub secret ${item.githubSecret} on ${repo} (${maskWebhookUrl(webhookUrl)})`);
+        }
       }
 
-      if (syncGitHub && item.githubEvents?.length) {
-        const hookResult = ensureGitHubWebhook(repo, webhookUrl, item.githubEvents);
+      if (syncGitHub && item.githubEvents?.length && item.repo) {
+        const hookResult = ensureGitHubWebhook(item.repo, webhookUrl, item.githubEvents);
         console.log(
-          `GitHub webhook (${hookResult.status}) -> #${item.name} for [${item.githubEvents.join(', ')}]`
+          `GitHub webhook (${hookResult.status}) on ${item.repo} -> #${item.name} [${item.githubEvents.join(', ')}]`
         );
       }
     }
   }
 
   if (!syncGitHub && provisionedWebhooks.length > 0) {
-    console.log('\nProvisioned webhooks (re-run with --sync-github to auto-configure GitHub):');
+    console.log('\nProvisioned webhooks (re-run with --sync-github to auto-configure GitHub repos):');
     for (const wh of provisionedWebhooks) {
       console.log(`  #${wh.channel}: ${maskWebhookUrl(wh.webhookUrl)}`);
     }
   }
 
-  return { dryRun: false, webhooksCount: provisionedWebhooks.length };
+  return { dryRun: false, webhooksCount: provisionedWebhooks.length, projects };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

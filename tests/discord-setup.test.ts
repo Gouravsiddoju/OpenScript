@@ -1,36 +1,83 @@
 import { describe, it, expect } from 'vitest';
 import {
   DISCORD_BLUEPRINT,
+  buildOrgBlueprint,
+  parseProjectSpecs,
   maskWebhookUrl,
   planDiscordChannels,
   main,
 } from '../scripts/setup-discord.mjs';
 
 describe('Organization Discord Provisioning Script (scripts/setup-discord.mjs)', () => {
-  it('defines Engineering & Releases, Tracking & Security, and Team categories with core channels', () => {
+  it('defines org-wide shared categories alongside per-project channels', () => {
+    const categories = DISCORD_BLUEPRINT.map((g) => g.category);
+    expect(categories).toEqual([
+      'Organization',
+      'Security & Compliance',
+      'Project: OpenScript',
+    ]);
+
     const channelNames = DISCORD_BLUEPRINT.flatMap((g) => g.channels.map((c) => c.name));
     expect(channelNames).toEqual(
-      expect.arrayContaining(['dev', 'prod', 'issues', 'prs', 'security-alerts', 'general', 'standup'])
+      expect.arrayContaining([
+        'announcements',
+        'general',
+        'standup',
+        'ops-incidents',
+        'security-alerts',
+        'openscript-dev',
+        'openscript-prod',
+        'openscript-issues',
+        'openscript-prs',
+        'openscript-general',
+      ])
     );
+  });
+
+  it('builds isolated categories/channels for multiple organization projects', () => {
+    const specs = parseProjectSpecs([
+      '--project',
+      'openscript:Gouravsiddoju/OpenScript',
+      '--project',
+      'ssn-pictures:Gouravsiddoju/ssn-pictures',
+    ]);
+    const blueprint = buildOrgBlueprint(specs);
+
+    const categories = blueprint.map((g) => g.category);
+    expect(categories).toContain('Organization');
+    expect(categories).toContain('Security & Compliance');
+    expect(categories).toContain('Project: OpenScript');
+    expect(categories).toContain('Project: Ssn Pictures');
+
+    const channels = blueprint.flatMap((g) => g.channels);
+    const ssnDev = channels.find((c) => c.name === 'ssn-pictures-dev');
+    const ssnIssues = channels.find((c) => c.name === 'ssn-pictures-issues');
+    const orgSec = channels.find((c) => c.name === 'security-alerts');
+
+    expect(ssnDev?.repo).toBe('Gouravsiddoju/ssn-pictures');
+    expect(ssnDev?.githubSecret).toBe('DISCORD_DEV_WEBHOOK');
+    expect(ssnIssues?.githubEvents).toEqual(['issues', 'issue_comment']);
+    expect(orgSec?.scope).toBe('all-repos');
   });
 
   it('plans categories and channels idempotently by reusing matching existing Discord channels', () => {
     const existing = [
-      { id: 'cat-eng', type: 4, name: 'Engineering & Releases' },
-      { id: 'ch-dev', type: 0, parent_id: 'cat-eng', name: 'dev' },
-      { id: 'ch-issues', type: 0, parent_id: 'other', name: 'issues' },
+      { id: 'cat-org', type: 4, name: 'Organization' },
+      { id: 'cat-os', type: 4, name: 'Project: OpenScript' },
+      { id: 'ch-dev', type: 0, parent_id: 'cat-os', name: 'openscript-dev' },
+      { id: 'ch-sec', type: 0, parent_id: 'other', name: 'security-alerts' },
     ];
 
     const plan = planDiscordChannels(existing);
-    const engCat = plan.find((item) => item.kind === 'category' && item.name === 'Engineering & Releases');
-    const devCh = plan.find((item) => item.kind === 'channel' && item.name === 'dev');
-    const prodCh = plan.find((item) => item.kind === 'channel' && item.name === 'prod');
-    const issuesCh = plan.find((item) => item.kind === 'channel' && item.name === 'issues');
+    const orgCat = plan.find((item) => item.kind === 'category' && item.name === 'Organization');
+    const devCh = plan.find((item) => item.kind === 'channel' && item.name === 'openscript-dev');
+    const prodCh = plan.find((item) => item.kind === 'channel' && item.name === 'openscript-prod');
+    const secCh = plan.find((item) => item.kind === 'channel' && item.name === 'security-alerts');
 
-    expect(engCat?.existingId).toBe('cat-eng');
+    expect(orgCat?.existingId).toBe('cat-org');
     expect(devCh?.existingId).toBe('ch-dev');
     expect(prodCh?.existingId).toBeNull();
-    expect(issuesCh?.existingId).toBe('ch-issues');
+    expect(secCh?.existingId).toBe('ch-sec');
   });
 
   it('redacts webhook secrets cleanly when logging masked URLs', () => {
@@ -42,9 +89,16 @@ describe('Organization Discord Provisioning Script (scripts/setup-discord.mjs)',
     ).toBe('https://discord.com/api/v10/webhooks/123456789/***REDACTED***/github');
   });
 
-  it('supports --dry-run preview without requiring DISCORD_BOT_TOKEN', async () => {
-    const result = await main(['--dry-run']);
+  it('supports --dry-run preview with multi-project flags without requiring DISCORD_BOT_TOKEN', async () => {
+    const result = await main([
+      '--dry-run',
+      '--project',
+      'openscript:Gouravsiddoju/OpenScript',
+      '--project',
+      'ssn-pictures:Gouravsiddoju/ssn-pictures',
+    ]);
     expect(result.dryRun).toBe(true);
-    expect(result.plan?.length).toBeGreaterThan(0);
+    expect(result.projects).toHaveLength(2);
+    expect(result.plan?.some((p) => p.name === 'ssn-pictures-prs')).toBe(true);
   });
 });

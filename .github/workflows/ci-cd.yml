@@ -64,7 +64,7 @@ jobs:
             exit 0
           fi
           jq -n \
-            --arg title "CI Validation Failed (${GITHUB_REF_NAME})" \
+            --arg title "[${GITHUB_REPOSITORY}] CI Validation Failed (${GITHUB_REF_NAME})" \
             --arg desc "Commit \`${GITHUB_SHA:0:7}\` by **${GITHUB_ACTOR}** failed build/test validation." \
             --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             '{embeds:[{title:$title,description:$desc,url:$url,color:15158332}]}' \
@@ -100,7 +100,7 @@ jobs:
           COLOR=3066993
           if [ "$STATUS" != "success" ]; then COLOR=15158332; fi
           jq -n \
-            --arg title "Dev Deploy ($STATUS)" \
+            --arg title "[${GITHUB_REPOSITORY}] Dev Deploy ($STATUS)" \
             --arg desc "Branch \`dev\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://dev-openscript.ssnpictures.in" \
             --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             --argjson color "$COLOR" \
@@ -137,7 +137,7 @@ jobs:
           COLOR=3066993
           if [ "$STATUS" != "success" ]; then COLOR=15158332; fi
           jq -n \
-            --arg title "Production Deploy ($STATUS)" \
+            --arg title "[${GITHUB_REPOSITORY}] Production Deploy ($STATUS)" \
             --arg desc "Branch \`release\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://openscript.ssnpictures.in" \
             --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             --argjson color "$COLOR" \
