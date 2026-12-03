@@ -1,0 +1,40 @@
+name: Discord Curated PR Notifications
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - release
+    types:
+      - opened
+      - ready_for_review
+      - reopened
+      - closed
+  pull_request_review:
+    types:
+      - submitted
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify-discord-pr:
+    name: Post Curated PR Alert (#openscript-prs)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Post Curated PR Embed
+        env:
+          DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_MAINTAINERS: ${{ secrets.DISCORD_ROLE_MAINTAINERS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+        run: node scripts/discord-digest.mjs --mode pr-event

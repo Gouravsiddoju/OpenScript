@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatIstTimestamp,
+  parseDiscordUserMap,
+  formatGithubPerson,
   groupOpenIssuesByAssignee,
   buildOpenPrsEmbed,
   buildAssignedIssuesEmbed,
   extractFailedJobsAndSteps,
+  extractLogFailureSnippet,
   buildDevOpsFailureEmbed,
+  buildCuratedPrEventEmbed,
+  parsePnpmAuditAdvisories,
+  buildSecurityAuditEmbed,
+  buildReleaseNotesEmbed,
+  buildStandupEmbed,
   main,
 } from '../scripts/discord-digest.mjs';
 
@@ -179,6 +187,117 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
         completedAt: '2026-12-03T10:12:00.000Z',
       },
     ]);
+  });
+
+  it('extracts ANSI-stripped error snippet from failed CI job logs', () => {
+    const rawLog = [
+      '2026-12-03T10:15:00.000Z Installing packages...',
+      '2026-12-03T10:15:02.000Z \x1b[31mError: Process completed with exit code 1\x1b[0m',
+      '2026-12-03T10:15:03.000Z FAIL tests/foo.test.ts',
+    ].join('\n');
+    const snippet = extractLogFailureSnippet(rawLog);
+    expect(snippet).toContain('Error: Process completed with exit code 1');
+    expect(snippet).toContain('FAIL tests/foo.test.ts');
+    expect(snippet).not.toContain('\x1b[31m');
+  });
+
+  it('maps GitHub handles to Discord mentions and flags stale PRs older than 48h', () => {
+    const userMap = parseDiscordUserMap(JSON.stringify({ Gouravsiddoju: '123456789' }));
+    expect(formatGithubPerson('gouravsiddoju', userMap)).toBe('<@123456789> (@gouravsiddoju)');
+
+    const embed = buildOpenPrsEmbed(
+      [
+        {
+          number: 150,
+          title: 'Stale PR needing review',
+          html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/150',
+          state: 'open',
+          draft: false,
+          updated_at: '2026-11-30T00:00:00.000Z',
+          head: { ref: 'feat/old' },
+          base: { ref: 'dev' },
+          user: { login: 'Gouravsiddoju' },
+        },
+      ],
+      { repo: 'Gouravsiddoju/OpenScript', timestamp: '2026-12-03T10:00:00.000Z', userMap }
+    );
+    expect(embed.staleCount).toBe(1);
+    expect(embed.title).toContain('1 stale');
+    expect(embed.description).toContain('<@123456789>');
+    expect(embed.description).toContain('STALE');
+  });
+
+  it('curates PR events by suppressing draft opens and formatting merges & reviews', () => {
+    const draftOpen = buildCuratedPrEventEmbed({
+      eventName: 'pull_request',
+      action: 'opened',
+      pr: { number: 151, draft: true, title: 'WIP', base: { ref: 'dev' }, head: { ref: 'feat/wip' } },
+    });
+    expect(draftOpen).toBeNull();
+
+    const readyPr = buildCuratedPrEventEmbed({
+      eventName: 'pull_request',
+      action: 'ready_for_review',
+      pr: {
+        number: 151,
+        draft: false,
+        title: 'Add beat board export',
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/151',
+        head: { ref: 'feat/export' },
+        base: { ref: 'dev' },
+        user: { login: 'poshalanavateja' },
+        changed_files: 4,
+        additions: 120,
+        deletions: 12,
+      },
+    });
+    expect(readyPr?.shouldPingMaintainers).toBe(true);
+    expect(readyPr?.embed.title).toContain('Ready for Review #151');
+
+    const emptyComment = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: { number: 151, title: 'Add beat board export', base: { ref: 'dev' } },
+      review: { state: 'commented', body: '   ', user: { login: 'Gouravsiddoju' } },
+    });
+    expect(emptyComment).toBeNull();
+  });
+
+  it('filters high/critical pnpm audit advisories and builds release notes & standup embeds', () => {
+    const advisories = parsePnpmAuditAdvisories({
+      advisories: {
+        a1: { id: 1, module_name: 'low-pkg', severity: 'low', title: 'Minor' },
+        a2: {
+          id: 2,
+          module_name: 'crit-pkg',
+          severity: 'critical',
+          title: 'RCE',
+          patched_versions: '>=2.0.0',
+          url: 'https://github.com/advisories/GHSA-1',
+        },
+      },
+    });
+    expect(advisories).toHaveLength(1);
+    const secEmbed = buildSecurityAuditEmbed(advisories);
+    expect(secEmbed?.title).toContain('1 Critical');
+    expect(secEmbed?.description).toContain('crit-pkg');
+
+    const relEmbed = buildReleaseNotesEmbed({
+      tagOrRef: 'release',
+      commits: [
+        { commit: { message: 'feat(editor): add fountain export' }, author: { login: 'Gouravsiddoju' } },
+        { commit: { message: 'fix(api): prevent null crash' }, author: { login: 'poshalanavateja' } },
+      ],
+    });
+    expect(relEmbed.fields?.some((f) => f.name.includes('Features'))).toBe(true);
+    expect(relEmbed.fields?.some((f) => f.name.includes('Fixes'))).toBe(true);
+
+    const standupEmbed = buildStandupEmbed({
+      mergedLast24h: [{ number: 138, title: 'Fix script runner', html_url: 'https://github.com/x/138', user: { login: 'Gouravsiddoju' } }],
+      openIssues: [],
+    });
+    expect(standupEmbed.title).toContain('Daily Engineering Standup');
+    expect(standupEmbed.fields?.[0].value).toContain('#138');
   });
 
   it('runs --mode digest --dry-run cleanly without sending webhooks', async () => {

@@ -1,0 +1,42 @@
+name: Discord Security Alerts (#security-alerts)
+
+on:
+  push:
+    branches:
+      - dev
+      - release
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - '**/package.json'
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-dependencies:
+    name: Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Run pnpm audit & Notify #security-alerts on High/Critical
+        env:
+          DISCORD_SECURITY_WEBHOOK: ${{ secrets.DISCORD_SECURITY_WEBHOOK }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+        run: node scripts/discord-digest.mjs --mode security-audit
