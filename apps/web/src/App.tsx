@@ -3436,13 +3436,13 @@ export default function App() {
             </button>
 
             <div className="flex items-center gap-1.5 text-xs font-mono text-gray-400 min-w-0">
-              <button
-                onClick={() => setIsTitleModalOpen(true)}
-                className="text-gray-200 font-semibold hover:text-amber-400 transition-colors uppercase truncate max-w-[90px] sm:max-w-[130px] lg:max-w-[160px] shrink"
-                title="Click to edit Title Page"
+              <span
+                data-testid="header-breadcrumb-title"
+                className="text-gray-200 font-semibold uppercase truncate max-w-[90px] sm:max-w-[130px] lg:max-w-[160px] shrink select-none"
+                title={titleMetadata.title}
               >
                 {titleMetadata.title}
-              </button>
+              </span>
               <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden xl:inline shrink-0" />
               <span className="text-gray-400 hidden xl:inline truncate max-w-[110px] shrink-0">{scenes[0]?.slugline || 'No Scenes'}</span>
               <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden 2xl:inline shrink-0" />
