@@ -3,6 +3,7 @@ import worker, {
   verifyDiscordSignature,
   handleSlashCommand,
   runHealthSweepAndNotify,
+  runDailyWorkerDigest,
 } from '../workers/discord-ops/src/index.mjs';
 import { SLASH_COMMANDS } from '../scripts/register-discord-commands.mjs';
 
@@ -142,6 +143,85 @@ describe('Cloudflare Worker Discord Ops (workers/discord-ops/src/index.mjs)', ()
       await runHealthSweepAndNotify(env);
       expect(postedPayloads).toHaveLength(4);
       expect(postedPayloads[2].embeds[0].title).toContain('Recovered');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('posts daily PRs, assigned issues, and standup directly from Worker cron without release branch', async () => {
+    const kv = createMemoryKv();
+    await kv.put('discord-link:gouravsiddoju', '481463729888690179');
+    const posted = new Map();
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.includes('/pulls?state=open')) {
+        return new Response(
+          JSON.stringify([
+            {
+              number: 141,
+              title: 'Add export button',
+              html_url: 'https://github.com/r/141',
+              updated_at: '2026-12-03T10:00:00.000Z',
+              head: { ref: 'feat/btn' },
+              base: { ref: 'dev' },
+              user: { login: 'Gouravsiddoju' },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (u.includes('/issues?state=open')) {
+        return new Response(
+          JSON.stringify([
+            {
+              number: 120,
+              title: 'Fix header alignment',
+              html_url: 'https://github.com/r/120',
+              assignees: [{ login: 'Gouravsiddoju' }],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (u.includes('/pulls?state=closed')) {
+        return new Response(
+          JSON.stringify([
+            {
+              number: 140,
+              title: 'Merge ops suite',
+              html_url: 'https://github.com/r/140',
+              merged_at: '2026-12-03T10:45:00.000Z',
+              user: { login: 'Gouravsiddoju' },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (u.startsWith('https://discord.example/')) {
+        posted.set(u, JSON.parse(init.body));
+        return new Response(null, { status: 204 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    try {
+      const res = await runDailyWorkerDigest(
+        {
+          GITHUB_TOKEN: 'ghp_test',
+          GITHUB_REPO: 'Gouravsiddoju/OpenScript',
+          OPS_KV: kv,
+          DISCORD_PRS_WEBHOOK: 'https://discord.example/prs',
+          DISCORD_ISSUES_WEBHOOK: 'https://discord.example/issues',
+          DISCORD_STANDUP_WEBHOOK: 'https://discord.example/standup',
+        },
+        '2026-12-03T11:30:00.000Z'
+      );
+      expect(res).toEqual({ skipped: false, prsCount: 1, issuesCount: 1, merged24hCount: 1 });
+      expect(posted.get('https://discord.example/prs')?.embeds[0].description).toContain('<@481463729888690179>');
+      expect(posted.get('https://discord.example/issues')?.embeds[0].fields[0].name).toBe('@Gouravsiddoju (1)');
+      expect(posted.get('https://discord.example/standup')?.embeds[0].fields[0].value).toContain('#140');
     } finally {
       globalThis.fetch = originalFetch;
     }

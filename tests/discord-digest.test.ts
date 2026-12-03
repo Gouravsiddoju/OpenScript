@@ -300,6 +300,48 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     expect(standupEmbed.fields?.[0].value).toContain('#138');
   });
 
+  it('executes recovery-check end-to-end via githubFetch when previous CI run failed', async () => {
+    const posted = [];
+    const originalFetch = globalThis.fetch;
+    const prevToken = process.env.GITHUB_TOKEN;
+    const prevOps = process.env.DISCORD_OPS_WEBHOOK;
+    process.env.GITHUB_TOKEN = 'test-token';
+    process.env.DISCORD_OPS_WEBHOOK = 'https://discord.example/ops';
+
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.includes('/actions/workflows/ci-cd.yml/runs')) {
+        return new Response(
+          JSON.stringify({
+            workflow_runs: [
+              { id: 200, run_number: 20, conclusion: 'success', html_url: 'https://github.com/r/200' },
+              { id: 199, run_number: 19, conclusion: 'failure', html_url: 'https://github.com/r/199' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.startsWith('https://discord.example/ops')) {
+        posted.push(JSON.parse(init.body));
+        return new Response(null, { status: 204 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    try {
+      const result = await main(['--mode', 'recovery-check', '--run-id', '200', '--branch', 'dev']);
+      expect(result.recovered).toBe(true);
+      expect(posted).toHaveLength(1);
+      expect(posted[0].embeds[0].title).toContain('CI Recovered');
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevToken === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevToken;
+      if (prevOps === undefined) delete process.env.DISCORD_OPS_WEBHOOK;
+      else process.env.DISCORD_OPS_WEBHOOK = prevOps;
+    }
+  });
+
   it('runs --mode digest --dry-run cleanly without sending webhooks', async () => {
     const result = await main(['--mode', 'digest', '--dry-run']);
     expect(result.dryRun).toBe(true);
