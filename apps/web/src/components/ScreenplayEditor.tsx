@@ -6,6 +6,7 @@ import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
 import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
+import { seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
@@ -805,22 +806,21 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     hasSeededRef.current = false;
   }, [documentId]);
 
-  // Sync initial content when document loads cleanly, with fallback if collaborative WS cannot sync
+  // Sync initial content when document loads cleanly.
+  // In collaborative mode, wait strictly for confirmed Hocuspocus `synced` before seeding
+  // so Yjs never merges a premature client `setContent` with incoming `SyncStep2` state.
   useEffect(() => {
     if (!editor || !initialContent || editor.isDestroyed) return;
 
     if (ydoc && collabProvider) {
-      // In real-time collaboration, inspect Yjs fragment once synced or after a brief fallback timeout if WS is unavailable
       const seedIfEmpty = () => {
-        if (editor.isDestroyed) return;
-        const fragment = ydoc.getXmlFragment('default');
-        if (fragment && fragment.length === 0 && initialContent) {
-          console.log('[OpenScript Collab] Empty Yjs document detected. Seeding initialContent template into editor.');
-          hasSeededRef.current = true;
-          editor.commands.setContent(initialContent);
-        } else if (fragment && fragment.length > 0) {
-          hasSeededRef.current = true;
-        }
+        seedCollaborativeYdocIfEmpty({
+          editor,
+          ydoc,
+          collabProvider,
+          initialContent,
+          hasSeededRef,
+        });
       };
 
       if (collabProvider.isSynced) {
@@ -828,19 +828,11 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         return;
       }
 
-      if (typeof collabProvider.once === 'function') {
-        collabProvider.once('synced', seedIfEmpty);
-      } else {
-        collabProvider.on?.('synced', seedIfEmpty);
-      }
-      collabProvider.on?.('close', seedIfEmpty);
-      const fallbackTimer = window.setTimeout(seedIfEmpty, 350);
+      collabProvider.on?.('synced', seedIfEmpty);
 
       return () => {
-        window.clearTimeout(fallbackTimer);
         try {
           collabProvider.off?.('synced', seedIfEmpty);
-          collabProvider.off?.('close', seedIfEmpty);
         } catch {}
       };
     }

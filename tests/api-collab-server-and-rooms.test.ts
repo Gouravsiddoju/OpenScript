@@ -3,7 +3,7 @@ import { buildServer } from '../apps/api/src/server';
 import { FastifyInstance } from 'fastify';
 import { ResilientStore } from '../apps/api/src/services/store.service';
 import { AuthService } from '../apps/api/src/services/auth.service';
-import { createCollabServer, Y } from '../apps/api/src/collab/server';
+import { createCollabServer, seedYdocFromCanonicalContent, Y } from '../apps/api/src/collab/server';
 
 describe('Backend API: Collaboration Server & Real-time Rooms', () => {
   let server: FastifyInstance;
@@ -235,6 +235,44 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
 
       const loadedText = ydocTarget.getText('content').toString();
       expect(loadedText).toBe('FADE IN: Live collaborative screenplay text.');
+    });
+
+    it('deterministically seeds server Y.XmlFragment once from canonical content when yjsState is absent (#110)', async () => {
+      const collabServer = createCollabServer(3895);
+      const loadHook = (collabServer as any).configuration.onLoadDocument;
+      const docId = crypto.randomUUID();
+
+      await ResilientStore.saveDocument(
+        docId,
+        testProjectId,
+        'Server Seed Test',
+        {
+          schemaVersion: 2,
+          id: docId,
+          projectId: testProjectId,
+          revisionNumber: 1,
+          metadata: { title: 'Server Seed Test' },
+          content: [
+            { id: 'b1', type: 'sceneHeading', text: 'INT. MORNING - TEA STALL' },
+            { id: 'b2', type: 'sceneHeading', text: 'EXT. EVE' },
+          ],
+        },
+        0,
+        ownerId
+      );
+
+      const ydocLoaded = new Y.Doc();
+      await loadHook({ documentName: docId, document: ydocLoaded });
+
+      const frag = ydocLoaded.getXmlFragment('default');
+      expect(frag.length).toBe(2);
+
+      // Calling seedYdocFromCanonicalContent again on a non-empty fragment must be a no-op
+      const seededAgain = seedYdocFromCanonicalContent(ydocLoaded, [
+        { id: 'b1', type: 'sceneHeading', text: 'INT. MORNING - TEA STALL' },
+      ]);
+      expect(seededAgain).toBe(false);
+      expect(frag.length).toBe(2);
     });
   });
 });

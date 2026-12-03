@@ -255,7 +255,7 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
       expect(parsed.scriptHtml).toContain('INT. STUDIO LAB - NIGHT');
     });
 
-    it('contains non-blocking collaboration hydration fallback and stale Y.Doc reset protections in source', () => {
+    it('contains safe collaboration hydration and stale Y.Doc reset protections in source', () => {
       const editorSrc = fs.readFileSync(
         path.resolve(__dirname, '../apps/web/src/components/ScreenplayEditor.tsx'),
         'utf-8'
@@ -269,9 +269,9 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
         'utf-8'
       );
 
-      expect(editorSrc).toContain('window.setTimeout(seedIfEmpty, 350)');
-      expect(editorSrc).toContain("collabProvider.on?.('close', seedIfEmpty)");
-      expect(appSrc).toContain('!collabProvider.isSynced');
+      expect(editorSrc).toContain('seedCollaborativeYdocIfEmpty');
+      expect(editorSrc).toContain("collabProvider.on?.('synced', seedIfEmpty)");
+      expect(appSrc).toContain('canApplyRestContentToEditor');
       expect(appSrc).toContain('patchDocumentWithRetry');
       expect(appSrc).toContain('lastSavedFountainRef.current = \'\'');
       expect(modalSrc).toContain('Parsing screenplay file...');

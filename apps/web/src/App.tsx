@@ -41,6 +41,7 @@ import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersRoom';
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
+import { canApplyRestContentToEditor } from './utils/collabHydration';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -1310,6 +1311,10 @@ export default function App() {
   const [livePeers, setLivePeers] = useState<LivePresence[]>([]);
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [collabProvider, setCollabProvider] = useState<HocuspocusProvider | null>(null);
+  const ydocRef = useRef<Y.Doc | null>(ydoc);
+  ydocRef.current = ydoc;
+  const collabProviderRef = useRef<HocuspocusProvider | null>(collabProvider);
+  collabProviderRef.current = collabProvider;
   const [awarenessPeers, setAwarenessPeers] = useState<LiveAwarenessPeer[]>([]);
 
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
@@ -1317,6 +1322,7 @@ export default function App() {
     if (!documentId || !authToken) return;
 
     const doc = new Y.Doc();
+    ydocRef.current = doc;
     setYdoc(doc);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -1345,6 +1351,7 @@ export default function App() {
       },
     });
 
+    collabProviderRef.current = provider;
     setCollabProvider(provider);
 
     const updateAwareness = () => {
@@ -1386,6 +1393,8 @@ export default function App() {
     return () => {
       provider.destroy();
       doc.destroy();
+      collabProviderRef.current = null;
+      ydocRef.current = null;
       setCollabProvider(null);
       setYdoc(null);
     };
@@ -2063,8 +2072,17 @@ export default function App() {
               const newHtml = fountainToHtml(sFountain);
               setFountainText(sFountain);
               setScriptHtml(newHtml);
-              // Only reset editor content if local draft was truly blank, preserving writer's cursor and scroll on refresh
-              if (isLocalBlank && editorInstance && (!ydoc || !collabProvider || !collabProvider.isSynced)) {
+              // Only reset editor content in standalone mode; when collab is active, Yjs synced state is authoritative
+              if (
+                isLocalBlank &&
+                editorInstance &&
+                canApplyRestContentToEditor({
+                  hasEditor: Boolean(editorInstance),
+                  ydoc: ydocRef.current,
+                  collabProvider: collabProviderRef.current,
+                  hasAuthToken: Boolean(authToken),
+                })
+              ) {
                 editorInstance.commands.setContent(newHtml);
               }
               if (serverDoc.contentJson.metadata) {
@@ -2172,7 +2190,15 @@ export default function App() {
                 setFountainText(sFountain);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = sFountain;
-                if (editorInstance && (!ydoc || !collabProvider || !collabProvider.isSynced)) {
+                if (
+                  editorInstance &&
+                  canApplyRestContentToEditor({
+                    hasEditor: Boolean(editorInstance),
+                    ydoc: ydocRef.current,
+                    collabProvider: collabProviderRef.current,
+                    hasAuthToken: Boolean(authToken),
+                  })
+                ) {
                   editorInstance.commands.setContent(newHtml);
                 }
                 setRevisionNumber(serverRev);
@@ -2189,7 +2215,15 @@ export default function App() {
                 const newHtml = fountainToHtml(cleanMerged);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = cleanMerged;
-                if (editorInstance && (!collabProvider || !collabProvider.isSynced)) {
+                if (
+                  editorInstance &&
+                  canApplyRestContentToEditor({
+                    hasEditor: Boolean(editorInstance),
+                    ydoc: ydocRef.current,
+                    collabProvider: collabProviderRef.current,
+                    hasAuthToken: Boolean(authToken),
+                  })
+                ) {
                   editorInstance.commands.setContent(newHtml);
                 }
                 setRevisionNumber(serverRev);

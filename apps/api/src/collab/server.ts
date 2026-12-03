@@ -6,6 +6,49 @@ import { AuthService } from '../services/auth.service';
 
 const SANDBOX_DOC_ID = '00000000-0000-0000-0000-000000000000';
 const READ_ONLY_ROLES = new Set(['reader', 'commenter', 'guest']);
+const SCREENPLAY_NODE_TYPES = new Set([
+  'sceneHeading',
+  'action',
+  'character',
+  'dialogue',
+  'parenthetical',
+  'transition',
+  'shot',
+]);
+
+/**
+ * Populates an empty server Y.Doc `default` XmlFragment deterministically from
+ * canonical REST `contentJson.content` blocks when `yjsState` does not exist yet,
+ * preventing concurrent clients from racing to seed the initial script.
+ */
+export function seedYdocFromCanonicalContent(ydoc: Y.Doc, content: unknown[]): boolean {
+  if (!Array.isArray(content) || content.length === 0) return false;
+  const fragment = ydoc.getXmlFragment('default');
+  if (fragment.length > 0) return false;
+
+  ydoc.transact(() => {
+    const elements = content.map((rawBlock: any) => {
+      const nodeType =
+        typeof rawBlock?.type === 'string' && SCREENPLAY_NODE_TYPES.has(rawBlock.type)
+          ? rawBlock.type
+          : 'action';
+      const el = new Y.XmlElement(nodeType);
+      if (rawBlock?.attrs?.sceneNumber != null) {
+        el.setAttribute('sceneNumber', String(rawBlock.attrs.sceneNumber));
+      }
+      const textContent = typeof rawBlock?.text === 'string' ? rawBlock.text : '';
+      if (textContent.length > 0) {
+        const textNode = new Y.XmlText();
+        textNode.insert(0, textContent);
+        el.insert(0, [textNode]);
+      }
+      return el;
+    });
+    fragment.insert(0, elements);
+  });
+
+  return true;
+}
 
 export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 3002) {
   const collabServer = new Server({
@@ -79,6 +122,8 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
           const binary = Buffer.from((doc as any).yjsState, 'base64');
           Y.applyUpdate(ydoc, binary);
           console.log(`[CollabServer] Loaded Yjs state for doc ${documentName} (${binary.length} bytes)`);
+        } else if (doc && Array.isArray((doc as any).contentJson?.content)) {
+          seedYdocFromCanonicalContent(ydoc, (doc as any).contentJson.content);
         }
       } catch (err) {
         console.error(`[CollabServer] Error loading document ${documentName}:`, err);
