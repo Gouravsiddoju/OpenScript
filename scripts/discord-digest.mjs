@@ -531,6 +531,19 @@ export function buildStandupEmbed({
   };
 }
 
+async function githubFetch(path, token) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'OpenScript-Discord-Ops/1.0',
+  };
+  if (token) headers.Authorization = `Bearer ${String(token).trim()}`;
+  const res = await fetch(`${GITHUB_API_BASE}${path}`, { headers });
+  if (!res.ok) {
+    throw new Error(`GitHub API GET ${path} failed (${res.status}): ${await res.text()}`);
+  }
+  return res.json();
+}
+
 async function fetchFailedStepLogSnippet(repo, jobId, token) {
   if (!jobId || !token) return '';
   try {

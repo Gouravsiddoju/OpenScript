@@ -112,7 +112,7 @@ async function githubFetch(path, token, init = {}) {
     'User-Agent': 'OpenScript-Cloudflare-Worker/1.0',
     ...(init.headers || {}),
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Authorization = `Bearer ${String(token).trim()}`;
   const res = await fetch(`${GITHUB_API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -428,6 +428,112 @@ export async function handleSlashCommand(interaction, env) {
   };
 }
 
+export async function runDailyWorkerDigest(env, nowIso = new Date().toISOString()) {
+  if (!env.GITHUB_TOKEN) return { skipped: true, reason: 'missing GITHUB_TOKEN' };
+  const repo = env.GITHUB_REPO || 'Gouravsiddoju/OpenScript';
+  const sinceMs = new Date(nowIso).getTime() - 24 * 60 * 60 * 1000;
+
+  const [prs, rawIssues, closedPrs] = await Promise.all([
+    githubFetch(`/repos/${repo}/pulls?state=open&per_page=100`, env.GITHUB_TOKEN),
+    githubFetch(`/repos/${repo}/issues?state=open&per_page=100`, env.GITHUB_TOKEN),
+    githubFetch(`/repos/${repo}/pulls?state=closed&base=dev&sort=updated&direction=desc&per_page=30`, env.GITHUB_TOKEN),
+  ]);
+
+  const openIssues = rawIssues.filter((i) => !i.pull_request);
+  const nowMs = new Date(nowIso).getTime();
+  let staleCount = 0;
+
+  const prLines = await Promise.all(
+    prs.slice(0, 20).map(async (pr) => {
+      const ageHrs = Math.floor((nowMs - new Date(pr.updated_at || pr.created_at || nowIso).getTime()) / 3600000);
+      const isStale = !pr.draft && ageHrs >= STALE_PR_HOURS;
+      if (isStale) staleCount += 1;
+      const staleBadge = isStale ? ` ⏰ \`STALE (${Math.max(2, Math.floor(ageHrs / 24))}d)\`` : '';
+      const draftBadge = pr.draft ? ' `[DRAFT]`' : '';
+      const author = await resolveDiscordMention(env.OPS_KV, pr.user?.login);
+      return `• **[#${pr.number}](${pr.html_url})** ${pr.title}${draftBadge}${staleBadge}\n  \`${pr.head?.ref}\` → \`${pr.base?.ref}\` · ${author}`;
+    })
+  );
+
+  const prEmbed = {
+    title: `[${repo}] Open Pull Requests (${prs.length}${staleCount ? ` · ${staleCount} stale` : ''})`,
+    description: prs.length ? prLines.join('\n').slice(0, 3900) : 'No open pull requests awaiting review right now.',
+    url: `https://github.com/${repo}/pulls`,
+    color: staleCount > 0 ? COLOR_RED : prs.length ? COLOR_AMBER : COLOR_GREEN,
+    timestamp: nowIso,
+  };
+
+  const byAssignee = new Map();
+  for (const issue of openIssues) {
+    const owners = issue.assignees?.length ? issue.assignees.map((a) => a.login) : ['Unassigned'];
+    for (const owner of owners) {
+      if (!byAssignee.has(owner)) byAssignee.set(owner, []);
+      byAssignee.get(owner).push(issue);
+    }
+  }
+  const issueFields = Array.from(byAssignee.entries())
+    .sort(([a], [b]) => (a === 'Unassigned' ? 1 : b === 'Unassigned' ? -1 : a.localeCompare(b)))
+    .slice(0, 20)
+    .map(([owner, list]) => ({
+      name: owner === 'Unassigned' ? `Unassigned (${list.length})` : `@${owner} (${list.length})`,
+      value: list
+        .slice(0, 8)
+        .map((i) => `• [#${i.number}](${i.html_url}) ${i.title}`)
+        .join('\n')
+        .slice(0, 950),
+      inline: false,
+    }));
+
+  const issueEmbed = {
+    title: `[${repo}] Daily Open Issues by Assignee (${openIssues.length})`,
+    description: openIssues.length === 0 ? 'Zero open issues remaining!' : undefined,
+    url: `https://github.com/${repo}/issues`,
+    color: openIssues.length === 0 ? COLOR_GREEN : COLOR_INFO,
+    fields: issueFields.length ? issueFields : undefined,
+    timestamp: nowIso,
+  };
+
+  const merged24h = closedPrs.filter((p) => p.merged_at && new Date(p.merged_at).getTime() >= sinceMs);
+  const standupEmbed = {
+    title: `☀️ [${repo}] Daily Engineering Standup`,
+    url: `https://github.com/${repo}/pulls`,
+    color: COLOR_INFO,
+    fields: [
+      {
+        name: 'Merged to `dev` (Last 24h)',
+        value: merged24h.length
+          ? merged24h.slice(0, 10).map((p) => `• [#${p.number}](${p.html_url}) ${p.title} (@${p.user?.login})`).join('\n').slice(0, 950)
+          : '• No PRs merged into `dev` in the last 24h.',
+        inline: false,
+      },
+      ...issueFields.slice(0, 8),
+    ],
+    timestamp: nowIso,
+  };
+
+  const post = async (url, payload) => {
+    if (!url) return false;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return r.ok;
+  };
+
+  const maintPing = staleCount > 0 && env.DISCORD_ROLE_MAINTAINERS ? `<@&${env.DISCORD_ROLE_MAINTAINERS}>` : undefined;
+  await Promise.all([
+    post(env.DISCORD_PRS_WEBHOOK, { ...(maintPing ? { content: maintPing } : {}), embeds: [prEmbed] }),
+    post(env.DISCORD_ISSUES_WEBHOOK, { embeds: [issueEmbed] }),
+    post(env.DISCORD_STANDUP_WEBHOOK, {
+      ...(env.DISCORD_ROLE_DEVS ? { content: `<@&${env.DISCORD_ROLE_DEVS}>` } : {}),
+      embeds: [standupEmbed],
+    }),
+  ]);
+
+  return { skipped: false, prsCount: prs.length, issuesCount: openIssues.length, merged24hCount: merged24h.length };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -479,19 +585,10 @@ export default {
   async scheduled(controller, env, ctx) {
     const cron = controller.cron || '';
     if (cron === '0 4 * * *' && env.GITHUB_TOKEN) {
-      const repo = env.GITHUB_REPO || 'Gouravsiddoju/OpenScript';
       ctx.waitUntil(
-        (async () => {
-          for (const mode of ['digest', 'standup']) {
-            await githubFetch(`/repos/${repo}/actions/workflows/discord-ops.yml/dispatches`, env.GITHUB_TOKEN, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ref: 'dev', inputs: { mode } }),
-            }).catch((err) => {
-              console.error(JSON.stringify({ event: 'cron_dispatch_error', mode, error: err.message }));
-            });
-          }
-        })()
+        runDailyWorkerDigest(env).catch((err) => {
+          console.error(JSON.stringify({ event: 'cron_digest_error', error: err.message }));
+        })
       );
     }
     ctx.waitUntil(
