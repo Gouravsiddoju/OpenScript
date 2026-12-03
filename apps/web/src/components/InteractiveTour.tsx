@@ -54,11 +54,11 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     selector: '[data-tour="header-actions"]',
-    title: 'Import, Export & Cloud Sync',
+    title: 'Export, Local Save & Cloud Sync',
     badge: 'Production',
     icon: Cloud,
     description:
-      'Import Final Draft (.fdx), PDF, and Fountain files. Export production PDFs or Final Draft files, and manage cloud snapshots seamlessly.',
+      'Export production PDFs, Final Draft (.fdx), or Fountain files, save directly to local disk, and manage cloud snapshots seamlessly.',
     tip: 'All changes are automatically synced to the cloud backend as you type.',
     preferredPosition: 'bottom',
   },

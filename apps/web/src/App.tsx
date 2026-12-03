@@ -59,7 +59,7 @@ import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
 import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
-import { htmlToBlocks, exportScreenplayPdf, saveScreenplayToLocalDisk } from './utils/exporter';
+import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
 import { createSafetyBackup, isFountainContentIdentical, smartMergeFountain, stripConflictMarkers } from './utils/conflictResolver';
@@ -2899,23 +2899,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleGlobalSaveKey);
   }, []);
 
-  const handleDownloadPdf = () => {
-    try {
-      const blocks = htmlToBlocks(scriptHtml);
-      exportScreenplayPdf({
-        blocks,
-        metadata: titleMetadata,
-        showWatermark: titleMetadata.showWatermark,
-        watermarkText: titleMetadata.watermarkText,
-        selectedActId,
-        sceneFolderMap,
-      });
-    } catch (err) {
-      console.error('PDF Export Error:', err);
-      handlePrintPdf();
-    }
-  };
-
   const handlePrintPdf = () => {
     if (activeMode !== 'screenplay') {
       setActiveMode('screenplay');
@@ -3540,31 +3523,11 @@ export default function App() {
                 </button>
               </div>
 
-              {/* 3. Export & File Cluster */}
+              {/* 3. Export & Local Save Cluster */}
               <div data-tour="header-actions" className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
-                <button
-                  onClick={() => {
-                    setDroppedImportFile(null);
-                    setIsImportModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
-                  title="Import screenplay from Final Draft, Scrivener, Highland, or text"
-                >
-                  <Upload className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span className="hidden lg:inline">Import</span>
-                </button>
-
-                <button
-                  onClick={() => setIsExportModalOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
-                  title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
-                >
-                  <Download className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span className="hidden lg:inline">Export</span>
-                </button>
-
                 {/* Save to Local Disk (Chromium File System Access / Native Disk Save) */}
                 <button
+                  type="button"
                   onClick={handleSaveToLocalDisk}
                   className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
                   title="Save directly to Local Disk (Ctrl+S / Chromium File System Access)"
@@ -3573,14 +3536,16 @@ export default function App() {
                   <span className="hidden 2xl:inline">Save Disk</span>
                 </button>
 
-                {/* Primary PDF Export Button */}
+                {/* Unified Export Button (PDF, FDX, Fountain, OpenScript) */}
                 <button
-                  onClick={handleDownloadPdf}
+                  type="button"
+                  data-testid="header-export-button"
+                  onClick={() => setIsExportModalOpen(true)}
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-md shadow-amber-500/20 transition-all ml-0.5 shrink-0"
-                  title="Download formatted Screenplay PDF (.pdf)"
+                  title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
                 >
                   <Download className="w-3.5 h-3.5 text-black shrink-0" />
-                  <span>PDF</span>
+                  <span>Export</span>
                 </button>
               </div>
 
@@ -3620,12 +3585,13 @@ export default function App() {
             {/* Mobile Actions Cluster (Visible strictly on screens < md) */}
             <div className="flex md:hidden items-center gap-1.5">
               <button
-                onClick={handleDownloadPdf}
+                type="button"
+                onClick={() => setIsExportModalOpen(true)}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-sm transition-all"
-                title="Download formatted Screenplay PDF"
+                title="Export screenplay (PDF, FDX, Fountain, OpenScript)"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>PDF</span>
+                <span>Export</span>
               </button>
 
               <button
