@@ -166,13 +166,18 @@ export function buildAssignedIssuesEmbed(
 export function extractFailedJobsAndSteps(jobs = []) {
   const failures = [];
   for (const job of jobs) {
-    if (job.conclusion === 'failure' || job.conclusion === 'timed_out' || job.conclusion === 'cancelled') {
-      const failedSteps = (job.steps || [])
-        .filter((s) => s.conclusion === 'failure' || s.conclusion === 'timed_out')
-        .map((s) => s.name);
+    const failedSteps = (job.steps || [])
+      .filter((s) => s.conclusion === 'failure' || s.conclusion === 'timed_out')
+      .map((s) => s.name);
+    if (
+      failedSteps.length > 0 ||
+      job.conclusion === 'failure' ||
+      job.conclusion === 'timed_out' ||
+      job.conclusion === 'cancelled'
+    ) {
       failures.push({
         jobName: job.name,
-        conclusion: job.conclusion,
+        conclusion: job.conclusion || 'failure',
         failedSteps,
         completedAt: job.completed_at || job.started_at || null,
       });
@@ -296,6 +301,7 @@ export async function main(argv = process.argv.slice(2)) {
       githubFetch(`/repos/${repo}/actions/runs/${runId}/jobs?per_page=50`, token),
     ]);
     const failedJobs = extractFailedJobsAndSteps(jobsData.jobs || []);
+    const targetBranch = process.env.GITHUB_BASE_REF || run.pull_requests?.[0]?.base?.ref || run.head_branch || '';
     const embed = buildDevOpsFailureEmbed({
       repo,
       workflowName: run.name || 'GitHub Actions Workflow',
@@ -304,7 +310,7 @@ export async function main(argv = process.argv.slice(2)) {
       commitSha: run.head_sha || '',
       commitMessage: run.head_commit?.message || run.display_title || '',
       actor: run.triggering_actor?.login || run.actor?.login || 'github-actions',
-      failedAtIso: run.updated_at || new Date().toISOString(),
+      failedAtIso: run.status !== 'completed' ? new Date().toISOString() : run.updated_at || new Date().toISOString(),
       failedJobs,
     });
 
@@ -315,9 +321,13 @@ export async function main(argv = process.argv.slice(2)) {
 
     const opsWebhook = process.env.DISCORD_OPS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
     await postDiscordWebhook(opsWebhook, [embed]);
-    if (run.head_branch === 'release' && process.env.DISCORD_PROD_WEBHOOK) {
+    if (targetBranch === 'release' && process.env.DISCORD_PROD_WEBHOOK) {
       await postDiscordWebhook(process.env.DISCORD_PROD_WEBHOOK, [embed]);
-    } else if (run.head_branch === 'dev' && process.env.DISCORD_DEV_WEBHOOK && process.env.DISCORD_DEV_WEBHOOK !== opsWebhook) {
+    } else if (
+      targetBranch !== 'release' &&
+      process.env.DISCORD_DEV_WEBHOOK &&
+      process.env.DISCORD_DEV_WEBHOOK !== opsWebhook
+    ) {
       await postDiscordWebhook(process.env.DISCORD_DEV_WEBHOOK, [embed]);
     }
     console.log(`[discord-digest] Sent DevOps failure alert for run ${runId}.`);

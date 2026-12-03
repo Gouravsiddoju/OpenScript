@@ -156,6 +156,31 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     expect(formatIstTimestamp('2026-12-03T10:15:00.000Z')).toContain('IST');
   });
 
+  it('extracts failed steps inside an in-progress failing job before job.conclusion finalizes', () => {
+    const failedJobs = extractFailedJobsAndSteps([
+      {
+        name: 'Build & Verify Monorepo',
+        status: 'in_progress',
+        conclusion: null,
+        started_at: '2026-12-03T10:12:00.000Z',
+        steps: [
+          { name: 'Install Dependencies', conclusion: 'success' },
+          { name: 'Run Test Suite', conclusion: 'failure' },
+          { name: 'Notify Discord on Validation Failure', conclusion: null },
+        ],
+      },
+    ]);
+
+    expect(failedJobs).toEqual([
+      {
+        jobName: 'Build & Verify Monorepo',
+        conclusion: 'failure',
+        failedSteps: ['Run Test Suite'],
+        completedAt: '2026-12-03T10:12:00.000Z',
+      },
+    ]);
+  });
+
   it('runs --mode digest --dry-run cleanly without sending webhooks', async () => {
     const result = await main(['--mode', 'digest', '--dry-run']);
     expect(result.dryRun).toBe(true);
