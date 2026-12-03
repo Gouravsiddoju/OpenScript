@@ -1,5 +1,9 @@
 name: OpenScript CI/CD & Dual-Environment Deployment
 
+permissions:
+  contents: read
+  actions: read
+
 on:
   push:
     branches:
@@ -56,19 +60,11 @@ jobs:
       - name: Notify Discord on Validation Failure
         if: failure()
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
-          STATUS: ${{ job.status }}
-        run: |
-          if [ -z "$DISCORD_WEBHOOK" ]; then
-            echo "DISCORD_DEV_WEBHOOK not set; skipping notification."
-            exit 0
-          fi
-          jq -n \
-            --arg title "[${GITHUB_REPOSITORY}] CI Validation Failed (${GITHUB_REF_NAME})" \
-            --arg desc "Commit \`${GITHUB_SHA:0:7}\` by **${GITHUB_ACTOR}** failed build/test validation." \
-            --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            '{embeds:[{title:$title,description:$desc,url:$url,color:15158332}]}' \
-          | curl -fsSL -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"
 
   deploy-dev:
     name: Deploy to Dev Preview (dev-openscript.ssnpictures.in)
@@ -88,7 +84,7 @@ jobs:
           docker compose -f compose.dev.yaml config
 
       - name: Notify Discord (#dev)
-        if: always()
+        if: success()
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
           STATUS: ${{ job.status }}
@@ -97,15 +93,20 @@ jobs:
             echo "DISCORD_DEV_WEBHOOK not set; skipping notification."
             exit 0
           fi
-          COLOR=3066993
-          if [ "$STATUS" != "success" ]; then COLOR=15158332; fi
           jq -n \
             --arg title "[${GITHUB_REPOSITORY}] Dev Deploy ($STATUS)" \
             --arg desc "Branch \`dev\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://dev-openscript.ssnpictures.in" \
             --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            --argjson color "$COLOR" \
-            '{embeds:[{title:$title,description:$desc,url:$url,color:$color}]}' \
+            '{embeds:[{title:$title,description:$desc,url:$url,color:3066993}]}' \
           | curl -fsSL -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
+
+      - name: Notify Discord on Dev Deploy Failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"
 
   deploy-production:
     name: Deploy to Production (openscript.ssnpictures.in)
@@ -125,7 +126,7 @@ jobs:
           docker compose -f compose.production.yaml config
 
       - name: Notify Discord (#prod)
-        if: always()
+        if: success()
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
           STATUS: ${{ job.status }}
@@ -134,12 +135,17 @@ jobs:
             echo "DISCORD_PROD_WEBHOOK not set; skipping notification."
             exit 0
           fi
-          COLOR=3066993
-          if [ "$STATUS" != "success" ]; then COLOR=15158332; fi
           jq -n \
             --arg title "[${GITHUB_REPOSITORY}] Production Deploy ($STATUS)" \
             --arg desc "Branch \`release\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://openscript.ssnpictures.in" \
             --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            --argjson color "$COLOR" \
-            '{embeds:[{title:$title,description:$desc,url:$url,color:$color}]}' \
+            '{embeds:[{title:$title,description:$desc,url:$url,color:3066993}]}' \
           | curl -fsSL -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
+
+      - name: Notify Discord on Production Deploy Failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}"
