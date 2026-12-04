@@ -328,14 +328,18 @@ async function postDiscordVerdict(reviewUrl) {
     footer: { text: 'Friday does not approve or merge pull requests.' },
     timestamp: new Date().toISOString(),
   };
-  const response = await fetch(webhook, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    console.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
+  try {
+    const response = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      console.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
+    }
+  } catch (error) {
+    console.warn(`::warning::Discord verdict notification failed: ${error instanceof Error ? error.message : 'network error'}`);
   }
 }
 
