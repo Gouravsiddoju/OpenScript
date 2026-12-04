@@ -367,25 +367,16 @@ async function run() {
     console.warn(`::warning::Friday review unavailable: ${reviewError}`);
   }
 
-  let publicationError = '';
+  let summaryUrl = pull.html_url;
   try {
     await clearPriorInlineComments();
     if (reviewStatus !== 'Unavailable') await postReviewComments();
     const details = reviewStatus === 'Unavailable' ? `Friday could not complete this review: ${reviewError}` : '';
-    await updateSummary(reviewStatus, details);
+    summaryUrl = await updateSummary(reviewStatus, details);
   } catch (error) {
-    publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
+    const publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
     console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
   }
-
-  const summaryUrl = await updateSummary(
-    reviewStatus,
-    reviewStatus === 'Unavailable' ? `Friday could not complete this review: ${reviewError}` : ''
-  ).catch((error) => {
-    publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
-    console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
-    return pull.html_url;
-  });
   await postDiscordVerdict(summaryUrl);
 
 
