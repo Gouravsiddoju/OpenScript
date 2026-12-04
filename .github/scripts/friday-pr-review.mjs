@@ -178,7 +178,7 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
       stream: false,
       temperature: 0,
       max_tokens: 1800,
-      options: { num_ctx: 8192, num_predict: 1800, temperature: 0 },
+      options: { format: 'json', think: false, num_ctx: 8192, num_predict: 1800, temperature: 0 },
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     }),
   });
