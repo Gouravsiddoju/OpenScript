@@ -65,8 +65,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   writersRoom,
 }) => {
   const [includePitchSheet, setIncludePitchSheet] = React.useState(false);
-  const [cloudSaving, setCloudSaving] = React.useState(false);
-  const [cloudStatusMsg, setCloudStatusMsg] = React.useState<string | null>(null);
   if (!isOpen) return null;
 
   const sceneCount = blocks.filter((b) => b.type === 'sceneHeading').length;
@@ -113,6 +111,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     onClose();
   };
 
+  const [cloudSaving, setCloudSaving] = React.useState(false);
+  const [cloudStatusMsg, setCloudStatusMsg] = React.useState<string | null>(null);
 
   const handleSaveToCloud = async () => {
     setCloudSaving(true);

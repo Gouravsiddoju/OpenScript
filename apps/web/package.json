@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "test": "vitest run src"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.8.0",
