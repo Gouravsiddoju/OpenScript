@@ -16,9 +16,9 @@ if (typeof (Promise as any).try !== 'function') {
     value: function <T, Args extends unknown[]>(
       callback: (...args: Args) => T,
       ...args: Args
-    ): Promise<T> {
-      return new Promise<T>((resolve) => {
-        resolve(callback(...args));
+    ): Promise<Awaited<T>> {
+      return new Promise<Awaited<T>>((resolve) => {
+        resolve(callback(...args) as Awaited<T> | PromiseLike<Awaited<T>>);
       });
     },
   });
