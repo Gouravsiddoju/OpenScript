@@ -16,7 +16,7 @@ Set the repository variable `FRIDAY_BASE_URL` to `https://friday.ssnpictures.in`
 
 `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are optional, but must be set together if Cloudflare Access is configured.
 
-The existing `DISCORD_PRS_WEBHOOK` remains in use by the Discord notification workflow. Friday updates its PR summary comment after review; the active GitHub `issue_comment` webhook relays that completed summary to Discord. The existing Discord PR workflow no longer announces PR-open events, and it ignores Friday’s inline review event to avoid duplicates.
+The existing `DISCORD_PRS_WEBHOOK` is passed to the Friday job. After each review attempt and PR summary update, the job sends one verdict embed with status, counts, high severity findings, and a link to the full review. This direct send avoids relying on a second workflow triggered by a `GITHUB_TOKEN` comment, which GitHub suppresses. The existing Discord PR workflow no longer announces PR-open events, avoiding an early duplicate.
 
 ## Required check rollout
 
