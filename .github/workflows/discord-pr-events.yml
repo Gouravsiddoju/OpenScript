@@ -6,9 +6,6 @@ on:
       - dev
       - release
     types:
-      - opened
-      - ready_for_review
-      - reopened
       - closed
   pull_request_review:
     types:
@@ -38,3 +35,4 @@ jobs:
           DISCORD_ROLE_MAINTAINERS: ${{ secrets.DISCORD_ROLE_MAINTAINERS }}
           DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
         run: node scripts/discord-digest.mjs --mode pr-event
+
