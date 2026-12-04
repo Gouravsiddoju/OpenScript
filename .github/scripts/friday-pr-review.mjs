@@ -304,6 +304,41 @@ async function updateSummary(status, details = '') {
   return created.html_url;
 }
 
+async function postDiscordVerdict(reviewUrl) {
+  const webhook = process.env.DISCORD_PRS_WEBHOOK;
+  if (!webhook) {
+    console.warn('::warning::DISCORD_PRS_WEBHOOK is not configured; skipping Discord verdict.');
+    return;
+  }
+  const counts = Object.fromEntries(['critical', 'high', 'medium', 'low'].map((level) => [
+    level, findings.filter((finding) => finding.severity === level).length,
+  ]));
+  const statusColor = reviewStatus === 'Complete' ? 0x2ecc71 : reviewStatus === 'Partial' ? 0xf59e0b : 0x95a5a6;
+  const statusLabel = reviewStatus === 'Unavailable' ? 'UNAVAILABLE' : reviewStatus.toUpperCase();
+  const rows = findings
+    .filter((finding) => finding.severity === 'critical' || finding.severity === 'high')
+    .slice(0, 5)
+    .map((finding) => `• **${finding.severity.toUpperCase()} — ${finding.title}** — \`${finding.path}:${finding.line}\`: ${finding.body}`);
+  const embed = {
+    title: `Friday AI review · PR #${pull.number} · ${statusLabel}`,
+    url: pull.html_url,
+    description: `**AI status:** ${statusLabel}\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low${reviewStatus === 'Unavailable' ? `\n**Details:** ${reviewError.slice(0, 500)}` : ''}`,
+    color: statusColor,
+    fields: rows.length ? [{ name: 'High severity findings', value: rows.join('\n').slice(0, 1024) }] : [],
+    footer: { text: 'Friday does not approve or merge pull requests.' },
+    timestamp: new Date().toISOString(),
+  };
+  const response = await fetch(webhook, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    console.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
+  }
+}
+
 async function run() {
   if (!pull) throw new Error('No pull request found in event payload');
   if (pull.draft) {
@@ -343,8 +378,16 @@ async function run() {
     console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
   }
 
-  // Updating this PR issue comment emits the repository's existing issue_comment webhook.
-  // That webhook sends the completed review to Discord, so a second post would duplicate it.
+  const summaryUrl = await updateSummary(
+    reviewStatus,
+    reviewStatus === 'Unavailable' ? `Friday could not complete this review: ${reviewError}` : ''
+  ).catch((error) => {
+    publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
+    console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
+    return pull.html_url;
+  });
+  await postDiscordVerdict(summaryUrl);
+
 
   const highFindings = findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high');
   if (highFindings.length) {
