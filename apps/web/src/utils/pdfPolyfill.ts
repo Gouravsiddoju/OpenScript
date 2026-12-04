@@ -6,3 +6,22 @@ if (typeof (Uint8Array.prototype as any).toHex !== 'function') {
       .join('');
   };
 }
+
+
+// Polyfill for Promise.try in Node.js 22 and older environments
+if (typeof (Promise as any).try !== 'function') {
+  Object.defineProperty(Promise, 'try', {
+    configurable: true,
+    writable: true,
+    value: function <T, Args extends unknown[]>(
+      callback: (...args: Args) => T,
+      ...args: Args
+    ): Promise<T> {
+      return new Promise<T>((resolve) => {
+        resolve(callback(...args));
+      });
+    },
+  });
+}
+
+export {};
