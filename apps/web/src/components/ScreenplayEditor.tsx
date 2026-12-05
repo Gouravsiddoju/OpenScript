@@ -76,6 +76,7 @@ interface ScreenplayEditorProps {
   onEditorReady?: (editor: any) => void;
   metadata?: TitlePageMetadata;
   isTrackingRevisions?: boolean;
+  showRevisionMarks?: boolean;
   activeRevisionColor?: string;
   isScriptLocked?: boolean;
   isTypewriterMode?: boolean;
@@ -142,6 +143,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   onEditorReady,
   metadata,
   isTrackingRevisions = false,
+  showRevisionMarks = true,
   activeRevisionColor = 'blue',
   isScriptLocked = false,
   isTypewriterMode = false,
@@ -1428,7 +1430,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const isCurrentBlockMarked = Boolean(currentSelectionParent.attrs.revisionMark);
 
   return (
-    <div className={`screenplay-stack flex flex-col items-center w-full min-w-0 min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}>
+    <div
+      className={`screenplay-stack flex flex-col items-center w-full min-w-0 min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}
+      data-show-revision-marks={showRevisionMarks}
+    >
       
       {/* Dynamic Act Filter Isolation Styles */}
       {selectedActId && (

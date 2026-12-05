@@ -34,6 +34,7 @@ import {
 import { isNonCharacterCue, isSceneHeadingCandidate } from '@openscript/screenplay-schema';
 import { InteractiveTour } from './components/InteractiveTour';
 import { ScreenplayEditor } from './components/ScreenplayEditor';
+import { ShowRevisionMarksToggle } from './components/ShowRevisionMarksToggle';
 import { shouldMountScreenplayEditor } from './utils/screenplayEditorMount';
 import { FountainView } from './components/FountainView';
 import { ProductionReports } from './components/ProductionReports';
@@ -45,6 +46,7 @@ import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from 
 import { useDismissibleMenu } from './hooks/useDismissibleMenu';
 import { canApplyRestContentToEditor } from './utils/collabHydration';
 import { resolveProjectRevision } from './utils/projectOpenRevision';
+import { readRevisionMarksVisibility, writeRevisionMarksVisibility } from './utils/revisionMarksVisibility';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -1965,6 +1967,7 @@ export default function App() {
   const [isTrackingRevisions, setIsTrackingRevisions] = useState<boolean>(() => {
     return localStorage.getItem('openscript_tracking_revisions') === 'true';
   });
+  const [showRevisionMarks, setShowRevisionMarks] = useState(() => readRevisionMarksVisibility(localStorage));
   const [activeRevisionColor, setActiveRevisionColor] = useState<RevisionColor>(() => {
     return (localStorage.getItem('openscript_active_rev_color') as RevisionColor) || 'white';
   });
@@ -2180,6 +2183,10 @@ export default function App() {
     localStorage.setItem('openscript_active_rev_color', activeRevisionColor);
     localStorage.setItem('openscript_revision_number', String(revisionNumber));
   }, [documentId, scriptHtml, fountainText, titleMetadata, isScriptLocked, isTrackingRevisions, activeRevisionColor, revisionNumber]);
+
+  useEffect(() => {
+    writeRevisionMarksVisibility(localStorage, showRevisionMarks);
+  }, [showRevisionMarks]);
 
   // Sync document revision with server when documentId changes
   useEffect(() => {
@@ -3705,6 +3712,12 @@ export default function App() {
                       <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
                         Production Revision Sequence
                       </div>
+                      <ShowRevisionMarksToggle
+                        menuItem
+                        visible={showRevisionMarks}
+                        onChange={setShowRevisionMarks}
+                      />
+                      <div className="h-px bg-[#242835] my-1" />
                       {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
                         <button
                           key={rev.color}
@@ -3947,6 +3960,11 @@ export default function App() {
                 <span>Track Edits</span>
               </button>
 
+              <ShowRevisionMarksToggle
+                visible={showRevisionMarks}
+                onChange={setShowRevisionMarks}
+              />
+
               {/* Typewriter Scrolling */}
               <button
                 onClick={() => setIsTypewriterMode(!isTypewriterMode)}
@@ -4105,6 +4123,7 @@ export default function App() {
               onEditorReady={(editor) => setEditorInstance(editor)}
               metadata={titleMetadata}
               isTrackingRevisions={isTrackingRevisions}
+              showRevisionMarks={showRevisionMarks}
               activeRevisionColor={activeRevisionColor}
               isScriptLocked={isScriptLocked}
               isTypewriterMode={isTypewriterMode}
