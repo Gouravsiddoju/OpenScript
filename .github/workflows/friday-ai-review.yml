@@ -11,17 +11,16 @@ permissions:
   pull-requests: write
   issues: write
 
-# Concurrency at workflow level keeps queued runs off runners until their turn.
+# Queue and cancel superseded runs per PR so separate PRs never block one another.
 concurrency:
-  group: friday-model-review-${{ github.repository }}
-  queue: max
-  cancel-in-progress: false
+  group: friday-ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   review:
     name: Friday AI Review
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       # This checks out only the trusted base commit. PR code is never checked out or executed.
       - name: Checkout trusted base workflow code
