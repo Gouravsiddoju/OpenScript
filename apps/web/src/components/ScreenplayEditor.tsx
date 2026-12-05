@@ -1407,7 +1407,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           .isolating-active .script-character.isolated-match,
           .isolating-active .script-dialogue.isolated-match,
           .isolating-active .script-parenthetical.isolated-match,
-          .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\          .isolating-active [data-speaker="${isolatedCharacter}"],
+          .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\$&')}"],
           .isolating-active .isolated-match {')}"],
           .isolating-active .isolated-match {
             opacity: 1.0 !important;
