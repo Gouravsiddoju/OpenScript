@@ -379,7 +379,21 @@ async function postReviewComments() {
       path: finding.path,
       line: finding.line,
       side: 'RIGHT',
-      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\n\n${finding.body}\n\async function updateSummary(status, details = '') {
+      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\\n\\n${finding.body}\\n\\n${INLINE_MARKER}`,
+    }));
+    await github(`/repos/${owner}/${repo}/pulls/${pull.number}/reviews`, {
+      method: 'POST',
+      body: {
+        commit_id: pull.head.sha,
+        body: 'Friday AI review findings',
+        event: 'COMMENT',
+        comments: batch,
+      },
+    });
+  }
+}
+
+async function updateSummary(status, details = '') {
   const comments = await listAll(issuePath);
   const prior = comments.find((comment) =>
     comment.user?.login === 'github-actions[bot]' &&
