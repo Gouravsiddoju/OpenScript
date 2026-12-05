@@ -1,7 +1,9 @@
 const INTERACTION_TYPE_PING = 1;
 const INTERACTION_TYPE_APPLICATION_COMMAND = 2;
+const INTERACTION_TYPE_MESSAGE_COMPONENT = 3;
 const RESPONSE_TYPE_PONG = 1;
 const RESPONSE_TYPE_CHANNEL_MESSAGE = 4;
+const RESPONSE_TYPE_UPDATE_MESSAGE = 7;
 const EPHEMERAL_FLAG = 64;
 
 const COLOR_INFO = 0x3498db;
@@ -373,6 +375,10 @@ export async function handleSlashCommand(interaction, env) {
             color: COLOR_AMBER,
           },
         ],
+        components: filtered
+          .filter((p) => !p.draft && p.state === 'open')
+          .slice(0, 5)
+          .flatMap((p) => buildPrActionComponents(p, { compact: true })),
       },
     };
   }
@@ -458,6 +464,256 @@ export async function handleSlashCommand(interaction, env) {
   return {
     type: RESPONSE_TYPE_CHANNEL_MESSAGE,
     data: { flags: EPHEMERAL_FLAG, content: `Unknown command: \`${name}\`` },
+  };
+}
+
+export function buildPrActionComponents(pr, { disabled = false, compact = false } = {}) {
+  if (!pr?.number || (!disabled && ((pr.state || 'open') !== 'open' || pr.draft))) return [];
+  const prNum = pr.number;
+  const isRelease = String(pr.base?.ref || '').toLowerCase() === 'release';
+  const suffix = compact ? ` #${prNum}` : '';
+  return [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: compact ? `Approve${suffix}` : 'Approve',
+          emoji: { name: '✅' },
+          custom_id: `pr_approve:${prNum}`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        {
+          type: 2,
+          style: isRelease ? 4 : 3,
+          label: isRelease ? `Merge to release${suffix}` : `Merge${suffix}`,
+          emoji: { name: isRelease ? '⚠️' : '🚀' },
+          custom_id: `pr_merge:${prNum}:merge`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        {
+          type: 2,
+          style: 1,
+          label: compact ? `Squash${suffix}` : 'Squash & Merge',
+          emoji: { name: '🧹' },
+          custom_id: `pr_merge:${prNum}:squash`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        ...(pr.html_url ? [{ type: 2, style: 5, label: compact ? `PR #${prNum}` : 'View PR', url: pr.html_url }] : []),
+      ],
+    },
+  ];
+}
+
+export async function isAuthorizedMaintainer(interaction, env) {
+  const memberRoles = interaction?.member?.roles || [];
+  if (env.DISCORD_ROLE_MAINTAINERS && memberRoles.includes(env.DISCORD_ROLE_MAINTAINERS)) {
+    return true;
+  }
+  const discordUser = interaction?.member?.user || interaction?.user;
+  if (env.OPS_KV && discordUser?.id) {
+    const linked = await env.OPS_KV.get(`github-link:${discordUser.id}`);
+    if (linked && linked.toLowerCase() === 'gouravsiddoju') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function formatWritePermissionHint(errorMessage, repo) {
+  if (/403|404|Resource not accessible/i.test(String(errorMessage || ''))) {
+    return (
+      `${errorMessage}\n` +
+      `Verify your Worker \`GITHUB_TOKEN\` Fine-Grained PAT has **Repository access -> ${repo}** ` +
+      'with **Pull requests (Read & write)** and **Contents (Read & write)**.'
+    );
+  }
+  return errorMessage;
+}
+
+export async function verifyPrMergeReadiness(repo, prNumber, token) {
+  const pr = await githubFetch(`/repos/${repo}/pulls/${prNumber}`, token);
+  if (pr.merged) {
+    return { ready: false, reason: `PR #${prNumber} is already merged.`, pr };
+  }
+  if (pr.state !== 'open') {
+    return { ready: false, reason: `PR #${prNumber} is closed.`, pr };
+  }
+  if (pr.draft) {
+    return { ready: false, reason: `PR #${prNumber} is still a draft. Mark it ready for review first.`, pr };
+  }
+  if (pr.mergeable === false || pr.mergeable_state === 'dirty') {
+    return { ready: false, reason: `PR #${prNumber} has merge conflicts (\`${pr.mergeable_state || 'dirty'}\`).`, pr };
+  }
+
+  if (pr.head?.sha) {
+    const checksData = await githubFetch(
+      `/repos/${repo}/commits/${encodeURIComponent(pr.head.sha)}/check-runs?per_page=100`,
+      token
+    );
+    const runs = checksData.check_runs || [];
+    const failed = runs.find((r) =>
+      ['failure', 'timed_out', 'cancelled', 'action_required'].includes(r.conclusion)
+    );
+    if (failed) {
+      return {
+        ready: false,
+        reason: `CI check \`${failed.name}\` ended with \`${failed.conclusion}\`. Fix CI before merging.`,
+        pr,
+      };
+    }
+    const blockingPending = runs.find(
+      (r) => r.status !== 'completed' && !/friday/i.test(String(r.name || ''))
+    );
+    if (blockingPending) {
+      return {
+        ready: false,
+        reason: `CI check \`${blockingPending.name}\` is still \`${blockingPending.status}\`. Wait for CI to finish.`,
+        pr,
+      };
+    }
+  }
+
+  return { ready: true, pr };
+}
+
+export async function handleComponentInteraction(interaction, env, ctx) {
+  const customId = String(interaction?.data?.custom_id || '');
+  const discordUser = interaction?.member?.user || interaction?.user || null;
+  const repo = env.GITHUB_REPO || 'Gouravsiddoju/OpenScript';
+
+  const allowed = await isAuthorizedMaintainer(interaction, env);
+  if (!allowed) {
+    return {
+      type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+      data: {
+        flags: EPHEMERAL_FLAG,
+        content: '🔒 Only `@Maintainers` (`@Gouravsiddoju`) can approve or merge pull requests from Discord.',
+      },
+    };
+  }
+
+  if (!env.GITHUB_TOKEN) {
+    return {
+      type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+      data: {
+        flags: EPHEMERAL_FLAG,
+        content: 'Worker `GITHUB_TOKEN` secret is required to approve or merge PRs.',
+      },
+    };
+  }
+
+  const approveMatch = customId.match(/^pr_approve:(\d+)$/);
+  if (approveMatch) {
+    const prNumber = Number(approveMatch[1]);
+    try {
+      await githubFetch(`/repos/${repo}/pulls/${prNumber}/reviews`, env.GITHUB_TOKEN, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'APPROVE',
+          body: `Approved via Discord by @${discordUser?.username || 'maintainer'}.`,
+        }),
+      });
+      return {
+        type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+        data: {
+          flags: EPHEMERAL_FLAG,
+          content: `✅ Approved **PR #${prNumber}**. Click **Merge** or **Squash & Merge** whenever ready.`,
+        },
+      };
+    } catch (err) {
+      return {
+        type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+        data: {
+          flags: EPHEMERAL_FLAG,
+          content: `Could not approve PR #${prNumber}: ${formatWritePermissionHint(err.message, repo)}`,
+        },
+      };
+    }
+  }
+
+  const mergeMatch = customId.match(/^pr_merge:(\d+):(merge|squash)$/);
+  if (mergeMatch) {
+    const prNumber = Number(mergeMatch[1]);
+    const method = mergeMatch[2];
+    try {
+      const readiness = await verifyPrMergeReadiness(repo, prNumber, env.GITHUB_TOKEN);
+      const pr = readiness.pr;
+      if (!readiness.ready) {
+        return {
+          type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+          data: { flags: EPHEMERAL_FLAG, content: `⚠️ ${readiness.reason}` },
+        };
+      }
+
+      const mergeRes = await githubFetch(`/repos/${repo}/pulls/${prNumber}/merge`, env.GITHUB_TOKEN, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ merge_method: method }),
+      });
+
+      const headRef = pr?.head?.ref;
+      if (
+        ctx?.waitUntil &&
+        headRef &&
+        headRef !== 'dev' &&
+        headRef !== 'release' &&
+        pr?.head?.repo?.full_name === repo
+      ) {
+        ctx.waitUntil(
+          githubFetch(`/repos/${repo}/git/refs/heads/${encodeURIComponent(headRef)}`, env.GITHUB_TOKEN, {
+            method: 'DELETE',
+          }).catch(() => null)
+        );
+      }
+
+      const existingEmbeds = interaction?.message?.embeds || [];
+      const firstEmbed = existingEmbeds[0] || {
+        title: `PR #${prNumber} · ${pr?.title || 'Pull Request'}`,
+        url: pr?.html_url,
+      };
+      const actorMention = discordUser?.id ? `<@${discordUser.id}>` : 'maintainer';
+      const updatedEmbed = {
+        ...firstEmbed,
+        color: COLOR_GREEN,
+        fields: [
+          ...(firstEmbed.fields || []).slice(0, 24),
+          {
+            name: 'Merged from Discord',
+            value: `✅ Merged (\`${method}\`) into \`${pr?.base?.ref || 'dev'}\` by ${actorMention} · \`${(
+              mergeRes?.sha || ''
+            ).slice(0, 7) || 'ok'}\``,
+            inline: false,
+          },
+        ],
+      };
+
+      const isCompact = (interaction?.message?.components || []).length > 1;
+      return {
+        type: RESPONSE_TYPE_UPDATE_MESSAGE,
+        data: {
+          embeds: [updatedEmbed, ...existingEmbeds.slice(1)],
+          components: isCompact
+            ? [{ type: 1, components: [{ type: 2, style: 5, label: `Merged PR #${prNumber}`, url: pr?.html_url || `https://github.com/${repo}/pull/${prNumber}` }] }]
+            : buildPrActionComponents(pr, { disabled: true }),
+        },
+      };
+    } catch (err) {
+      return {
+        type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+        data: {
+          flags: EPHEMERAL_FLAG,
+          content: `Could not merge PR #${prNumber}: ${formatWritePermissionHint(err.message, repo)}`,
+        },
+      };
+    }
+  }
+
+  return {
+    type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+    data: { flags: EPHEMERAL_FLAG, content: `Unknown action: \`${customId}\`` },
   };
 }
 
@@ -596,6 +852,11 @@ export default {
         if (interaction.type === INTERACTION_TYPE_APPLICATION_COMMAND) {
           const payload = await handleSlashCommand(interaction, env);
           console.log(JSON.stringify({ event: 'discord_command', command: interaction.data?.name }));
+          return Response.json(payload);
+        }
+        if (interaction.type === INTERACTION_TYPE_MESSAGE_COMPONENT) {
+          const payload = await handleComponentInteraction(interaction, env, ctx);
+          console.log(JSON.stringify({ event: 'discord_component', customId: interaction.data?.custom_id }));
           return Response.json(payload);
         }
         return Response.json({ error: 'Unsupported interaction type' }, { status: 400 });

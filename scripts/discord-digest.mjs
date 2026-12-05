@@ -307,6 +307,44 @@ export function buildDevOpsFailureEmbed({
   };
 }
 
+export function buildPrActionComponents(pr = {}, { disabled = false } = {}) {
+  if (!pr?.number || (!disabled && ((pr.state || 'open') !== 'open' || pr.draft))) return [];
+  const prNum = pr.number;
+  const isRelease = String(pr.base?.ref || '').toLowerCase() === 'release';
+  return [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: 'Approve',
+          emoji: { name: '✅' },
+          custom_id: `pr_approve:${prNum}`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        {
+          type: 2,
+          style: isRelease ? 4 : 3,
+          label: isRelease ? 'Merge to release' : 'Merge',
+          emoji: { name: isRelease ? '⚠️' : '🚀' },
+          custom_id: `pr_merge:${prNum}:merge`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        {
+          type: 2,
+          style: 1,
+          label: 'Squash & Merge',
+          emoji: { name: '🧹' },
+          custom_id: `pr_merge:${prNum}:squash`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        ...(pr.html_url ? [{ type: 2, style: 5, label: 'View PR', url: pr.html_url }] : []),
+      ],
+    },
+  ];
+}
+
 export function buildCuratedPrEventEmbed({
   repo = 'Gouravsiddoju/OpenScript',
   eventName = 'pull_request',
@@ -362,6 +400,7 @@ export function buildCuratedPrEventEmbed({
       }
       return {
         shouldPingMaintainers: true,
+        components: buildPrActionComponents(pr),
         embed: {
           title: `🔀 [${repo}] ${label} #${pr.number}: ${pr.title}`,
           url: pr.html_url,
@@ -386,6 +425,7 @@ export function buildCuratedPrEventEmbed({
       state === 'approved' ? EMBED_COLOR_GREEN : state === 'changes_requested' ? EMBED_COLOR_RED : EMBED_COLOR_INFO;
     return {
       shouldPingMaintainers: false,
+      components: (pr.state || 'open') === 'open' ? buildPrActionComponents({ ...pr, state: pr.state || 'open' }) : [],
       embed: {
         title: `${stateBadge} on PR #${pr.number}: ${pr.title}`,
         description: review.body ? truncateText(review.body, 500) : undefined,
@@ -708,11 +748,17 @@ async function fetchFailedStepLogSnippet(repo, jobId, token) {
   }
 }
 
-async function postDiscordWebhook(webhookUrl, embeds, { content, threadName } = {}) {
+async function postDiscordWebhook(webhookUrl, embeds, { content, threadName, components } = {}) {
   if (!webhookUrl) return { skipped: true };
-  const targetUrl = threadName && process.env.DISCORD_BOT_TOKEN ? `${webhookUrl}?wait=true` : webhookUrl;
+  const params = [];
+  if (threadName && process.env.DISCORD_BOT_TOKEN) params.push('wait=true');
+  if (components?.length) params.push('with_components=true');
+  const targetUrl = params.length
+    ? `${webhookUrl}${webhookUrl.includes('?') ? '&' : '?'}${params.join('&')}`
+    : webhookUrl;
   const body = { embeds };
   if (content) body.content = content;
+  if (components?.length) body.components = components;
 
   const res = await fetch(targetUrl, {
     method: 'POST',
@@ -995,7 +1041,11 @@ export async function main(argv = process.argv.slice(2)) {
       payload.action === 'opened' || payload.action === 'ready_for_review'
         ? `PR #${payload.pull_request?.number} · ${payload.pull_request?.title}`
         : undefined;
-    await postDiscordWebhook(prsWebhook, [built.embed], { content, threadName });
+    await postDiscordWebhook(prsWebhook, [built.embed], {
+      content,
+      threadName,
+      components: built.components,
+    });
     console.log(`[discord-digest] Sent curated PR notification for #${payload.pull_request?.number}.`);
     return { dryRun: false };
   }

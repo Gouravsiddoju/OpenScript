@@ -492,6 +492,31 @@ function truncateDiscordText(text, maxLen) {
   return text.slice(0, maxLen - 20) + '\n…and more in workflow run';
 }
 
+function buildPrActionComponents(pullRequest) {
+  if (!pullRequest?.number || (pullRequest.state || 'open') !== 'open' || pullRequest.draft) return [];
+  const prNum = pullRequest.number;
+  const isRelease = String(pullRequest.base?.ref || '').toLowerCase() === 'release';
+  return [
+    {
+      type: 1,
+      components: [
+        { type: 2, style: 2, label: 'Approve', emoji: { name: '✅' }, custom_id: `pr_approve:${prNum}` },
+        {
+          type: 2,
+          style: isRelease ? 4 : 3,
+          label: isRelease ? 'Merge to release' : 'Merge',
+          emoji: { name: isRelease ? '⚠️' : '🚀' },
+          custom_id: `pr_merge:${prNum}:merge`,
+        },
+        { type: 2, style: 1, label: 'Squash & Merge', emoji: { name: '🧹' }, custom_id: `pr_merge:${prNum}:squash` },
+        ...(pullRequest.html_url
+          ? [{ type: 2, style: 5, label: 'View PR', url: pullRequest.html_url }]
+          : []),
+      ],
+    },
+  ];
+}
+
 async function postDiscordVerdict(reviewUrl) {
   const webhook = process.env.DISCORD_PRS_WEBHOOK;
   if (!webhook) {
@@ -563,27 +588,44 @@ async function postDiscordVerdict(reviewUrl) {
     footer: { text: 'Friday review is advisory; human review and CI rules control merging.' },
     timestamp: reviewTimestamp,
   };
-  try {
-    const payload = JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } });
-    let response = await fetch(webhook, {
+  const components = buildPrActionComponents(pull);
+  const webhookTarget = components.length
+    ? webhook + (webhook.includes('?') ? '&' : '?') + 'with_components=true'
+    : webhook;
+  const sendWebhook = async (targetUrl, bodyObj) => {
+    const bodyStr = JSON.stringify(bodyObj);
+    let res = await fetch(targetUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: payload,
+      body: bodyStr,
       signal: AbortSignal.timeout(15_000),
     });
-    if (response.status === 429) {
-      let retryAfter = Number(response.headers.get('retry-after')) * 1000;
+    if (res.status === 429) {
+      let retryAfter = Number(res.headers.get('retry-after')) * 1000;
       try {
-        const rateLimit = await response.json();
+        const rateLimit = await res.json();
         retryAfter = Number(rateLimit.retry_after) * 1000 || retryAfter;
       } catch {}
       await new Promise((resolve) => setTimeout(resolve, Math.max(250, Math.min(retryAfter || 1500, 5000))));
-      response = await fetch(webhook, {
+      res = await fetch(targetUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: payload,
+        body: bodyStr,
         signal: AbortSignal.timeout(15_000),
       });
+    }
+    return res;
+  };
+
+  try {
+    let response = await sendWebhook(webhookTarget, {
+      embeds: [embed],
+      ...(components.length ? { components } : {}),
+      allowed_mentions: { parse: [] },
+    });
+    if (response.status === 400 && components.length) {
+      console.warn('::warning::Discord webhook rejected components; retrying with plain embed.');
+      response = await sendWebhook(webhook, { embeds: [embed], allowed_mentions: { parse: [] } });
     }
     if (!response.ok) {
       console.warn('::warning::Discord verdict notification failed (HTTP ' + response.status + ').');
