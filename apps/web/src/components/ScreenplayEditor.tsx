@@ -4,7 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, paginateScreenplay } from '@openscript/editor';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
 import { seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
@@ -524,6 +524,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       ...screenplayNodes,
       ScreenplayKeymap,
       ScreenplayUppercase,
+      ScreenplayVoiceIsolator.configure({ isolatedCharacter }),
     ];
 
     if (ydoc && collabProvider) {
@@ -785,7 +786,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         onUpdateRef.current(editor.getHTML(), editor.getJSON());
       }
     },
-  }, [ydoc, collabProvider, isEditable]);
+  }, [ydoc, collabProvider]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
@@ -799,6 +800,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       onEditorReady(editor);
     }
   }, [editor, onEditorReady]);
+
+  useEffect(() => {
+    setVoiceIsolatorCharacter(editor, isolatedCharacter ?? null);
+  }, [editor, isolatedCharacter]);
 
   const hasSeededRef = useRef(false);
 
@@ -1385,7 +1390,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             filter: grayscale(80%);
             transition: all 0.2s ease;
           }
-          .isolating-active [data-speaker="${isolatedCharacter}"],
+          .isolating-active .script-character.isolated-match,
+          .isolating-active .script-dialogue.isolated-match,
+          .isolating-active .script-parenthetical.isolated-match,
+          .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\$&')}"],
           .isolating-active .isolated-match {
             opacity: 1.0 !important;
             filter: none !important;
