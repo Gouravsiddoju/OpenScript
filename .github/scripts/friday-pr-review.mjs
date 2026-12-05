@@ -199,19 +199,14 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
   const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
   try {
     return await fridayChat(messages, MODEL);
-  } catch (firstError) {
-    if (!isRetryableFridayError(firstError)) throw firstError;
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    try {
-      return await fridayChat(messages, MODEL);
-    } catch (retryError) {
-      if (!isRetryableFridayError(retryError)) throw retryError;
-      const fallbackModel = process.env.FRIDAY_FALLBACK_MODEL || 'friday-core';
-      if (!fallbackModel || fallbackModel === MODEL) throw retryError;
-      modelFallbackCount++;
-      console.warn('::warning::Friday Pro unavailable; retrying this chunk with the configured fallback model.');
-      return fridayChat(messages, fallbackModel);
-    }
+  } catch (primaryError) {
+    if (!isRetryableFridayError(primaryError)) throw primaryError;
+    const fallbackModel = process.env.FRIDAY_FALLBACK_MODEL || 'friday-core';
+    if (!fallbackModel || fallbackModel === MODEL) throw primaryError;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    modelFallbackCount++;
+    console.warn('::warning::Friday Pro unavailable; retrying this chunk with the configured fallback model.');
+    return fridayChat(messages, fallbackModel);
   }
 }
 
