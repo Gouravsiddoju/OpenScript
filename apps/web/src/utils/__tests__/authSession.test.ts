@@ -1,0 +1,212 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  authenticateWithApi,
+  getInitialAuthToken,
+  isLocalAuthToken,
+  isLocalDemoModeEnabled,
+  shouldVerifySessionWithServer,
+} from '../authSession';
+
+describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', () => {
+  describe('authenticateWithApi', () => {
+    it('returns the API session when login succeeds', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            user: { id: 'u1', email: 'writer@studio.com', displayName: 'Writer', role: 'owner' },
+            token: 'real-session-token-123',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      const res = await authenticateWithApi({
+        mode: 'login',
+        email: '  writer@studio.com ',
+        password: 'Password123',
+        fetchFn: fetchMock as unknown as typeof fetch,
+      });
+
+      expect(res.token).toBe('real-session-token-123');
+      expect(res.user.id).toBe('u1');
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'writer@studio.com', password: 'Password123' }),
+      });
+    });
+
+    it('throws an explicit service error on network failure instead of creating a local token', async () => {
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+      await expect(
+        authenticateWithApi({
+          mode: 'login',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          fetchFn: fetchMock as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('Unable to reach the authentication service');
+    });
+
+    it('throws an explicit service error on 502/503/500 responses', async () => {
+      const html502 = vi.fn().mockResolvedValue(
+        new Response('<html>Bad Gateway</html>', { status: 502 })
+      );
+
+      await expect(
+        authenticateWithApi({
+          mode: 'login',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          fetchFn: html502 as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('temporarily unavailable (HTTP 502)');
+
+      const json500 = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Database unavailable' }), { status: 500 })
+      );
+
+      await expect(
+        authenticateWithApi({
+          mode: 'register',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          displayName: 'Writer',
+          fetchFn: json500 as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('Database unavailable');
+    });
+
+    it('propagates 400, 401, 409, and 429 API errors without local fallback', async () => {
+      const badReq = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Invalid login request' }), { status: 400 })
+      );
+      await expect(
+        authenticateWithApi({
+          mode: 'login',
+          email: 'bad',
+          password: 'x',
+          fetchFn: badReq as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('Invalid login request');
+
+      const validationErr = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'Validation failed',
+            details: { fieldErrors: { displayName: ['String must contain at least 2 character(s)'] } },
+          }),
+          { status: 400 }
+        )
+      );
+      await expect(
+        authenticateWithApi({
+          mode: 'register',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          displayName: 'A',
+          fetchFn: validationErr as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('Validation failed (displayName: String must contain at least 2 character(s))');
+
+      const conflict = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'User with this email already exists' }), { status: 409 })
+      );
+      await expect(
+        authenticateWithApi({
+          mode: 'register',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          displayName: 'Writer',
+          fetchFn: conflict as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('An account with this email already exists');
+
+      const rateLimited = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Too many failed login attempts.' }), { status: 429 })
+      );
+      await expect(
+        authenticateWithApi({
+          mode: 'login',
+          email: 'writer@studio.com',
+          password: 'Password123',
+          fetchFn: rateLimited as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('Too many failed login attempts.');
+    });
+
+    it('rejects incomplete 200 payloads that lack a real token or user', async () => {
+      const missingToken = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ user: { id: 'u1', email: 'w@s.com' } }), { status: 200 })
+      );
+
+      await expect(
+        authenticateWithApi({
+          mode: 'login',
+          email: 'w@s.com',
+          password: 'Password123',
+          fetchFn: missingToken as unknown as typeof fetch,
+        })
+      ).rejects.toThrow('incomplete session response');
+    });
+  });
+
+  describe('token sanitization and local/demo mode gating', () => {
+    it('rejects local-token-* values when local/demo mode is disabled', () => {
+      const prodEnv = {};
+      expect(isLocalDemoModeEnabled(prodEnv)).toBe(false);
+      expect(isLocalAuthToken('local-token-1700000000')).toBe(true);
+      expect(getInitialAuthToken('local-token-1700000000', prodEnv)).toBeNull();
+      expect(getInitialAuthToken('real-session-token', prodEnv)).toBe('real-session-token');
+      expect(shouldVerifySessionWithServer('real-session-token', prodEnv)).toBe(true);
+    });
+
+    it('permits local-token-* and skips /auth/me only when intentional local/demo mode is enabled', () => {
+      const demoEnv = { VITE_LOCAL_DEMO_MODE: 'true' };
+      expect(isLocalDemoModeEnabled(demoEnv)).toBe(true);
+      expect(getInitialAuthToken('local-token-1700000000', demoEnv)).toBe('local-token-1700000000');
+      expect(shouldVerifySessionWithServer('local-token-1700000000', demoEnv)).toBe(false);
+      expect(shouldVerifySessionWithServer('real-session-token', demoEnv)).toBe(true);
+    });
+  });
+
+  describe('App.tsx & AuthModal.tsx regression guards', () => {
+    it('ensures AuthModal.handleSubmit never falls back silently to handleLocalStudioAuth', () => {
+      const authModalSrc = fs.readFileSync(
+        path.resolve(__dirname, '../../components/AuthModal.tsx'),
+        'utf8'
+      );
+      const submitStart = authModalSrc.indexOf('const handleSubmit =');
+      const submitEnd = authModalSrc.indexOf('const localDemoMode =');
+      expect(submitStart).toBeGreaterThan(-1);
+      expect(submitEnd).toBeGreaterThan(submitStart);
+      const submitBody = authModalSrc.slice(submitStart, submitEnd);
+      expect(submitBody).toContain('authenticateWithApi');
+      expect(submitBody).not.toContain('handleLocalStudioAuth');
+      expect(submitBody).not.toContain('token-${Date.now()}');
+    });
+
+    it('ensures App.tsx closes any secondary auth modal state on logout and auth success', () => {
+      const appSrc = fs.readFileSync(
+        path.resolve(__dirname, '../../App.tsx'),
+        'utf8'
+      );
+
+      const logoutStart = appSrc.indexOf('const handleLogout =');
+      const logoutEnd = appSrc.indexOf('const handleAuthSuccess =');
+      const logoutBody = appSrc.slice(logoutStart, logoutEnd);
+      expect(logoutBody).toContain('setAuthToken(null)');
+      expect(logoutBody).toContain('setIsAuthModalOpen(false)');
+      expect(logoutBody).not.toContain('setIsAuthModalOpen(true)');
+
+      const successStart = appSrc.indexOf('const handleAuthSuccess =');
+      const successEnd = appSrc.indexOf('// 1. Initial backend sync');
+      const successBody = appSrc.slice(successStart, successEnd);
+      expect(successBody).toContain('setIsAuthModalOpen(false)');
+      expect(successBody).toContain('setAuthResetToken(null)');
+    });
+  });
+});
