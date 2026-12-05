@@ -250,9 +250,13 @@ function summaryBody(status, details = '') {
     level,
     findings.filter((f) => f.severity === level).length,
   ]));
-  let text = `## Friday AI review\n\n**Status:** ${status}\n**Model:** \`${MODEL}\`\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n[Open PR](${pull.html_url})\n`;
-  text += `**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low\n`;
-  if (details) text += `\n${details}\n`;
+  let text = '## Friday AI review\n\n';
+  text += '**PR:** [#' + pull.number + ' ' + safeReviewText(pull.title || 'Untitled pull request') + '](' + pull.html_url + ')\n';
+  text += '**Branches:** ' + safeReviewText(pull.head?.ref || '?') + ' → ' + safeReviewText(pull.base?.ref || '?') + '\n';
+  text += '**Author:** ' + safeReviewText(pull.user?.login || 'unknown') + '\n\n';
+  text += '### Friday review\n\n**Status:** ' + status + '\n';
+  text += '**Findings:** ' + counts.critical + ' critical, ' + counts.high + ' high, ' + counts.medium + ' medium, ' + counts.low + ' low\n';
+  if (details) text += '\n' + details + '\n';
   if (findings.length) {
     text += '\n### Findings\n';
     const ordered = [...findings].sort((a, b) => {
@@ -260,19 +264,19 @@ function summaryBody(status, details = '') {
       return order[a.severity] - order[b.severity];
     });
     for (const finding of ordered.slice(0, 6)) {
-      const body = finding.body.length > 500 ? `${finding.body.slice(0, 480)}…` : finding.body;
-      text += `\n- **${finding.severity.toUpperCase()} — ${finding.title}** — \`${safeReviewText(finding.path)}:${finding.line}\`: ${body}`;
+      const body = finding.body.length > 500 ? finding.body.slice(0, 480) + '…' : finding.body;
+      text += '\n- **' + finding.severity.toUpperCase() + ' — ' + finding.title + '** — ' +
+        safeReviewText(finding.path) + ':' + finding.line + ': ' + body;
     }
-    if (findings.length > 6) text += `\n\n${findings.length - 6} more finding(s) are available as inline PR comments.`;
+    if (findings.length > 6) text += '\n\n' + (findings.length - 6) + ' more finding(s) are available as inline PR comments.';
   } else if (status === 'Complete') {
     text += '\nNo high-confidence actionable findings were reported.';
   }
-  if (skippedFiles.length) text += `\n\n**Review coverage note:** ${safeReviewText(skippedFiles.slice(0, 8).join(', '))}${skippedFiles.length > 8 ? ` and ${skippedFiles.length - 8} more` : ''}`;
-  if (counts.critical + counts.high) text += '\n\n**Required check:** failed because critical/high findings need review.';
-  else if (status === 'Complete') text += '\n\n**Required check:** passed.';
+  if (skippedFiles.length) text += '\n\n**Review coverage note:** ' +
+    safeReviewText(skippedFiles.slice(0, 8).join(', ')) + (skippedFiles.length > 8 ? ' and ' + (skippedFiles.length - 8) + ' more' : '');
+  if (counts.critical + counts.high) text += '\n\n**Review note:** critical/high findings need human review.';
   return text;
 }
-
 async function postReviewComments() {
   const sorted = [...findings].sort((a, b) => {
     const order = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -283,25 +287,75 @@ async function postReviewComments() {
       path: finding.path,
       line: finding.line,
       side: 'RIGHT',
-      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\n\n${finding.body}\n\n${INLINE_MARKER}`,
-    }));
-    await github(`${pullPath}/reviews`, {
-      method: 'POST',
-      body: { body: `Friday AI findings for commit ${pull.head.sha.slice(0, 12)}. ${INLINE_MARKER}`, event: 'COMMENT', comments: batch },
-    });
-  }
-}
-
-async function updateSummary(status, details = '') {
+      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\n\n${finding.body}\n\async function updateSummary(status, details = '') {
   const comments = await listAll(issuePath);
-  const prior = comments.find((comment) => comment.user?.login === 'github-actions[bot]' && comment.body?.trimStart().startsWith('## Friday AI review'));
-  const body = summaryBody(status, details);
+  const prior = comments.find((comment) =>
+    comment.user?.login === 'github-actions[bot]' &&
+    (comment.body?.trimStart().startsWith('## Friday AI review') || comment.body?.includes('<!-- friday-ci-status:start -->'))
+  );
+  const ciBlock = prior?.body?.match(/<!-- friday-ci-status:start -->[\s\S]*?<!-- friday-ci-status:end -->/)?.[0];
+  let body = summaryBody(status, details);
+  if (ciBlock) body += '\n\n' + ciBlock;
   if (prior) {
-    const updated = await github(`/repos/${owner}/${repo}/issues/comments/${prior.id}`, { method: 'PATCH', body: { body } });
+    const updated = await github('/repos/' + owner + '/' + repo + '/issues/comments/' + prior.id, {
+      method: 'PATCH',
+      body: { body },
+    });
     return updated.html_url;
   }
   const created = await github(issuePath, { method: 'POST', body: { body } });
   return created.html_url;
+}
+
+async function getCiVerdict() {
+  const actionsUrl = 'https://github.com/' + owner + '/' + repo + '/actions';
+  try {
+    const response = await github(
+      '/repos/' + owner + '/' + repo + '/actions/runs?head_sha=' +
+      encodeURIComponent(pull.head.sha) + '&event=pull_request&per_page=100'
+    );
+    const runs = (response.workflow_runs || [])
+      .filter((run) => run.head_sha === pull.head.sha && String(run.path || '').split('@')[0].endsWith('ci-cd.yml'))
+      .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+    const run = runs[0];
+    if (!run) {
+      return { label: 'PENDING', value: 'Build & Verify Monorepo: no CI run found for this commit yet.', url: actionsUrl };
+    }
+    if (run.status !== 'completed') {
+      return {
+        label: 'IN PROGRESS',
+        value: 'Build & Verify Monorepo: ' + String(run.status || 'queued').replace(/_/g, ' ') + '.',
+        url: run.html_url || actionsUrl,
+      };
+    }
+    if (run.conclusion === 'success') {
+      return { label: 'PASSED', value: 'Build & Verify Monorepo: passed.', url: run.html_url || actionsUrl };
+    }
+
+    const jobResponse = await github('/repos/' + owner + '/' + repo + '/actions/runs/' + run.id + '/jobs?per_page=100');
+    const failedJobs = (jobResponse.jobs || []).filter((job) =>
+      ['failure', 'timed_out', 'cancelled'].includes(job.conclusion)
+    );
+    const details = failedJobs.map((job) => {
+      const steps = (job.steps || [])
+        .filter((step) => ['failure', 'timed_out'].includes(step.conclusion))
+        .map((step) => safeReviewText(step.name).slice(0, 120));
+      return '• ' + safeReviewText(job.name || 'CI job') + ' (' + String(job.conclusion || 'failed') + ')' +
+        (steps.length ? ' — failed step(s): ' + steps.join(', ') : '');
+    });
+    const label = run.conclusion === 'cancelled' ? 'CANCELLED' : run.conclusion === 'timed_out' ? 'TIMED OUT' : 'FAILED';
+    const value = details.length
+      ? truncateDiscordText(details.join('\n'), 900)
+      : 'CI concluded ' + String(run.conclusion || 'unsuccessfully') + '; failed job details were unavailable.';
+    return { label, value, url: run.html_url || actionsUrl };
+  } catch {
+    return { label: 'UNAVAILABLE', value: "Could not read this commit's CI job status.", url: actionsUrl };
+  }
+}
+
+function truncateDiscordText(text, maxLen) {
+  if (text.length <= maxLen) return text;
+  return text.slice(0, maxLen - 20) + '\n…and more in workflow run';
 }
 
 async function postDiscordVerdict(reviewUrl) {
@@ -313,19 +367,49 @@ async function postDiscordVerdict(reviewUrl) {
   const counts = Object.fromEntries(['critical', 'high', 'medium', 'low'].map((level) => [
     level, findings.filter((finding) => finding.severity === level).length,
   ]));
-  const statusColor = reviewStatus === 'Complete' ? 0x2ecc71 : reviewStatus === 'Partial' ? 0xf59e0b : 0x95a5a6;
+  const ci = await getCiVerdict();
   const statusLabel = reviewStatus === 'Unavailable' ? 'UNAVAILABLE' : reviewStatus.toUpperCase();
-  const rows = findings
+  const findingLines = findings
     .filter((finding) => finding.severity === 'critical' || finding.severity === 'high')
-    .slice(0, 5)
-    .map((finding) => `• **${finding.severity.toUpperCase()} — ${finding.title}** — \`${finding.path}:${finding.line}\`: ${finding.body}`);
+    .slice(0, 3)
+    .map((finding) =>
+      '• ' + finding.severity.toUpperCase() + ': ' + safeReviewText(finding.title).slice(0, 140) +
+      ' (' + safeReviewText(finding.path).slice(0, 100) + ':' + finding.line + ')'
+    );
+  const reviewLines = [
+    '**Status:** ' + statusLabel,
+    '**Findings:** ' + counts.critical + ' critical · ' + counts.high + ' high · ' +
+      counts.medium + ' medium · ' + counts.low + ' low',
+  ];
+  if (findingLines.length) reviewLines.push(findingLines.join('\n'));
+  else if (reviewStatus === 'Complete') reviewLines.push('No high-confidence findings.');
+  if (findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length > 3) {
+    reviewLines.push('Additional findings are listed in the full review.');
+  }
+  reviewLines.push('[Full Friday review](' + (reviewUrl || pull.html_url) + ')');
+
+  const ciColors = { PASSED: 0x2ecc71, FAILED: 0xe74c3c, 'TIMED OUT': 0xe74c3c, CANCELLED: 0xf59e0b, 'IN PROGRESS': 0xf59e0b, PENDING: 0xf59e0b, UNAVAILABLE: 0x95a5a6 };
+  const color = ciColors[ci.label] || 0x95a5a6;
   const embed = {
-    title: `Friday AI review · PR #${pull.number} · ${statusLabel}`,
+    title: ('PR #' + pull.number + ' · ' + safeReviewText(pull.title || 'Untitled pull request')).slice(0, 250),
     url: pull.html_url,
-    description: `**AI status:** ${statusLabel}\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low${reviewStatus === 'Unavailable' ? `\n**Details:** ${reviewError.slice(0, 500)}` : ''}`,
-    color: statusColor,
-    fields: rows.length ? [{ name: 'High severity findings', value: rows.join('\n').slice(0, 1024) }] : [],
-    footer: { text: 'Friday does not approve or merge pull requests.' },
+    description:
+      '**Branches:** ' + safeReviewText(pull.head?.ref || '?') + ' → ' + safeReviewText(pull.base?.ref || '?') +
+      '\n**Author:** ' + safeReviewText(pull.user?.login || 'unknown'),
+    color,
+    fields: [
+      {
+        name: 'Build & CI · ' + ci.label,
+        value: truncateDiscordText(ci.value + '\n[View CI run](' + ci.url + ')', 1000),
+        inline: false,
+      },
+      {
+        name: 'Friday AI review · ' + statusLabel,
+        value: truncateDiscordText(reviewLines.join('\n'), 1000),
+        inline: false,
+      },
+    ],
+    footer: { text: 'Friday review is advisory; human review and CI rules control merging.' },
     timestamp: new Date().toISOString(),
   };
   try {
@@ -336,7 +420,13 @@ async function postDiscordVerdict(reviewUrl) {
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
-      console.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
+      console.warn('::warning::Discord verdict notification failed (HTTP ' + response.status + ').');
+    }
+  } catch (error) {
+    console.warn('::warning::Discord verdict notification failed: ' +
+      (error instanceof Error ? error.message : 'network error'));
+  }
+}e.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
     }
   } catch (error) {
     console.warn(`::warning::Discord verdict notification failed: ${error instanceof Error ? error.message : 'network error'}`);
