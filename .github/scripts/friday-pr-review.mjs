@@ -483,12 +483,27 @@ async function postDiscordVerdict(reviewUrl) {
 
   const ciColors = { PASSED: 0x2ecc71, FAILED: 0xe74c3c, 'TIMED OUT': 0xe74c3c, CANCELLED: 0xf59e0b, 'IN PROGRESS': 0xf59e0b, PENDING: 0xf59e0b, UNAVAILABLE: 0x95a5a6 };
   const color = ciColors[ci.label] || 0x95a5a6;
+  const reviewTimestamp = new Date().toISOString();
+  const reviewTimeIst = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(reviewTimestamp));
+  const additions = Number(pull.additions) || 0;
+  const deletions = Number(pull.deletions) || 0;
+  const changedFiles = Number(pull.changed_files) || 0;
   const embed = {
     title: ('PR #' + pull.number + ' · ' + safeReviewText(pull.title || 'Untitled pull request')).slice(0, 250),
     url: pull.html_url,
     description:
-      '**Branches:** ' + safeReviewText(pull.head?.ref || '?') + ' → ' + safeReviewText(pull.base?.ref || '?') +
-      '\n**Author:** ' + safeReviewText(pull.user?.login || 'unknown'),
+      '**Target** ' + safeReviewText(pull.head?.ref || '?') + ' → ' + safeReviewText(pull.base?.ref || '?') +
+      '\n**Author** @' + safeReviewText(pull.user?.login || 'unknown') +
+      '\n**Changes** ' + changedFiles + ' files (+' + additions + ' / -' + deletions + ')' +
+      '\n**PR Review** ' + reviewTimeIst + ' IST (' + reviewTimestamp + ')',
     color,
     fields: [
       {
@@ -503,7 +518,7 @@ async function postDiscordVerdict(reviewUrl) {
       },
     ],
     footer: { text: 'Friday review is advisory; human review and CI rules control merging.' },
-    timestamp: new Date().toISOString(),
+    timestamp: reviewTimestamp,
   };
   try {
     const response = await fetch(webhook, {
