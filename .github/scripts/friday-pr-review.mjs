@@ -230,6 +230,11 @@ async function verifyFileCandidates(file, candidates) {
   try {
     const source = await fetchPullFileSource(file);
     const context = numberedSourceContext(source, candidates.map((item) => item.line));
+    if (!context.complete) {
+      withheldFindingCount += candidates.length;
+      skippedFiles.push(file + ' (verification withheld because the full source exceeded the context limit)');
+      return;
+    }
     const system = [
       'You are a skeptical code-review finding verifier. Assume each candidate is false until the exact source proves it.',
       'Check the full supplied source context and candidate diff. Trace the claimed behavior through code; do not assume a variable is logged, returned, or exposed just because it is read.',
@@ -470,6 +475,7 @@ async function postDiscordVerdict(reviewUrl) {
   ];
   if (findingLines.length) reviewLines.push(findingLines.join('\n'));
   else if (reviewStatus === 'Complete') reviewLines.push('No high-confidence findings.');
+  if (withheldFindingCount) reviewLines.push(withheldFindingCount + ' candidate(s) withheld after source verification.');
   if (findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length > 3) {
     reviewLines.push('Additional findings are listed in the full review.');
   }
