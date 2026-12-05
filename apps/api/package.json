@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -b",
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "test": "vitest run src/__tests__/collab-bootstrap.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
