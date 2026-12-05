@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AuthModal } from '../../components/AuthModal';
 import { describe, it, expect, vi } from 'vitest';
 import {
   authenticateWithApi,
@@ -174,6 +177,20 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
   });
 
   describe('App.tsx & AuthModal.tsx regression guards', () => {
+    it.each(['false', 'true'])('renders the login form with demo mode set to %s', (mode) => {
+      vi.stubEnv('VITE_LOCAL_DEMO_MODE', mode);
+      vi.stubEnv('VITE_ENABLE_LOCAL_AUTH', 'false');
+      try {
+        const html = renderToStaticMarkup(createElement(AuthModal, {
+          isOpen: true, defaultMode: 'login', onClose: vi.fn(), onAuthSuccess: vi.fn(),
+        }));
+        expect(html).toContain('Sign In to OpenScript');
+        expect(html.includes('Continue in Local Demo Mode')).toBe(mode === 'true');
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('ensures AuthModal.handleSubmit never falls back silently to handleLocalStudioAuth', () => {
       const authModalSrc = fs.readFileSync(
         path.resolve(__dirname, '../../components/AuthModal.tsx'),

@@ -1781,6 +1781,7 @@ export default function App() {
     setCurrentUser(user);
     setAuthToken(token);
     setAuthResetToken(null);
+    setAuthModalMode('login');
     setIsAuthModalOpen(false);
     setCurrentUserRole(user.role);
     localStorage.setItem('openscript_current_user', JSON.stringify(user));

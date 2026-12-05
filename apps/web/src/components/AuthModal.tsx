@@ -278,8 +278,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [defaultMode, initialResetToken]);
 
-  if (!isOpen) return null;
-
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -398,6 +396,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const localDemoMode = isLocalDemoModeEnabled();
+
+  const handleLocalDemoSignIn = () => {
+    setError(null);
+    const demoEmail = email.trim() || 'demo@openscript.local';
+    const data = handleLocalStudioAuth(
+      mode === 'register' ? 'register' : 'login',
+      demoEmail,
+      password,
+      displayName || 'Demo Writer'
+    );
+    onAuthSuccess(buildUserProfile(data.user, demoEmail), data.token, false);
+    onClose();
+  };
+
   const {
     sheetRef,
     handleTouchHandlers,
@@ -407,6 +420,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     enabled: !isCompulsory,
     onClose,
   });
+
+  if (!isOpen) return null;
 
   return (
     <div
