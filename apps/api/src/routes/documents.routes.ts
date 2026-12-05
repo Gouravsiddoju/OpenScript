@@ -7,6 +7,7 @@ import {
   createScreenplayBlock 
 } from '@openscript/screenplay-schema';
 import { requireProjectAccess, requireDocumentAccess } from '../plugins/auth.middleware';
+import { containsOversizedArray, MAX_SCREENPLAY_ARRAY_ITEMS } from '../utils/requestBounds';
 
 const CreateDocumentSchema = z.object({
   projectId: z.string().uuid(),
@@ -91,6 +92,14 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     // Strict RBAC: Read-only collaborators (readers, commenters, guests) cannot modify screenplay content
     if (request.userRole === 'reader' || request.userRole === 'commenter' || request.userRole === 'guest') {
       return reply.status(403).send({ error: 'Forbidden: Read-only collaborators cannot modify screenplay content' });
+    }
+
+    // Bound untrusted collections before schema validation traverses the payload.
+    if (containsOversizedArray(content)) {
+      return reply.status(413).send({
+        error: 'Screenplay document contains a collection that is too large',
+        maxArrayItems: MAX_SCREENPLAY_ARRAY_ITEMS,
+      });
     }
 
     // Validate AST with schema
