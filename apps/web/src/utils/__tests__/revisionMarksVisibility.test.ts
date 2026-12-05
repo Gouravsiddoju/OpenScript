@@ -65,7 +65,9 @@ describe('local revision marks visibility preference', () => {
           pages: pdf.getNumberOfPages(),
           width: pdf.internal.pageSize.getWidth(),
           height: pdf.internal.pageSize.getHeight(),
-          output: pdf.output().replace(/\/ID \[\s*<[^>]+>\s*<[^>]+>\s*\]/, ''),
+          output: pdf.output()
+            .replace(/\/ID \[\s*<[^>]+>\s*<[^>]+>\s*\]/, '')
+            .replace(/\/CreationDate \(D:[^)]+\)/, '/CreationDate (normalized)'),
         },
       };
     };
