@@ -9,7 +9,7 @@ const BackupPayloadSchema = z.object({
   filename: z.string().min(1),
   content: z.string(),
   contentType: z.string().optional().default('application/json'),
-  metadata: z.record(z.string()).optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
 });
 
 export const storageRoutes: FastifyPluginAsync = async (server) => {
