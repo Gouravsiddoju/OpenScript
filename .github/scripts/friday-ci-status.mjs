@@ -90,6 +90,15 @@ async function getAssociatedPullRequests() {
 }
 
 async function updatePullRequestComment(number, ciBlock) {
+  const eventPr = (workflowRun.pull_requests || []).find((pr) => Number(pr.number) === number);
+  const runHeadSha = eventPr?.head?.sha;
+  if (runHeadSha) {
+    const currentPr = await github('/repos/' + owner + '/' + repo + '/pulls/' + number);
+    if (currentPr.head?.sha !== runHeadSha) {
+      console.log('Skipping stale CI run ' + workflowRun.id + ' for PR #' + number + '.');
+      return;
+    }
+  }
   const comments = await listIssueComments(number);
   const prior = comments.find((comment) =>
     comment.user?.login === 'github-actions[bot]' &&
@@ -132,8 +141,13 @@ async function run() {
     return;
   }
   if (!token) throw new Error('GITHUB_TOKEN is not configured');
+  const latestRun = await github('/repos/' + owner + '/' + repo + '/actions/runs/' + workflowRun.id);
+  if (latestRun.status !== 'completed' || (workflowRun.run_attempt && latestRun.run_attempt !== workflowRun.run_attempt)) {
+    console.log('Skipping superseded CI completion for run ' + workflowRun.id + '.');
+    return;
+  }
   const jobsResponse = await github('/repos/' + owner + '/' + repo + '/actions/runs/' + workflowRun.id + '/jobs?per_page=100');
-  const ciBlock = formatStatusBlock(workflowRun, jobsResponse.jobs || []);
+  const ciBlock = formatStatusBlock(latestRun, jobsResponse.jobs || []);
   const numbers = await getAssociatedPullRequests();
   if (!numbers.length) {
     console.log('No associated pull request found for workflow run ' + workflowRun.id + '.');
