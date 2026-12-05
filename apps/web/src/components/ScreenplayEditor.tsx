@@ -6,7 +6,7 @@ import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
 import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
-import { seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
+import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
@@ -60,6 +60,7 @@ const getSuggestionIcon = (type: string) => {
 interface ScreenplayEditorProps {
   documentId?: string;
   initialContent?: string;
+  collaborativeContentRevision?: number;
   ydoc?: Y.Doc | null;
   collabProvider?: any;
   currentUser?: {
@@ -132,6 +133,7 @@ const STANDARD_TIMES = ['DAY', 'NIGHT', 'DUSK', 'DAWN', 'CONTINUOUS', 'LATER', '
 export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   documentId,
   initialContent = DEFAULT_SCRIPT_HTML,
+  collaborativeContentRevision = 0,
   onUpdate,
   onEditorReady,
   metadata,
@@ -801,6 +803,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [editor, onEditorReady]);
 
   const hasSeededRef = useRef(false);
+  const lastAppliedCollaborativeContentRevisionRef = useRef(0);
 
   useEffect(() => {
     hasSeededRef.current = false;
@@ -843,6 +846,17 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       editor.commands.setContent(initialContent);
     }
   }, [initialContent, editor, ydoc, collabProvider]);
+
+  // Apply Fountain edits through this editor only after the Y.Doc is fully synced.
+  useEffect(() => {
+    if (!collaborativeContentRevision || collaborativeContentRevision <= lastAppliedCollaborativeContentRevisionRef.current) return;
+    const applyPendingContent = () => {
+      applyCollaborativeContentIfReady({ editor, collabProvider, content: initialContent, revision: collaborativeContentRevision, lastAppliedRevision: lastAppliedCollaborativeContentRevisionRef });
+    };
+    if (collabProvider?.isSynced) { applyPendingContent(); return; }
+    collabProvider?.on?.('synced', applyPendingContent);
+    return () => { try { collabProvider?.off?.('synced', applyPendingContent); } catch {} };
+  }, [collaborativeContentRevision, initialContent, editor, collabProvider]);
 
   // Dynamic Pagination & Physical Page Break Slicing
   const [totalPages, setTotalPages] = useState<number>(1);
