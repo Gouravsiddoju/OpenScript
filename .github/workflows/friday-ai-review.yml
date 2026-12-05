@@ -49,6 +49,7 @@ jobs:
           FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
           FRIDAY_FALLBACK_MODEL: ${{ vars.FRIDAY_FALLBACK_MODEL }}
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: node .github/scripts/friday-pr-review.mjs
