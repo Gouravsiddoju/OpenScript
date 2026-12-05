@@ -1,0 +1,72 @@
+name: Security Scans
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - release
+  push:
+    branches:
+      - dev
+      - release
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Dependency audit (high and critical)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Audit workspace dependencies
+        run: pnpm audit --audit-level=high
+
+  secret-scan:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+  sast:
+    name: SAST (Semgrep security audit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Run Semgrep security rules
+        run: >-
+          docker run --rm
+          --volume "${GITHUB_WORKSPACE}:/src"
+          --workdir /src
+          semgrep/semgrep:1.188.0
+          semgrep scan --config=p/security-audit --severity=ERROR --error --metrics=off .
