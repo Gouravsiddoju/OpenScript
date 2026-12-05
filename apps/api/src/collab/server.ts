@@ -17,11 +17,6 @@ const SCREENPLAY_NODE_TYPES = new Set([
   'dualDialogue',
 ]);
 
-/**
- * Populates an empty server Y.Doc `default` XmlFragment deterministically from
- * canonical REST `contentJson.content` blocks when `yjsState` does not exist yet,
- * preventing concurrent clients from racing to seed the initial script.
- */
 const COMMON_SCREENPLAY_ATTRIBUTES = ['revisionMark', 'revisionColor', 'pageBreak', 'actBreak'] as const;
 
 function applyCanonicalBlockAttributes(element: Y.XmlElement, rawBlock: any): void {
