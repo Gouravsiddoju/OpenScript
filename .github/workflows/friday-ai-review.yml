@@ -34,6 +34,7 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
           FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
