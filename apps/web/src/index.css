@@ -409,6 +409,9 @@
 
 /* Scale the paper's layout box as well as its contents. Fixed editor UI stays in viewport coordinates. */
 @media screen {
+  .screenplay-stack[data-show-revision-marks="false"] .revision-marker::after {
+    content: none !important;
+  }
   .screenplay-stack > .screenplay-page {
     zoom: var(--paper-scale, 1);
     align-self: flex-start;
