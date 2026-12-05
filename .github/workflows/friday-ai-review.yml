@@ -1,4 +1,4 @@
-name: F.R.I.D.A.Y AI Review
+name: Friday AI Review
 
 on:
   pull_request_target:
@@ -7,31 +7,34 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pull-requests: write
   issues: write
 
 jobs:
   review:
-    name: F.R.I.D.A.Y AI Review
+    name: Friday AI Review
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
       group: friday-ai-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      # This checks out only trusted default-branch workflow code. PR code is never checked out or executed.
-      - name: Checkout trusted F.R.I.D.A.Y workflow code
+      # This checks out only the trusted base commit. PR code is never checked out or executed.
+      - name: Checkout trusted base workflow code
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
-      - name: Run F.R.I.D.A.Y review and post Discord result
+      - name: Run Friday review and post Discord result
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
           FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
