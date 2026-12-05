@@ -43,6 +43,7 @@ import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersR
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
 import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { resolveProjectRevision } from './utils/projectOpenRevision';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -864,6 +865,7 @@ export default function App() {
   };
 
   const handleOpenProject = async (projectId: string) => {
+    const requestId = ++openProjectRequestRef.current;
     saveCurrentProject();
     if (isDirtyRef.current && documentId) {
       flushDocumentToServer(documentId);
@@ -871,29 +873,9 @@ export default function App() {
     const proj = getProject(projectId);
     if (!proj) return;
 
-    // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      setYdoc(null);
-    }
-
-    setActiveProjectId(projectId);
-    setDocumentId(proj.id);
-    localStorage.setItem('openscript_doc_id', proj.id);
-
-    // Update URL query parameter without page reload so refreshing maintains the active project
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', proj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
-
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
+    let serverRevision: number | null = null;
 
     // If local project record has empty content (e.g. pulled from server list), fetch document from server
     if (!currentHtml && !currentFountain) {
@@ -901,6 +883,10 @@ export default function App() {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
           const { document: serverDoc } = await res.json();
+          if (requestId !== openProjectRequestRef.current) return;
+          if (Number.isSafeInteger(serverDoc?.revisionNumber) && serverDoc.revisionNumber > 0) {
+            serverRevision = serverDoc.revisionNumber;
+          }
           if (serverDoc?.contentJson) {
             currentFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
             currentHtml = fountainToHtml(currentFountain);
@@ -917,6 +903,25 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
+
+    if (requestId !== openProjectRequestRef.current) return;
+
+    // Clear the outgoing collaboration refs before the new document id is committed.
+    // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
+    collabProviderRef.current = null;
+    ydocRef.current = null;
+    setCollabProvider(null);
+    setYdoc(null);
+    setActiveProjectId(projectId);
+    setDocumentId(proj.id);
+    localStorage.setItem('openscript_doc_id', proj.id);
+
+    // Update URL query parameter without page reload so refreshing maintains the active project
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', proj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
 
     // Immediately persist scoped cache for this project
     try {
@@ -944,9 +949,13 @@ export default function App() {
       localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
     } catch {}
 
-    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
+    const savedRev = resolveProjectRevision(
+      serverRevision,
+      localStorage.getItem(`openscript_rev_${proj.id}`)
+    );
     setRevisionNumber(savedRev);
     revisionNumberRef.current = savedRev;
+    localStorage.setItem(`openscript_rev_${proj.id}`, String(savedRev));
     setConflictModalOpen(false);
     // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
     setEditorInstance(null);
@@ -1933,6 +1942,7 @@ export default function App() {
 
   const revisionNumberRef = useRef(revisionNumber);
   revisionNumberRef.current = revisionNumber;
+  const openProjectRequestRef = useRef(0);
   const isSavedRef = useRef(isSaved);
   isSavedRef.current = isSaved;
   const fountainTextRef = useRef(fountainText);
