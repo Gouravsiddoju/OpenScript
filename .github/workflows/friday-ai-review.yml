@@ -16,26 +16,48 @@ jobs:
     name: Friday AI Review
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Serialize reviews across PRs so the shared Friday model is not overloaded.
+    # GitHub keeps up to 100 pending runs in FIFO order for this repository.
     concurrency:
-      group: friday-ai-review-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+      group: friday-model-review-${{ github.repository }}
+      queue: max
+      cancel-in-progress: false
     steps:
       # This checks out only the trusted base commit. PR code is never checked out or executed.
       - name: Checkout trusted base workflow code
         uses: actions/checkout@v4
+        continue-on-error: true
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Run Friday review and post Discord result
+        id: friday-review
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
           FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
+          FRIDAY_FALLBACK_MODEL: ${{ vars.FRIDAY_FALLBACK_MODEL }}
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: node .github/scripts/friday-pr-review.mjs
+
+      # The review is advisory. If the runner itself crashes before it can post
+      # its normal result, make that failure visible in Discord without blocking merge.
+      - name: Notify Discord if Friday runner failed
+        if: ${{ steps.friday-review.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .github/scripts/friday-discord-failure.mjs
 

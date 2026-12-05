@@ -10,7 +10,7 @@ export const CollaboratorRoleSchema = z.enum([
 export type CollaboratorRole = z.infer<typeof CollaboratorRoleSchema>;
 
 export const CollaboratorProfileSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.string().guid(),
   email: z.string().email(),
   displayName: z.string(),
   avatarUrl: z.string().optional(),
@@ -103,7 +103,7 @@ export function isWatermarkRequired(role: CollaboratorRole): boolean {
  * Alternate Scene Versions (Takes / Alts) Schema
  */
 export const SceneTakeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.string().guid(),
   sceneId: z.number(),
   takeNumber: z.number(),
   title: z.string(),
