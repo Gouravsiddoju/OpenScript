@@ -1887,6 +1887,7 @@ export default function App() {
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);
+  const [collaborativeContentRevision, setCollaborativeContentRevision] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [activeCursorHeading, setActiveCursorHeading] = useState<string>('');
@@ -2625,7 +2626,9 @@ export default function App() {
     if (activeMode === 'fountain' && newMode !== 'fountain') {
       const generatedHtml = fountainToHtml(fountainText);
       setScriptHtml(generatedHtml);
-      if (editorInstance) {
+      if (ydoc && collabProvider) {
+        setCollaborativeContentRevision((revision) => revision + 1);
+      } else if (editorInstance && !editorInstance.isDestroyed) {
         editorInstance.commands.setContent(generatedHtml);
       }
     }
@@ -3831,6 +3834,7 @@ export default function App() {
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
+              collaborativeContentRevision={collaborativeContentRevision}
               ydoc={ydoc}
               collabProvider={collabProvider}
               currentUser={{
