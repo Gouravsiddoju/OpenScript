@@ -785,7 +785,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         onUpdateRef.current(editor.getHTML(), editor.getJSON());
       }
     },
-  }, [ydoc, collabProvider, isEditable]);
+  }, [ydoc, collabProvider]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
