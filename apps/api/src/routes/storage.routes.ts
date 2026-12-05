@@ -17,11 +17,22 @@ export const storageRoutes: FastifyPluginAsync = async (server) => {
   server.get('/api/v1/storage/status', {
     schema: {
       tags: ['Cloud Storage'],
-      description: 'Get active cloud storage provider status (S3, Cloudflare R2, MinIO, or Local)',
+      description: 'Get public storage provider status without exposing infrastructure details',
+      response: {
+        200: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            configured: { type: 'boolean' },
+            provider: { type: 'string', enum: ['s3', 'r2', 'minio', 'local'] },
+          },
+          required: ['configured', 'provider'],
+        },
+      },
     },
   }, async (_request, reply) => {
-    const status = CloudStorageService.getStatus();
-    return reply.send(status);
+    const { configured, provider } = CloudStorageService.getStatus();
+    return reply.send({ configured, provider });
   });
 
   // 2. Upload / Save Backup (Isolated & Protected)
