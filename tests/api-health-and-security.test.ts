@@ -25,6 +25,8 @@ describe('Backend API: Health Checks, Discovery & Security Headers', () => {
       const data = JSON.parse(res.body);
       expect(data.status).toBe('ok');
       expect(data.service).toBe('openscript-api');
+      expect(data.storage).toEqual({ status: expect.stringMatching(/^(connected|local)$/) });
+      expect(res.body).not.toMatch(/localPath|bucket|endpoint/i);
       expect(data.timestamp).toBeDefined();
       expect(new Date(data.timestamp).getTime()).not.toBeNaN();
     });

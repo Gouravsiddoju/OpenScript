@@ -11,7 +11,7 @@ export const ScriptNoteCategorySchema = z.enum([
 export type ScriptNoteCategory = z.infer<typeof ScriptNoteCategorySchema>;
 
 export const ScriptNoteReplySchema = z.object({
-  id: z.string().uuid(),
+  id: z.string().guid(),
   authorName: z.string(),
   authorColor: z.string().default('#3b82f6'),
   content: z.string().min(1),
@@ -20,9 +20,9 @@ export const ScriptNoteReplySchema = z.object({
 export type ScriptNoteReply = z.infer<typeof ScriptNoteReplySchema>;
 
 export const ScriptNoteSchema = z.object({
-  id: z.string().uuid(),
-  blockId: z.string().uuid(),
-  documentId: z.string().uuid(),
+  id: z.string().guid(),
+  blockId: z.string().guid(),
+  documentId: z.string().guid(),
   authorName: z.string(),
   authorColor: z.string().default('#eab308'),
   category: ScriptNoteCategorySchema.default('general'),
