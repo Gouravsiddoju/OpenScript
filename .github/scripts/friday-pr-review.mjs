@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-const MODEL = 'friday-core:latest';
+const MODEL = 'friday-pro';
 const INLINE_MARKER = '<!-- friday-ai-review-inline -->';
 const MAX_PATCH_CHARS = 12_000;
 const MIN_CONFIDENCE = 0.8;
@@ -250,7 +250,7 @@ async function verifyFileCandidates(file, candidates) {
       context_is_complete: context.complete,
       candidates: candidates.map((finding, index) => ({ index, ...finding })),
     });
-    const verifierModel = process.env.FRIDAY_VERIFY_MODEL || MODEL;
+    const verifierModel = process.env.FRIDAY_VERIFY_MODEL || 'friday-core';
     const result = await fridayChat([
       { role: 'system', content: system },
       { role: 'user', content: user },
