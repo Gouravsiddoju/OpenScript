@@ -21,6 +21,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject, isProjectDeleted } from '../utils/projectStore';
+import { provisionProjectAndDocumentOnServer } from '../utils/projectSync';
 import { CollaboratorProfile, CollaboratorRole, StructureTemplateType } from '@openscript/screenplay-schema';
 
 export interface ProjectDashboardProps {
@@ -122,27 +123,20 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setSelectedTemplate('blank');
     setSelectedStructure('blank');
 
-    // Register the project on the server before entering the editor so initial PATCHes find an owned project row
+    // Register both the project row and its initial document content on the backend before entering the editor
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
       try {
-        await fetch('/api/v1/projects', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            id: created.id,
-            name: title,
-            description: `Screenplay by ${author} (${selectedTemplate})`,
-          }),
-          ...(controller ? { signal: controller.signal } : {}),
-        });
+        await provisionProjectAndDocumentOnServer(
+          created,
+          token,
+          `Screenplay by ${author} (${selectedTemplate})`,
+          controller?.signal
+        );
       } catch (err) {
-        console.warn('Server project registration skipped/offline:', err);
+        console.warn('Server project/document registration skipped/offline:', err);
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
@@ -158,18 +152,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
-      fetch('/api/v1/projects', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id: copy.id,
-          name: copy.title,
-          description: copy.author || 'Screenplay Copy',
-        }),
-      }).catch((err) => console.warn('Server project duplicate registration:', err));
+      provisionProjectAndDocumentOnServer(
+        copy,
+        token,
+        copy.author || 'Screenplay Copy'
+      ).catch((err) => console.warn('Server project duplicate registration:', err));
     }
   };
 

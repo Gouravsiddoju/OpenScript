@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, FileText, Check, ShieldAlert } from 'lucide-react';
+import { BottomSheetModal } from './BottomSheetModal';
 
 export interface TitlePageMetadata {
   title: string;
@@ -31,8 +32,7 @@ export const TitlePageModal: React.FC<TitlePageModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-[#14161a] border border-[#2b2e38] rounded-2xl shadow-2xl p-6 text-gray-200">
+    <BottomSheetModal onClose={onClose} backdropClassName="bg-black/70 backdrop-blur-sm" sheetClassName="max-w-lg bg-[#12141a] sm:bg-[#14161a] sm:border-[#2b2e38] p-5 sm:p-6 text-gray-200">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[#23262e]">
           <div className="flex items-center gap-2">
@@ -46,7 +46,7 @@ export const TitlePageModal: React.FC<TitlePageModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-[#20232b] text-gray-400 hover:text-white transition-colors"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg hover:bg-[#20232b] text-gray-400 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -213,13 +213,12 @@ export const TitlePageModal: React.FC<TitlePageModalProps> = ({
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#23262e]">
           <button
             onClick={onClose}
-            className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs rounded-xl transition-all shadow-md shadow-amber-500/20"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-5 sm:px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs rounded-xl transition-all shadow-md shadow-amber-500/20"
           >
             <Check className="w-3.5 h-3.5 stroke-[3]" />
             <span>Apply</span>
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheetModal>
   );
 };
