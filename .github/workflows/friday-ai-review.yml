@@ -4,6 +4,12 @@ on:
   pull_request_target:
     branches: [dev, release]
     types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number to run Friday review on'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,24 +17,23 @@ permissions:
   pull-requests: write
   issues: write
 
-# Concurrency at workflow level keeps queued runs off runners until their turn.
+# Queue and cancel superseded runs per PR so separate PRs never block one another.
 concurrency:
-  group: friday-model-review-${{ github.repository }}
-  queue: max
-  cancel-in-progress: false
+  group: friday-ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   review:
     name: Friday AI Review
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
-      # This checks out only the trusted base commit. PR code is never checked out or executed.
+      # This checks out only the trusted base/branch workflow code. PR code is never checked out or executed.
       - name: Checkout trusted base workflow code
         uses: actions/checkout@v4
         continue-on-error: true
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.ref }}
           persist-credentials: false
 
       - name: Run Friday review and post Discord result
@@ -38,6 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
+          FRIDAY_PR_NUMBER: ${{ inputs.pr_number || '' }}
           FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
           FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
           FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
