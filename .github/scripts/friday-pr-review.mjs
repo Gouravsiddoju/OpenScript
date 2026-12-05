@@ -534,12 +534,6 @@ async function postDiscordVerdict(reviewUrl) {
     console.warn('::warning::Discord verdict notification failed: ' +
       (error instanceof Error ? error.message : 'network error'));
   }
-}e.warn(`::warning::Discord verdict notification failed (HTTP ${response.status}).`);
-    }
-  } catch (error) {
-    console.warn(`::warning::Discord verdict notification failed: ${error instanceof Error ? error.message : 'network error'}`);
-  }
-}
 
 async function run() {
   if (!pull) throw new Error('No pull request found in event payload');
