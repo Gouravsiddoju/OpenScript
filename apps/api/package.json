@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -b",
-    "start": "tsx src/index.ts",
-    "test": "vitest run src/__tests__/collab-bootstrap.test.ts"
+    "test": "vitest run src/__tests__/requestBounds.test.ts src/__tests__/collab-bootstrap.test.ts",
+    "start": "tsx src/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
@@ -19,13 +19,13 @@
     "@openscript/fountain": "workspace:*",
     "@openscript/screenplay-schema": "workspace:*",
     "dotenv": "^18.0.9",
-    "drizzle-orm": "^0.36.0",
+    "drizzle-orm": "^0.45.2",
     "fastify": "^5.2.0",
     "nodemailer": "^10.3.1",
     "tsx": "^4.19.2",
     "y-prosemirror": "^1.3.7",
     "yjs": "^13.6.33",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

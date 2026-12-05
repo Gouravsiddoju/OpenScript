@@ -47,7 +47,7 @@ export const SceneMetaSchema = z.object({
 export type SceneMeta = z.infer<typeof SceneMetaSchema>;
 
 export const ScreenplayBlockSchema = z.object({
-  id: z.string().uuid(),
+  id: z.string().guid(),
   type: ScreenplayBlockTypeSchema,
   text: z.string(),
   marks: z.array(InlineMarkSchema).optional().default([]),
