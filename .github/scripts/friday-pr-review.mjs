@@ -168,8 +168,11 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1800) {
     }),
   });
   if (!response.ok) {
-    const error = new Error('Friday API returned HTTP ' + response.status);
+    const cloudflareType = response.headers.get('cf-error-type');
+    const suffix = cloudflareType ? ' (Cloudflare error ' + cloudflareType + ')' : '';
+    const error = new Error('Friday API returned HTTP ' + response.status + suffix);
     error.status = response.status;
+    error.cloudflareType = cloudflareType;
     throw error;
   }
   const data = await response.json();
@@ -211,8 +214,10 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
 }
 
 function isRetryableFridayError(error) {
+  // Cloudflare 530 is an origin DNS failure; changing models on the same host cannot fix it.
   return error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
-    error instanceof TypeError || error?.status === 429 || Number(error?.status) >= 500;
+    error instanceof TypeError || error?.status === 429 ||
+    (Number(error?.status) >= 500 && Number(error?.status) !== 530);
 }
 
 async function fetchPullFileSource(file) {
