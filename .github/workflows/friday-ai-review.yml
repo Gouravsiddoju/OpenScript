@@ -3,7 +3,7 @@ name: Friday AI Review
 on:
   pull_request_target:
     branches: [dev, release]
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, closed]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,12 +18,14 @@ permissions:
   issues: write
 
 # Queue and cancel superseded runs per PR so separate PRs never block one another.
+# Including `closed` auto-cancels in-flight reviews the moment a PR merges.
 concurrency:
   group: friday-ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   review:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.state == 'open' }}
     name: Friday AI Review
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -46,6 +48,7 @@ jobs:
           FRIDAY_PR_NUMBER: ${{ inputs.pr_number || '' }}
           FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
           FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          FRIDAY_MODEL: ${{ vars.FRIDAY_MODEL }}
           FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
           FRIDAY_FALLBACK_MODEL: ${{ vars.FRIDAY_FALLBACK_MODEL }}
           DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
