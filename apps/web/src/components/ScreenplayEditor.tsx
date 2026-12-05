@@ -512,6 +512,29 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   };
 
   const isCollabActive = Boolean(ydoc && collabProvider);
+  const [isCollabSynced, setIsCollabSynced] = useState(Boolean(collabProvider?.isSynced));
+
+  useEffect(() => {
+    setIsCollabSynced(Boolean(collabProvider?.isSynced));
+    if (!isCollabActive || !collabProvider) return;
+    const handleSynced = () => setIsCollabSynced(true);
+    const handleStatus = (data: any) => {
+      const status = typeof data === 'string' ? data : data?.status;
+      if (status !== 'connected') setIsCollabSynced(false);
+      else setIsCollabSynced(Boolean(collabProvider.isSynced));
+    };
+    const handleClose = () => setIsCollabSynced(false);
+    collabProvider.on?.('synced', handleSynced);
+    collabProvider.on?.('status', handleStatus);
+    collabProvider.on?.('close', handleClose);
+    return () => {
+      try {
+        collabProvider.off?.('synced', handleSynced);
+        collabProvider.off?.('status', handleStatus);
+        collabProvider.off?.('close', handleClose);
+      } catch {}
+    };
+  }, [collabProvider, isCollabActive]);
 
   const editorExtensions = useMemo(() => {
     const exts = [
@@ -591,7 +614,22 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
   const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole);
-
+  const offlinePreviewBlocks = useMemo(() => {
+    if (!initialContent || typeof DOMParser === 'undefined') return [];
+    try {
+      const parsed = new DOMParser().parseFromString(initialContent, 'text/html');
+      parsed.querySelectorAll('script, style, iframe, object, embed').forEach((node) => node.remove());
+      const allowedClasses = ['script-scene-heading', 'script-action', 'script-character', 'script-dialogue', 'script-parenthetical', 'script-transition', 'script-shot', 'script-dual-dialogue'];
+      return Array.from(parsed.body.children).flatMap((element) => {
+        const text = (element.textContent || '').trim();
+        if (!text) return [];
+        const className = allowedClasses.find((name) => element.classList.contains(name)) || 'script-action';
+        return [{ text, className }];
+      });
+    } catch {
+      return [];
+    }
+  }, [initialContent]);
   const editor = useEditor({
     editable: isEditable,
     extensions: editorExtensions,
@@ -787,6 +825,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       }
     },
   }, [ydoc, collabProvider]);
+  const showOfflinePreview = isCollabActive && !isCollabSynced && Boolean(editor?.isEmpty);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
@@ -1394,6 +1433,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           .isolating-active .script-dialogue.isolated-match,
           .isolating-active .script-parenthetical.isolated-match,
           .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\$&')}"],
+          .isolating-active .isolated-match {')}"],
           .isolating-active .isolated-match {
             opacity: 1.0 !important;
             filter: none !important;
@@ -1793,6 +1833,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         </div>
       )}
 
+      {showOfflinePreview && (
+        <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-mono">
+          Collaboration is not synced. This cached screenplay preview is read-only and will not modify the shared document.
+        </div>
+      )}
+
       {/* 3. Authentic Screenplay Paper Canvas */}
       
       {/* Active Act Focus Banner */}
@@ -1859,9 +1905,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             </span>
           </div>
         )}
-
-        {/* Tiptap Screenplay Content */}
-        <EditorContent editor={editor} />
+        {/* Render cached screenplay text as inert React text until the Y.Doc is synced. */}
+        {showOfflinePreview ? (
+          <div aria-label="Read-only cached screenplay preview" aria-readonly="true">
+            {offlinePreviewBlocks.map((block, index) => (
+              <div key={index} className={block.className}>{block.text}</div>
+            ))}
+          </div>
+        ) : (
+          <EditorContent editor={editor} />
+        )}
       </div>
 
       {/* Floating Selection -> Add ScriptNote Action Trigger */}
