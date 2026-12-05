@@ -43,6 +43,7 @@ import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersR
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
 import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { resolveProjectRevision } from './utils/projectOpenRevision';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -69,6 +70,7 @@ import {
   buildEditorUrl,
 } from './utils/viewNavigation';
 import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
+import { persistImportedProjectBeforeActivation } from './utils/importedProjectActivation';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
 import { createSafetyBackup, isFountainContentIdentical, smartMergeFountain, stripConflictMarkers } from './utils/conflictResolver';
@@ -936,6 +938,7 @@ export default function App() {
   };
 
   const handleOpenProject = async (projectId: string) => {
+    const requestId = ++openProjectRequestRef.current;
     saveCurrentProject();
     if (isDirtyRef.current && documentId) {
       flushDocumentToServer(documentId);
@@ -943,25 +946,9 @@ export default function App() {
     const proj = getProject(projectId);
     if (!proj) return;
 
-    // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      setYdoc(null);
-    }
-
-    setActiveProjectId(projectId);
-    setDocumentId(proj.id);
-    localStorage.setItem('openscript_doc_id', proj.id);
-
-    // Update URL query parameter without page reload so refreshing maintains the active project
-    openEditorView(proj.id, true);
-
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
+    let serverRevision: number | null = null;
 
     // If local project record has empty content (e.g. pulled from server list), fetch document from server
     if (!currentHtml && !currentFountain) {
@@ -969,6 +956,10 @@ export default function App() {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
           const { document: serverDoc } = await res.json();
+          if (requestId !== openProjectRequestRef.current) return;
+          if (Number.isSafeInteger(serverDoc?.revisionNumber) && serverDoc.revisionNumber > 0) {
+            serverRevision = serverDoc.revisionNumber;
+          }
           if (serverDoc?.contentJson) {
             currentFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
             currentHtml = fountainToHtml(currentFountain);
@@ -985,6 +976,25 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
+
+    if (requestId !== openProjectRequestRef.current) return;
+
+    // Clear the outgoing collaboration refs before the new document id is committed.
+    // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
+    collabProviderRef.current = null;
+    ydocRef.current = null;
+    setCollabProvider(null);
+    setYdoc(null);
+    setActiveProjectId(projectId);
+    setDocumentId(proj.id);
+    localStorage.setItem('openscript_doc_id', proj.id);
+
+    // Update URL query parameter without page reload so refreshing maintains the active project
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', proj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
 
     // Immediately persist scoped cache for this project
     try {
@@ -1012,9 +1022,13 @@ export default function App() {
       localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
     } catch {}
 
-    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
+    const savedRev = resolveProjectRevision(
+      serverRevision,
+      localStorage.getItem(`openscript_rev_${proj.id}`)
+    );
     setRevisionNumber(savedRev);
     revisionNumberRef.current = savedRev;
+    localStorage.setItem(`openscript_rev_${proj.id}`, String(savedRev));
     setConflictModalOpen(false);
     // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
     setEditorInstance(null);
@@ -1161,22 +1175,9 @@ export default function App() {
 
 
   const handleApplyImportedScreenplay = async (result: ImportedScreenplayResult) => {
-    // 0. Flush outgoing document & tear down previous Yjs doc/provider cleanly
     saveCurrentProject();
-    if (isDirtyRef.current && documentId) {
-      flushDocumentToServer(documentId);
-    }
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      setYdoc(null);
-    }
-    setEditorInstance(null);
+    if (isDirtyRef.current && documentId) flushDocumentToServer(documentId);
 
-    // 1. Create and persist project into projectStore
     const resolvedTitle = result.title || 'Imported Screenplay';
     const resolvedAuthor = result.author || currentUser.displayName || 'Author';
     const newProj = createProject(resolvedTitle, resolvedAuthor, 'blank', 'blank');
@@ -1219,6 +1220,108 @@ export default function App() {
       beatGraphPositions: importedGraphPos,
       beatGraphEdges: importedGraphEdges,
     };
+    saveProject(newProj);
+
+    const nextTitleMetadata = {
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      credit: result.fullMetadata?.credit || 'written by',
+      draftLabel: result.fullMetadata?.draftLabel || 'First Draft',
+      draftColor: (result.fullMetadata?.draftColor || 'white') as RevisionColor,
+      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? true),
+      contact: result.fullMetadata?.contact || '',
+      basedOn: result.fullMetadata?.basedOn || '',
+      showWatermark: Boolean(result.fullMetadata?.showWatermark),
+      watermarkText: result.fullMetadata?.watermarkText || '',
+    };
+
+    const token = authToken || localStorage.getItem('openscript_auth_token');
+    try {
+      await persistImportedProjectBeforeActivation({
+        isAuthenticated: Boolean(token),
+        registerProject: async () => {
+          if (!token) return;
+          const response = await fetch('/api/v1/projects', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              id: newProj.id,
+              name: resolvedTitle,
+              description: `Imported screenplay (${result.sourceApp || 'file'})`,
+            }),
+          });
+          if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
+        },
+        saveInitialDocument: async () => {
+          if (!token) return;
+          const now = new Date().toISOString();
+          const content = {
+            schemaVersion: 2,
+            id: newProj.id,
+            projectId: newProj.id,
+            revisionNumber: 1,
+            metadata: {
+              title: resolvedTitle,
+              credit: nextTitleMetadata.credit,
+              authors: [resolvedAuthor],
+              source: result.sourceApp,
+              draftLabel: nextTitleMetadata.draftLabel,
+              draftColor: nextTitleMetadata.draftColor,
+              contactInfo: nextTitleMetadata.contact || undefined,
+              isLocked: false,
+              isImported: true,
+              createdAt: now,
+              updatedAt: now,
+              writersRoom: importedRoom,
+              beatSummaries: importedBeatSummaries,
+              beatGraphPositions: importedGraphPos,
+              beatGraphEdges: importedGraphEdges,
+            },
+            content: htmlToBlocks(result.scriptHtml),
+          };
+          const response = await fetch(`/api/v1/documents/${newProj.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ revisionNumber: 1, content, title: resolvedTitle }),
+          });
+          if (!response.ok) throw new Error(`Imported document save failed (${response.status})`);
+        },
+        activate: () => {
+          if (collabProvider) {
+            try { collabProvider.destroy(); } catch {}
+            setCollabProvider(null);
+          }
+          if (ydoc) {
+            try { ydoc.destroy(); } catch {}
+            setYdoc(null);
+          }
+          setEditorInstance(null);
+          setActiveProjectId(newProj.id);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('doc', newProj.id);
+            window.history.pushState({}, '', url.toString());
+          } catch {}
+
+          setRevisionNumber(1);
+          revisionNumberRef.current = 1;
+          setConflictModalOpen(false);
+          lastSavedFountainRef.current = '';
+          isDirtyRef.current = true;
+          setDocumentId(newProj.id);
+          setScriptHtml(result.scriptHtml);
+          setFountainText(result.fountainText);
+          setTitleMetadata(nextTitleMetadata);
+        },
+      });
+    } catch (error) {
+      console.warn('Imported screenplay remains local because server registration failed:', error);
+      setIsSaved(true);
+      setSyncStatus('local-only');
+      setLocalSaveNotification('Imported screenplay saved locally. Server sync failed; reconnect and import again to collaborate.');
+      return;
+    }
 
     setWritersRoom(importedRoom);
     writersRoomRef.current = importedRoom;
@@ -1231,38 +1334,8 @@ export default function App() {
     setBeatGraphPositions(importedGraphPos);
     beatGraphPositionsRef.current = importedGraphPos;
     setBeatGraphEdges(importedGraphEdges);
-    beatGraphEdgesRef.current = importedGraphEdges;
     setIsImportedProject(true);
     isImportedProjectRef.current = true;
-    saveProject(newProj);
-    setActiveProjectId(newProj.id);
-
-    openEditorView(newProj.id, true);
-
-    // 2. Reset revision & load into fresh editor state
-    setRevisionNumber(1);
-    revisionNumberRef.current = 1;
-    setConflictModalOpen(false);
-    lastSavedFountainRef.current = '';
-    isDirtyRef.current = true;
-    setDocumentId(newProj.id);
-    setScriptHtml(result.scriptHtml);
-    setFountainText(result.fountainText);
-
-    const nextTitleMetadata = {
-      title: result.title || newProj.title,
-      author: result.author || resolvedAuthor,
-      credit: result.fullMetadata?.credit || 'written by',
-      draftLabel: result.fullMetadata?.draftLabel || 'First Draft',
-      draftColor: (result.fullMetadata?.draftColor || 'white') as RevisionColor,
-      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-      showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? true),
-      contact: result.fullMetadata?.contact || '',
-      basedOn: result.fullMetadata?.basedOn || '',
-      showWatermark: Boolean(result.fullMetadata?.showWatermark),
-      watermarkText: result.fullMetadata?.watermarkText || '',
-    };
-    setTitleMetadata(nextTitleMetadata);
 
     if (result.sceneTakes && Array.isArray(result.sceneTakes)) {
       setSceneTakes(result.sceneTakes);
@@ -1291,29 +1364,8 @@ export default function App() {
     } catch {}
 
     setIsSaved(false);
-    setSyncStatus(authToken ? 'saving' : 'local-only');
+    setSyncStatus(token ? 'saving' : 'local-only');
     setIsDashboardOpen(false);
-    try {
-      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
-    } catch {}
-
-    // 3. Register imported project row on the backend so initial autosave owns and persists it cleanly
-    const token = authToken || localStorage.getItem('openscript_auth_token');
-    if (token) {
-      try {
-        await fetch('/api/v1/projects', {
-          method: 'POST',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-            id: newProj.id,
-            name: resolvedTitle,
-            description: `Imported screenplay (${result.sourceApp || 'file'})`,
-          }),
-        });
-      } catch (err) {
-        console.warn('Imported project registration deferred to autosave retry:', err);
-      }
-    }
   };
 
   const [currentUserRole, setCurrentUserRole] = useState<CollaboratorRole>(() => {
@@ -1961,6 +2013,7 @@ export default function App() {
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);
+  const [collaborativeContentRevision, setCollaborativeContentRevision] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [activeCursorHeading, setActiveCursorHeading] = useState<string>('');
@@ -1968,6 +2021,7 @@ export default function App() {
 
   const revisionNumberRef = useRef(revisionNumber);
   revisionNumberRef.current = revisionNumber;
+  const openProjectRequestRef = useRef(0);
   const isSavedRef = useRef(isSaved);
   isSavedRef.current = isSaved;
   const fountainTextRef = useRef(fountainText);
@@ -2699,7 +2753,9 @@ export default function App() {
     if (activeMode === 'fountain' && newMode !== 'fountain') {
       const generatedHtml = fountainToHtml(fountainText);
       setScriptHtml(generatedHtml);
-      if (editorInstance) {
+      if (ydoc && collabProvider) {
+        setCollaborativeContentRevision((revision) => revision + 1);
+      } else if (editorInstance && !editorInstance.isDestroyed) {
         editorInstance.commands.setContent(generatedHtml);
       }
     }
@@ -3233,18 +3289,26 @@ export default function App() {
   }, []);
 
   const scrollToScene = (index: number) => {
+    if (index < 0) return;
     if (activeMode !== 'screenplay') {
       setActiveMode('screenplay');
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
-    setTimeout(() => {
+    let attempts = 0;
+    const tryScroll = () => {
       const elements = document.querySelectorAll('.script-scene-heading');
       if (elements[index]) {
         elements[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
       }
-    }, 100);
+      if (attempts < 10) {
+        attempts++;
+        setTimeout(tryScroll, 60);
+      }
+    };
+    setTimeout(tryScroll, 80);
   };
 
   const currentRevDraft = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === activeRevisionColor) || PRODUCTION_REVISION_SEQUENCE[0];
@@ -3920,6 +3984,7 @@ export default function App() {
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
+              collaborativeContentRevision={collaborativeContentRevision}
               ydoc={ydoc}
               collabProvider={collabProvider}
               currentUser={{
@@ -3996,7 +4061,14 @@ export default function App() {
           )}
 
           {activeMode === 'reports' && (
-            <ProductionReports contentHtml={scriptHtml} />
+            <ProductionReports
+              contentHtml={scriptHtml}
+              onNavigateToScene={(sceneNum) => {
+                if (sceneNum > 0) {
+                  scrollToScene(sceneNum - 1);
+                }
+              }}
+            />
           )}
 
           {activeMode === 'writers-room' && (

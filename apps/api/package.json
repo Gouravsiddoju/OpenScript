@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -b",
-    "test": "vitest run src/__tests__/requestBounds.test.ts",
+    "test": "vitest run src/__tests__/requestBounds.test.ts src/__tests__/collab-bootstrap.test.ts",
     "start": "tsx src/index.ts"
   },
   "dependencies": {
