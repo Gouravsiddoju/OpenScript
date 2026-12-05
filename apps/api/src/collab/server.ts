@@ -64,8 +64,8 @@ export function seedYdocFromCanonicalContent(ydoc: Y.Doc, content: unknown[]): b
         typeof dualDialogue.rightDialogue === 'string';
       const requestedType = typeof rawBlock?.type === 'string' ? rawBlock.type : '';
       const nodeType =
-        requestedType === 'dualDialogue' && hasDualDialogue
-          ? 'dualDialogue'
+        requestedType === 'dualDialogue'
+          ? (hasDualDialogue ? 'dualDialogue' : 'action')
           : SCREENPLAY_NODE_TYPES.has(requestedType)
             ? requestedType
             : 'action';
