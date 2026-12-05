@@ -61,6 +61,13 @@ import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
 import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
+import {
+  CURRENT_VIEW_STORAGE_KEY,
+  isDashboardLocation,
+  resolveInitialView,
+  buildDashboardUrl,
+  buildEditorUrl,
+} from './utils/viewNavigation';
 import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
@@ -240,17 +247,84 @@ export default function App() {
     return id;
   });
 
-  // Keep the active document ID in the browser URL address bar so anyone who copies the URL joins the exact same room
-  useEffect(() => {
-    if (!documentId) return;
+  const [isDashboardOpen, setIsDashboardOpen] = useState<boolean>(() => {
     try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('doc') !== documentId) {
-        url.searchParams.set('doc', documentId);
-        window.history.replaceState(null, '', url.toString());
+      const initialView = resolveInitialView({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        storedView: localStorage.getItem(CURRENT_VIEW_STORAGE_KEY),
+      });
+      return initialView === 'dashboard';
+    } catch {
+      return false;
+    }
+  });
+
+  const openDashboardView = () => {
+    setIsDashboardOpen(true);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+      const nextUrl = buildDashboardUrl(window.location.href);
+      if (window.location.href !== nextUrl) {
+        window.history.pushState({ view: 'dashboard' }, '', nextUrl);
       }
     } catch {}
-  }, [documentId]);
+  };
+
+  const openEditorView = (targetDocId: string, usePushState = true) => {
+    setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+      const nextUrl = buildEditorUrl(window.location.href, targetDocId);
+      if (window.location.href !== nextUrl) {
+        if (usePushState) {
+          window.history.pushState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        } else {
+          window.history.replaceState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        }
+      }
+    } catch {}
+  };
+
+  // Keep the active view / document ID reflected in the browser URL address bar
+  useEffect(() => {
+    try {
+      if (isDashboardOpen) {
+        localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        if (!isDashboardLocation(window.location.pathname, window.location.search)) {
+          window.history.replaceState({ view: 'dashboard' }, '', buildDashboardUrl(window.location.href));
+        }
+        return;
+      }
+      if (!documentId) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('doc') !== documentId || url.searchParams.get('view') === 'dashboard') {
+        window.history.replaceState({ view: 'editor', doc: documentId }, '', buildEditorUrl(window.location.href, documentId));
+      }
+    } catch {}
+  }, [documentId, isDashboardOpen]);
+
+  // Support browser back/forward navigation seamlessly between Dashboard and Editor
+  useEffect(() => {
+    const handlePopState = () => {
+      try {
+        const nextView = resolveInitialView({
+          pathname: window.location.pathname,
+          search: window.location.search,
+          storedView: null,
+        });
+        if (nextView === 'dashboard') {
+          setIsDashboardOpen(true);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        } else {
+          setIsDashboardOpen(false);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+        }
+      } catch {}
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [isInitialDocLoading, setIsInitialDocLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'local-only'>('synced');
@@ -548,7 +622,6 @@ export default function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isCloudStorageModalOpen, setIsCloudStorageModalOpen] = useState(false);
-  const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [droppedImportFile, setDroppedImportFile] = useState<File | null>(null);
   const [droppedFolderEntry, setDroppedFolderEntry] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -885,11 +958,7 @@ export default function App() {
     localStorage.setItem('openscript_doc_id', proj.id);
 
     // Update URL query parameter without page reload so refreshing maintains the active project
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', proj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
+    openEditorView(proj.id, true);
 
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
@@ -1085,6 +1154,9 @@ export default function App() {
     setIsSaved(true);
     setSyncStatus(authToken ? 'synced' : 'local-only');
     setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+    } catch {}
   };
 
 
@@ -1165,11 +1237,7 @@ export default function App() {
     saveProject(newProj);
     setActiveProjectId(newProj.id);
 
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', newProj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
+    openEditorView(newProj.id, true);
 
     // 2. Reset revision & load into fresh editor state
     setRevisionNumber(1);
@@ -1225,6 +1293,9 @@ export default function App() {
     setIsSaved(false);
     setSyncStatus(authToken ? 'saving' : 'local-only');
     setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+    } catch {}
 
     // 3. Register imported project row on the backend so initial autosave owns and persists it cleanly
     const token = authToken || localStorage.getItem('openscript_auth_token');
@@ -1515,6 +1586,8 @@ export default function App() {
     localStorage.removeItem('openscript_current_user');
     localStorage.removeItem('openscript_user_role');
     localStorage.removeItem('openscript_session_user_id');
+    localStorage.removeItem(CURRENT_VIEW_STORAGE_KEY);
+    setIsDashboardOpen(false);
     clearSessionWorkspaceCache();
 
     try {
@@ -1611,7 +1684,7 @@ export default function App() {
       writersRoomRef.current = freshRoom;
       setIsImportedProject(false);
       isImportedProjectRef.current = false;
-      setIsDashboardOpen(true);
+      openDashboardView();
     }
 
     setCurrentUser(user);
@@ -3410,7 +3483,7 @@ export default function App() {
             <button
               onClick={() => {
                 saveCurrentProject();
-                setIsDashboardOpen(true);
+                openDashboardView();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
               title="Open Project Dashboard (switch or create scripts)"
