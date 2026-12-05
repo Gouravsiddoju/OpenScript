@@ -1,5 +1,7 @@
 ﻿import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { PaperZoomControls } from './PaperZoomControls';
+import { LETTER_HEIGHT } from '../utils/paperZoom';
 import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
@@ -58,6 +60,7 @@ const getSuggestionIcon = (type: string) => {
 };
 
 interface ScreenplayEditorProps {
+  zoomHost?: HTMLDivElement | null;
   documentId?: string;
   initialContent?: string;
   collaborativeContentRevision?: number;
@@ -132,6 +135,7 @@ const STANDARD_TIMES = ['DAY', 'NIGHT', 'DUSK', 'DAWN', 'CONTINUOUS', 'LATER', '
 
 export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   documentId,
+  zoomHost = null,
   initialContent = DEFAULT_SCRIPT_HTML,
   collaborativeContentRevision = 0,
   onUpdate,
@@ -1079,7 +1083,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       const containerRect = paperContainerRef.current.getBoundingClientRect();
       const scrollOffset = scrollThreshold - containerRect.top;
       if (scrollOffset > 0) {
-        const pxPerPage = 11.0 * 96;
+        const pageScale = parseFloat(paperContainerRef.current.parentElement?.style.getPropertyValue('--paper-scale') || '1');
+        const pxPerPage = LETTER_HEIGHT * pageScale;
         const estimated = Math.min(totalPages, Math.floor(scrollOffset / pxPerPage) + 1);
         if (estimated > activePage) {
           activePage = estimated;
@@ -1423,7 +1428,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const isCurrentBlockMarked = Boolean(currentSelectionParent.attrs.revisionMark);
 
   return (
-    <div className={`flex flex-col items-center w-full min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}>
+    <div className={`screenplay-stack flex flex-col items-center w-full min-w-0 min-h-full ${isMobile ? 'pb-32' : 'pb-24'}`}>
       
       {/* Dynamic Act Filter Isolation Styles */}
       {selectedActId && (
@@ -1467,7 +1472,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               position: 'fixed',
               left: 0,
               right: 0,
-              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
+              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : '2rem',
               zIndex: 40,
               transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
               opacity: isToolbarVisible ? 1 : 0,
@@ -1638,11 +1643,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         isMobile ? (
           <div
             data-testid="mobile-readonly-banner"
+            data-tour="format-bar"
             style={{
               position: 'fixed',
               left: 0,
               right: 0,
-              bottom: 0,
+              bottom: '2rem',
               zIndex: 40,
             }}
             className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-amber-500/30 shadow-2xl px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
@@ -1653,7 +1659,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             </span>
           </div>
         ) : (
-          <div 
+          <div data-tour="format-bar"
             style={{
               position: 'fixed',
               left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
@@ -1930,6 +1936,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           <EditorContent editor={editor} />
         )}
       </div>
+
+      <PaperZoomControls paper={paperContainerRef} host={zoomHost} toolbarVisible={isToolbarVisible} focusMode={isFocusMode} mobile={isMobile} />
 
       {/* Floating Selection -> Add ScriptNote Action Trigger */}
       {selectionCoords && canAddNotes(currentUserRole) && (
