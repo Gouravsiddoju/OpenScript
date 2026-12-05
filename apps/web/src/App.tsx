@@ -3372,14 +3372,6 @@ export default function App() {
             />
           </div>
 
-          {/* Sidebar Footer Scene & Word Stats */}
-          <div className="p-3 border-t border-[#1c1e24] text-[11px] text-gray-400 flex items-center justify-between font-mono">
-            <span className="text-gray-300 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-              <span>{scenes.length} {scenes.length === 1 ? 'Scene' : 'Scenes'}</span>
-            </span>
-            <span className="text-gray-500">{metrics.words} words</span>
-          </div>
         </div>
       </aside>
 
