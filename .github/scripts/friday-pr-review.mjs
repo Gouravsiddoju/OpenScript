@@ -802,6 +802,25 @@ export function buildPrActionComponents(pullRequest) {
   ];
 }
 
+function formatDiscordAuthor(user) {
+  const login = user?.login;
+  if (!login) return 'unknown';
+  const profileUrl = `https://github.com/${encodeURIComponent(login)}`;
+  let discordId = '';
+  try {
+    const rawMap = process.env.DISCORD_USER_MAP ? JSON.parse(process.env.DISCORD_USER_MAP) : {};
+    for (const [gh, id] of Object.entries(rawMap || {})) {
+      if (String(gh).trim().toLowerCase() === String(login).trim().toLowerCase() && id) {
+        discordId = String(id).trim();
+        break;
+      }
+    }
+  } catch {}
+  return discordId
+    ? `<@${discordId}> ([@${safeReviewText(login)}](${profileUrl}))`
+    : `[@${safeReviewText(login)}](${profileUrl})`;
+}
+
 async function postDiscordVerdict(reviewUrl) {
   const webhook = process.env.DISCORD_PRS_WEBHOOK;
   if (!webhook) {
@@ -828,23 +847,13 @@ async function postDiscordVerdict(reviewUrl) {
   ];
   if (findingLines.length) reviewLines.push(findingLines.join('\n'));
   else if (reviewStatus === 'Complete') reviewLines.push('No defects detected.');
-  if (withheldFindingCount) reviewLines.push(withheldFindingCount + ' unverified candidate(s) withheld.');
-  if (modelFallbackCount) reviewLines.push('Fallback model used for ' + modelFallbackCount + ' chunk(s).');
   if (findings.length > 3) reviewLines.push('Additional findings are listed in the full review.');
   reviewLines.push('[Full Friday review](' + (reviewUrl || pull.html_url) + ')');
 
   const ciColors = { PASSED: 0x2ecc71, FAILED: 0xe74c3c, 'TIMED OUT': 0xe74c3c, CANCELLED: 0xf59e0b, 'IN PROGRESS': 0xf59e0b, PENDING: 0xf59e0b, UNAVAILABLE: 0x95a5a6 };
   const color = ciColors[ci.label] || 0x95a5a6;
   const reviewTimestamp = new Date().toISOString();
-  const reviewTimeIst = new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(reviewTimestamp));
+  const reviewUnix = Math.floor(Date.now() / 1000);
   const additions = Number(pull.additions) || 0;
   const deletions = Number(pull.deletions) || 0;
   const changedFiles = Number(pull.changed_files) || 0;
@@ -871,14 +880,23 @@ async function postDiscordVerdict(reviewUrl) {
     }
   );
 
+  const authorHeader = pull.user?.login
+    ? {
+        name: `@${pull.user.login}`,
+        url: pull.user.html_url || `https://github.com/${encodeURIComponent(pull.user.login)}`,
+        ...(pull.user.avatar_url ? { icon_url: pull.user.avatar_url } : {}),
+      }
+    : undefined;
+
   const embed = {
+    ...(authorHeader ? { author: authorHeader } : {}),
     title: ('PR #' + pull.number + ' · ' + safeReviewText(pull.title || 'Untitled pull request')).slice(0, 250),
     url: pull.html_url,
     description:
       '**Target** `' + safeReviewText(pull.head?.ref || '?') + '` → `' + safeReviewText(pull.base?.ref || '?') + '`' +
-      '\n**Author** @' + safeReviewText(pull.user?.login || 'unknown') +
+      '\n**Author** ' + formatDiscordAuthor(pull.user) +
       '\n**Changes** ' + changedFiles + ' files (+' + additions + ' / -' + deletions + ')' +
-      '\n**PR Review** ' + reviewTimeIst + ' IST',
+      '\n**Reviewed** <t:' + reviewUnix + ':R>',
     color,
     fields,
     footer: { text: 'Friday review is advisory; human review and CI rules control merging.' },
