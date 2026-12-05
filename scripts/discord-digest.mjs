@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 11507)
-Total output lines: 1170
-
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
