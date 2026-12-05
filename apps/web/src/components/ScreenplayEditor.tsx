@@ -823,7 +823,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         onUpdateRef.current(editor.getHTML(), editor.getJSON());
       }
     },
-  }, [ydoc, collabProvider, isEditable]);
+  }, [ydoc, collabProvider]);
   const showOfflinePreview = isCollabActive && !isCollabSynced && Boolean(editor?.isEmpty);
 
   useEffect(() => {
