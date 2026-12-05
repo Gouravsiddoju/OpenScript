@@ -379,7 +379,21 @@ async function postReviewComments() {
       path: finding.path,
       line: finding.line,
       side: 'RIGHT',
-      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\n\n${finding.body}\n\async function updateSummary(status, details = '') {
+      body: `**${finding.severity.toUpperCase()}** — ${finding.title}\\n\\n${finding.body}\\n\\n${INLINE_MARKER}`,
+    }));
+    await github(`/repos/${owner}/${repo}/pulls/${pull.number}/reviews`, {
+      method: 'POST',
+      body: {
+        commit_id: pull.head.sha,
+        body: 'Friday AI review findings',
+        event: 'COMMENT',
+        comments: batch,
+      },
+    });
+  }
+}
+
+async function updateSummary(status, details = '') {
   const comments = await listAll(issuePath);
   const prior = comments.find((comment) =>
     comment.user?.login === 'github-actions[bot]' &&
@@ -535,7 +549,7 @@ async function postDiscordVerdict(reviewUrl) {
       (error instanceof Error ? error.message : 'network error'));
   }
 
-async function run() {
+}\n\nasync function run() {
   if (!pull) throw new Error('No pull request found in event payload');
   if (pull.draft) {
     console.log('Draft PR: waiting for ready_for_review before running Friday or notifying Discord.');
