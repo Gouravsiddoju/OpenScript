@@ -11,17 +11,17 @@ permissions:
   pull-requests: write
   issues: write
 
+# Concurrency at workflow level keeps queued runs off runners until their turn.
+concurrency:
+  group: friday-model-review-${{ github.repository }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   review:
     name: Friday AI Review
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Serialize reviews across PRs so the shared Friday model is not overloaded.
-    # GitHub keeps up to 100 pending runs in FIFO order for this repository.
-    concurrency:
-      group: friday-model-review-${{ github.repository }}
-      queue: max
-      cancel-in-progress: false
     steps:
       # This checks out only the trusted base commit. PR code is never checked out or executed.
       - name: Checkout trusted base workflow code
