@@ -2,6 +2,7 @@ function sanitizeFilename(title: string, defaultName = 'Screenplay'): string {
   return title ? title.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') : defaultName;
 }
 import React from 'react';
+import { BottomSheetModal } from './BottomSheetModal';
 import {
   X,
   Printer,
@@ -178,11 +179,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-3xl bg-[#0f1117] border border-[#232733] rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <BottomSheetModal onClose={onClose} sheetClassName="max-w-3xl bg-[#12141a] sm:bg-[#0f1117] sm:border-[#232733]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#1c1f2b] bg-[#131620]">
           <div className="flex items-center gap-3">
@@ -198,7 +195,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1f2333] transition-colors"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1f2333] transition-colors"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -510,12 +507,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#1a1d28] hover:bg-[#25293a] text-gray-300 hover:text-white transition-colors font-mono"
+            className="min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1.5 rounded-lg bg-[#1a1d28] hover:bg-[#25293a] text-gray-300 hover:text-white transition-colors font-mono"
           >
             Close
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheetModal>
   );
 };
