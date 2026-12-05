@@ -335,6 +335,7 @@ export default function App() {
   const [localSaveNotification, setLocalSaveNotification] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room'>('screenplay');
   const [writersRoomTab, setWritersRoomTab] = useState<WritersRoomTabId>('pitch');
+  const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
@@ -4087,6 +4088,7 @@ export default function App() {
 
           {activeMode === 'screenplay' && shouldMountEditor && (
             <ScreenplayEditor
+              zoomHost={zoomHost}
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
@@ -4202,6 +4204,7 @@ export default function App() {
         {/* Studio Status Bar (Lovable-calibrated metrics footer) */}
         {!focusMode && (
           <footer className="no-print h-8 shrink-0 border-t border-[#1c1e24] bg-[#0c0d0f] px-3 sm:px-4 flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-gray-400 select-none overflow-x-auto scrollbar-none">
+          {activeMode === 'screenplay' && <div className="shrink-0 mr-3" ref={setZoomHost} />}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="text-gray-200 font-semibold whitespace-nowrap">Page {currentPage} of {documentTotalPages || metrics.estimatedPages}</span>
             <span className="text-gray-600">·</span>
