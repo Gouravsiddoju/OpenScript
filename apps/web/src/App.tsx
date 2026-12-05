@@ -34,6 +34,7 @@ import {
 import { isNonCharacterCue, isSceneHeadingCandidate } from '@openscript/screenplay-schema';
 import { InteractiveTour } from './components/InteractiveTour';
 import { ScreenplayEditor } from './components/ScreenplayEditor';
+import { shouldMountScreenplayEditor } from './utils/screenplayEditorMount';
 import { FountainView } from './components/FountainView';
 import { ProductionReports } from './components/ProductionReports';
 import { SceneNavigator, SceneItem, SceneFolder } from './components/SceneNavigator';
@@ -3307,6 +3308,14 @@ export default function App() {
     );
   }
 
+  const shouldMountEditor = shouldMountScreenplayEditor({
+    isScreenplayMode: activeMode === 'screenplay',
+    isAuthenticated: Boolean(authToken),
+    hasDocumentId: Boolean(documentId),
+    hasYdoc: Boolean(ydoc),
+    hasCollabProvider: Boolean(collabProvider),
+  });
+
   return (
     <div className="flex h-screen bg-[#0c0d0e] text-[#e5e5e5] overflow-hidden font-sans">
       <input
@@ -3864,7 +3873,14 @@ export default function App() {
             </button>
           )}
 
-          {activeMode === 'screenplay' && (
+          {activeMode === 'screenplay' && !shouldMountEditor && authToken && documentId && (
+            <div role="status" className="w-full max-w-[8.5in] min-h-[50vh] flex flex-col items-center justify-center gap-3 text-sm font-mono text-gray-400">
+              <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+              <span>Preparing collaborative screenplay…</span>
+            </div>
+          )}
+
+          {activeMode === 'screenplay' && shouldMountEditor && (
             <ScreenplayEditor
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
