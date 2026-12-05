@@ -17,6 +17,11 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { UserProfileData, evaluatePasswordStrength } from './UserProfileModal';
+import {
+  authenticateWithApi,
+  isLocalDemoModeEnabled,
+  LOCAL_TOKEN_PREFIX,
+} from '../utils/authSession';
 
 export type AuthMode = 'login' | 'register' | 'forgot-password' | 'reset-password';
 
@@ -54,7 +59,7 @@ function handleLocalStudioAuth(
     };
     existingUsers[cleanEmail] = newUser;
     localStorage.setItem('openscript_local_users', JSON.stringify(existingUsers));
-    return { user: newUser, token: `local-token-${Date.now()}` };
+    return { user: newUser, token: `${LOCAL_TOKEN_PREFIX}${Date.now()}` };
   } else {
     let found = existingUsers[cleanEmail];
     if (!found) {
@@ -70,8 +75,22 @@ function handleLocalStudioAuth(
       existingUsers[cleanEmail] = found;
       localStorage.setItem('openscript_local_users', JSON.stringify(existingUsers));
     }
-    return { user: found, token: `local-token-${Date.now()}` };
+    return { user: found, token: `${LOCAL_TOKEN_PREFIX}${Date.now()}` };
   }
+}
+
+function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
+  const resolvedEmail = user?.email || fallbackEmail;
+  const displayName = user?.displayName || resolvedEmail.split('@')[0] || 'Screenwriter';
+  const role = user?.role || 'owner';
+  return {
+    id: user.id,
+    email: resolvedEmail,
+    displayName,
+    role,
+    studio: user?.studio || `${displayName}'s Studio`,
+    color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
+  };
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -136,17 +155,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
-      const data = await res.json();
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || data.user.email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
-        color: '#f59e0b',
-      };
+      const data = await res.json().catch(() => null);
+      if (!data?.user || !data?.token) {
+        throw new Error('Google sign-in returned an incomplete session response. Please try again.');
+      }
 
-      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onAuthSuccess(buildUserProfile(data.user), data.token, data.isNewUser);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Google sign-in failed');
@@ -173,17 +187,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
-      const data = await res.json();
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || data.user.email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
-        color: '#f59e0b',
-      };
+      const data = await res.json().catch(() => null);
+      if (!data?.user || !data?.token) {
+        throw new Error('Google sign-in returned an incomplete session response. Please try again.');
+      }
 
-      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onAuthSuccess(buildUserProfile(data.user), data.token, data.isNewUser);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Google sign-in failed');
@@ -268,8 +277,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setMode(defaultMode);
     }
   }, [defaultMode, initialResetToken]);
-
-  if (!isOpen) return null;
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -372,62 +379,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsLoading(true);
 
     try {
-      let data: any;
-      try {
-        const endpoint = mode === 'login' ? '/api/v1/auth/login' : '/api/v1/auth/register';
-        const payload = mode === 'login' 
-          ? { email: email.trim(), password }
-          : { displayName: displayName.trim(), email: email.trim(), password };
+      const data = await authenticateWithApi({
+        mode,
+        email,
+        password,
+        displayName,
+      });
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        if (res.ok) {
-          data = await res.json();
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          if (errData?.error && (res.status === 400 || res.status === 401 || res.status === 409)) {
-            let errorMsg = errData.error;
-            if (errData.details?.fieldErrors) {
-              const details = Object.entries(errData.details.fieldErrors)
-                .map(([field, msgs]: any) => `${field}: ${(msgs as string[]).join(', ')}`)
-                .join('; ');
-              if (details) errorMsg = `${errorMsg} (${details})`;
-            }
-            if (res.status === 409 || errorMsg.includes('already exists')) {
-              errorMsg = 'An account with this email already exists. Please switch to "Sign In" to continue.';
-            }
-            throw new Error(errorMsg);
-          }
-          data = handleLocalStudioAuth(mode, email, password, displayName);
-        }
-      } catch (fetchErr: any) {
-        const msg = String(fetchErr?.message || '');
-        if (msg.includes('already exists') || msg.includes('Invalid email') || msg.includes('Password must') || msg.includes('invited') || msg.includes('collaborator')) {
-          throw fetchErr;
-        }
-        data = handleLocalStudioAuth(mode, email, password, displayName);
-      }
-
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: data.user.studio || 'SSN Pictures Studio',
-        color: data.user.color || (data.user.role === 'co-writer' ? '#3b82f6' : data.user.role === 'commenter' ? '#ec4899' : '#f59e0b'),
-      };
-
-      onAuthSuccess(userProfile, data.token || `token-${Date.now()}`, mode === 'register');
+      const userProfile = buildUserProfile(data.user, email.trim());
+      onAuthSuccess(userProfile, data.token, mode === 'register');
       onClose();
     } catch (err: any) {
       setError(err.message || 'An unexpected authentication error occurred.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const localDemoMode = isLocalDemoModeEnabled();
+
+  const handleLocalDemoSignIn = () => {
+    setError(null);
+    const demoEmail = email.trim() || 'demo@openscript.local';
+    const data = handleLocalStudioAuth(
+      mode === 'register' ? 'register' : 'login',
+      demoEmail,
+      password,
+      displayName || 'Demo Writer'
+    );
+    onAuthSuccess(buildUserProfile(data.user, demoEmail), data.token, false);
+    onClose();
   };
 
   const {
@@ -439,6 +420,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     enabled: !isCompulsory,
     onClose,
   });
+
+  if (!isOpen) return null;
 
   return (
     <div
@@ -939,6 +922,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </>
                   )}
                 </button>
+
+                {localDemoMode && (
+                  <button
+                    type="button"
+                    data-testid="local-demo-auth-button"
+                    onClick={handleLocalDemoSignIn}
+                    disabled={isLoading || isGoogleLoading}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    Continue in Local Demo Mode
+                  </button>
+                )}
               </>
             )}
 

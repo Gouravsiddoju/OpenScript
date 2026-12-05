@@ -57,6 +57,7 @@ import { CollaborationBar } from './components/CollaborationBar';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
+import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
@@ -449,7 +450,12 @@ export default function App() {
   const [authResetToken, setAuthResetToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() => {
-    return localStorage.getItem('openscript_auth_token');
+    const stored = localStorage.getItem('openscript_auth_token');
+    const resolved = getInitialAuthToken(stored);
+    if (stored && !resolved) {
+      localStorage.removeItem('openscript_auth_token');
+    }
+    return resolved;
   });
   const [currentUser, setCurrentUser] = useState<UserProfileData>(() => {
     const saved = localStorage.getItem('openscript_current_user');
@@ -1589,36 +1595,42 @@ export default function App() {
 
   // 0. Auto-sync authenticated profile from backend
   useEffect(() => {
-    if (authToken) {
-      fetch('/api/v1/auth/me', {
-        headers: { 'Authorization': `Bearer ${authToken}` },
+    if (!authToken || !shouldVerifySessionWithServer(authToken)) return;
+
+    let isCancelled = false;
+    fetch('/api/v1/auth/me', {
+      headers: { 'Authorization': `Bearer ${authToken}` },
+    })
+      .then((r) => {
+        if (isCancelled) return null;
+        if (r.status === 401) {
+          localStorage.removeItem('openscript_auth_token');
+          setAuthToken(null);
+          setIsAuthModalOpen(false);
+          setSyncStatus('local-only');
+          return null;
+        }
+        return r.ok ? r.json() : null;
       })
-        .then((r) => {
-          if (r.status === 401) {
-            localStorage.removeItem('openscript_auth_token');
-            setAuthToken(null);
-            setSyncStatus('local-only');
-            return null;
-          }
-          return r.ok ? r.json() : null;
-        })
-        .then((data) => {
-          if (data?.user) {
-            setCurrentUser((prev) => ({
-              ...prev,
-              id: data.user.id,
-              email: data.user.email,
-              displayName: data.user.displayName,
-              role: data.user.role || prev.role,
-            }));
-            setCurrentUserRole(data.user.role || 'owner');
-            if (data.user.id) {
-              localStorage.setItem('openscript_session_user_id', data.user.id);
-            }
-          }
-        })
-        .catch(() => {});
-    }
+      .then((data) => {
+        if (isCancelled || !data?.user) return;
+        setCurrentUser((prev) => ({
+          ...prev,
+          id: data.user.id,
+          email: data.user.email,
+          displayName: data.user.displayName,
+          role: data.user.role || prev.role,
+        }));
+        setCurrentUserRole(data.user.role || 'owner');
+        if (data.user.id) {
+          localStorage.setItem('openscript_session_user_id', data.user.id);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
   }, [authToken]);
 
   const handleUpdateDisplayName = async (newName: string) => {
@@ -1710,9 +1722,10 @@ export default function App() {
     });
     setCurrentUserRole('owner');
     setAuthToken(null);
+    setAuthResetToken(null);
+    setIsAuthModalOpen(false);
     setIsSaved(true);
     setSyncStatus('local-only');
-    setIsAuthModalOpen(true);
   };
 
   const handleAuthSuccess = (user: UserProfileData, token: string, isNewUser?: boolean) => {
@@ -1767,6 +1780,9 @@ export default function App() {
 
     setCurrentUser(user);
     setAuthToken(token);
+    setAuthResetToken(null);
+    setAuthModalMode('login');
+    setIsAuthModalOpen(false);
     setCurrentUserRole(user.role);
     localStorage.setItem('openscript_current_user', JSON.stringify(user));
     localStorage.setItem('openscript_auth_token', token);
@@ -3363,7 +3379,7 @@ export default function App() {
         <AuthModal
           isOpen={true}
           isCompulsory={true}
-          onClose={() => {}}
+          onClose={() => setIsAuthModalOpen(false)}
           onAuthSuccess={handleAuthSuccess}
           defaultMode={authModalMode}
           initialResetToken={authResetToken}
