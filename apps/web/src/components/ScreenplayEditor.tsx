@@ -629,8 +629,6 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       return [];
     }
   }, [initialContent]);
-  const showOfflinePreview = isCollabActive && !isCollabSynced && Boolean(editor?.isEmpty);
-
   const editor = useEditor({
     editable: isEditable,
     extensions: editorExtensions,
@@ -826,6 +824,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       }
     },
   }, [ydoc, collabProvider, isEditable]);
+  const showOfflinePreview = isCollabActive && !isCollabSynced && Boolean(editor?.isEmpty);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
