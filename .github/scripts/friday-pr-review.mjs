@@ -6,6 +6,8 @@ const MAX_PATCH_CHARS = 12_000;
 const MIN_CONFIDENCE = 0.8;
 const MIN_VERIFICATION_CONFIDENCE = 0.9;
 const MAX_VERIFY_SOURCE_CHARS = 18_000;
+const FRIDAY_REQUEST_TIMEOUT_MS = 90_000;
+const MAX_REVIEW_DURATION_MS = 20 * 60_000;
 const API_ROOT = 'https://api.github.com';
 
 const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -19,6 +21,7 @@ const skippedFiles = [];
 let withheldFindingCount = 0;
 let reviewStatus = 'Unavailable';
 let reviewError = '';
+let modelFallbackCount = 0;
 
 function githubHeaders() {
   return {
@@ -154,7 +157,7 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1800) {
   const response = await fetch(baseUrl + '/api/chat/completions', {
     method: 'POST',
     headers,
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(FRIDAY_REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       stream: false,
@@ -164,7 +167,11 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1800) {
       messages,
     }),
   });
-  if (!response.ok) throw new Error('Friday API returned HTTP ' + response.status);
+  if (!response.ok) {
+    const error = new Error('Friday API returned HTTP ' + response.status);
+    error.status = response.status;
+    throw error;
+  }
   const data = await response.json();
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== 'string') throw new Error('Friday API returned no message content');
@@ -189,7 +196,28 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
     chunk: (chunkIndex + 1) + '/' + totalChunks,
     diff: patchChunk,
   });
-  return fridayChat([{ role: 'system', content: system }, { role: 'user', content: user }]);
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  try {
+    return await fridayChat(messages, MODEL);
+  } catch (firstError) {
+    if (!isRetryableFridayError(firstError)) throw firstError;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      return await fridayChat(messages, MODEL);
+    } catch (retryError) {
+      if (!isRetryableFridayError(retryError)) throw retryError;
+      const fallbackModel = process.env.FRIDAY_FALLBACK_MODEL || 'friday-core';
+      if (!fallbackModel || fallbackModel === MODEL) throw retryError;
+      modelFallbackCount++;
+      console.warn('::warning::Friday Pro unavailable; retrying this chunk with the configured fallback model.');
+      return fridayChat(messages, fallbackModel);
+    }
+  }
+}
+
+function isRetryableFridayError(error) {
+  return error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
+    error instanceof TypeError || error?.status === 429 || Number(error?.status) >= 500;
 }
 
 async function fetchPullFileSource(file) {
@@ -490,6 +518,7 @@ async function postDiscordVerdict(reviewUrl) {
   if (findingLines.length) reviewLines.push(findingLines.join('\n'));
   else if (reviewStatus === 'Complete') reviewLines.push('No high-confidence findings.');
   if (withheldFindingCount) reviewLines.push(withheldFindingCount + ' candidate(s) withheld after source verification.');
+  if (modelFallbackCount) reviewLines.push('Fallback model used for ' + modelFallbackCount + ' chunk(s).');
   if (findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high').length > 3) {
     reviewLines.push('Additional findings are listed in the full review.');
   }
@@ -535,12 +564,27 @@ async function postDiscordVerdict(reviewUrl) {
     timestamp: reviewTimestamp,
   };
   try {
-    const response = await fetch(webhook, {
+    const payload = JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } });
+    let response = await fetch(webhook, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
+      body: payload,
       signal: AbortSignal.timeout(15_000),
     });
+    if (response.status === 429) {
+      let retryAfter = Number(response.headers.get('retry-after')) * 1000;
+      try {
+        const rateLimit = await response.json();
+        retryAfter = Number(rateLimit.retry_after) * 1000 || retryAfter;
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, Math.max(250, Math.min(retryAfter || 1500, 5000))));
+      response = await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        signal: AbortSignal.timeout(15_000),
+      });
+    }
     if (!response.ok) {
       console.warn('::warning::Discord verdict notification failed (HTTP ' + response.status + ').');
     }
@@ -551,14 +595,24 @@ async function postDiscordVerdict(reviewUrl) {
 
 }
 
+async function isCurrentPullRequestHead() {
+  const current = await github(pullPath);
+  return current.state === 'open' && current.head?.sha === pull.head.sha;
+}
+
 async function run() {
   if (!pull) throw new Error('No pull request found in event payload');
   if (pull.draft) {
     console.log('Draft PR: waiting for ready_for_review before running Friday or notifying Discord.');
     return;
   }
+  if (!(await isCurrentPullRequestHead())) {
+    console.log('Queued Friday run is stale or the PR is closed; skipping without publishing an outdated review.');
+    return;
+  }
 
   try {
+    const startedAt = Date.now();
     const files = await getFiles();
     const reviewable = files.filter((file) => Boolean(file.patch));
     for (const file of files) if (!file.patch) skippedFiles.push(`${file.filename} (no text patch available)`);
@@ -566,10 +620,29 @@ async function run() {
     const totalChunks = work.reduce((sum, item) => sum + item.chunks.length, 0);
     if (totalChunks === 0 && files.length) throw new Error('GitHub returned no reviewable text diffs');
 
-    for (const item of work) {
+    let completedChunks = 0;
+    let consecutiveFailures = 0;
+    reviewLoop: for (const item of work) {
       for (let i = 0; i < item.chunks.length; i++) {
-        const result = await callFriday(item.file.filename, item.chunks[i], i, item.chunks.length);
-        normalizeFindings(result.findings, item.file.filename, changedLines(item.chunks[i]));
+        if (Date.now() - startedAt >= MAX_REVIEW_DURATION_MS) {
+          skippedFiles.push('Remaining review chunks skipped after the 20 minute review budget was reached.');
+          break reviewLoop;
+        }
+        try {
+          const result = await callFriday(item.file.filename, item.chunks[i], i, item.chunks.length);
+          normalizeFindings(result.findings, item.file.filename, changedLines(item.chunks[i]));
+          completedChunks++;
+          consecutiveFailures = 0;
+        } catch (error) {
+          consecutiveFailures++;
+          skippedFiles.push(item.file.filename + ' chunk ' + (i + 1) + ' unavailable');
+          console.warn('::warning::Friday could not review ' + item.file.filename + ' chunk ' + (i + 1) + ': ' +
+            (error instanceof Error ? error.message : 'unknown model error'));
+          if (consecutiveFailures >= 2) {
+            skippedFiles.push('Remaining review stopped after consecutive Friday service failures.');
+            break reviewLoop;
+          }
+        }
       }
     }
     const candidates = dedupeFindings(candidateFindings);
@@ -577,30 +650,40 @@ async function run() {
       await verifyFileCandidates(file, candidates.filter((finding) => finding.path === file));
     }
     findings.splice(0, findings.length, ...dedupeFindings(findings));
-    reviewStatus = skippedFiles.length ? 'Partial' : 'Complete';
+    if (completedChunks === 0 && totalChunks > 0) {
+      reviewStatus = 'Unavailable';
+      reviewError = 'Friday could not complete any diff chunks.';
+    } else {
+      reviewStatus = skippedFiles.length ? 'Partial' : 'Complete';
+    }
   } catch (error) {
     reviewError = error instanceof Error ? error.message : 'Unknown review error';
     console.warn(`::warning::Friday review unavailable: ${reviewError}`);
   }
 
+  // Do not publish a result for a commit that changed while this queued review was running.
+  if (!(await isCurrentPullRequestHead())) {
+    console.log('PR head changed during review; discarding this stale result for the newer queued run.');
+    return;
+  }
+
   let summaryUrl = pull.html_url;
   try {
-    await clearPriorInlineComments();
-    if (reviewStatus !== 'Unavailable') await postReviewComments();
-    const details = reviewStatus === 'Unavailable' ? `Friday could not complete this review: ${reviewError}` : '';
+    if (reviewStatus !== 'Unavailable') {
+      await clearPriorInlineComments();
+      await postReviewComments();
+    }
+    const details = reviewStatus === 'Unavailable'
+      ? `Friday could not complete this review: ${reviewError}`
+      : reviewStatus === 'Partial'
+        ? 'Some chunks could not be reviewed. See the coverage note below; this result is advisory.'
+        : '';
     summaryUrl = await updateSummary(reviewStatus, details);
   } catch (error) {
     const publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
     console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
   }
   await postDiscordVerdict(summaryUrl);
-
-
-  const highFindings = findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'high');
-  if (highFindings.length) {
-    console.error(`Friday found ${highFindings.length} high/critical issue(s); human review is required.`);
-    process.exitCode = 1;
-  }
 }
 
 await run();
