@@ -3160,18 +3160,26 @@ export default function App() {
   }, []);
 
   const scrollToScene = (index: number) => {
+    if (index < 0) return;
     if (activeMode !== 'screenplay') {
       setActiveMode('screenplay');
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
-    setTimeout(() => {
+    let attempts = 0;
+    const tryScroll = () => {
       const elements = document.querySelectorAll('.script-scene-heading');
       if (elements[index]) {
         elements[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
       }
-    }, 100);
+      if (attempts < 10) {
+        attempts++;
+        setTimeout(tryScroll, 60);
+      }
+    };
+    setTimeout(tryScroll, 80);
   };
 
   const currentRevDraft = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === activeRevisionColor) || PRODUCTION_REVISION_SEQUENCE[0];
@@ -3923,7 +3931,14 @@ export default function App() {
           )}
 
           {activeMode === 'reports' && (
-            <ProductionReports contentHtml={scriptHtml} />
+            <ProductionReports
+              contentHtml={scriptHtml}
+              onNavigateToScene={(sceneNum) => {
+                if (sceneNum > 0) {
+                  scrollToScene(sceneNum - 1);
+                }
+              }}
+            />
           )}
 
           {activeMode === 'writers-room' && (
