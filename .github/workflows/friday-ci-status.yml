@@ -20,12 +20,12 @@ jobs:
       - name: Checkout trusted default branch
         uses: actions/checkout@v4
         with:
-          ref: ${ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Update Friday CI status on associated PR
         env:
-          GITHUB_TOKEN: ${ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${ github.repository }}
-          GITHUB_EVENT_PATH: ${ github.event_path }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
         run: node .github/scripts/friday-ci-status.mjs
