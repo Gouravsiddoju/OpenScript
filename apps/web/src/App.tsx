@@ -948,6 +948,13 @@ export default function App() {
 
       const res = await patchDocumentWithRetry(targetDocId, curRev, docPayload, titleMetadata.title);
       if (res.ok) {
+        try {
+          const data = await res.json();
+          const newRev = typeof data?.newRevisionNumber === 'number' ? data.newRevisionNumber : curRev + 1;
+          setRevisionNumber(newRev);
+          revisionNumberRef.current = newRev;
+          localStorage.setItem(`openscript_rev_${targetDocId}`, String(newRev));
+        } catch {}
         lastSavedFountainRef.current = cleanFountain;
         isDirtyRef.current = false;
         setIsSaved(true);
@@ -2378,6 +2385,12 @@ export default function App() {
                 localStorage.setItem(`openscript_rev_${documentId}`, String(serverRev));
               }
             }
+          }
+        } else if (res.status === 404 && authToken && isMounted) {
+          // If the project was created locally/offline or only the parent row exists, provision the initial document
+          const currentText = stripConflictMarkers(fountainTextRef.current || '');
+          if (currentText.trim().length > 0) {
+            await flushDocumentToServer(documentId);
           }
         }
       } catch (err) {
