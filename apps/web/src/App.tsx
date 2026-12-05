@@ -42,7 +42,9 @@ import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersRoom';
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
+import { useDismissibleMenu } from './hooks/useDismissibleMenu';
 import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { resolveProjectRevision } from './utils/projectOpenRevision';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -61,6 +63,13 @@ import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
 import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
+import {
+  CURRENT_VIEW_STORAGE_KEY,
+  isDashboardLocation,
+  resolveInitialView,
+  buildDashboardUrl,
+  buildEditorUrl,
+} from './utils/viewNavigation';
 import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
 import { persistImportedProjectBeforeActivation } from './utils/importedProjectActivation';
 import { ImportedScreenplayResult } from './utils/importer';
@@ -241,17 +250,84 @@ export default function App() {
     return id;
   });
 
-  // Keep the active document ID in the browser URL address bar so anyone who copies the URL joins the exact same room
-  useEffect(() => {
-    if (!documentId) return;
+  const [isDashboardOpen, setIsDashboardOpen] = useState<boolean>(() => {
     try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('doc') !== documentId) {
-        url.searchParams.set('doc', documentId);
-        window.history.replaceState(null, '', url.toString());
+      const initialView = resolveInitialView({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        storedView: localStorage.getItem(CURRENT_VIEW_STORAGE_KEY),
+      });
+      return initialView === 'dashboard';
+    } catch {
+      return false;
+    }
+  });
+
+  const openDashboardView = () => {
+    setIsDashboardOpen(true);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+      const nextUrl = buildDashboardUrl(window.location.href);
+      if (window.location.href !== nextUrl) {
+        window.history.pushState({ view: 'dashboard' }, '', nextUrl);
       }
     } catch {}
-  }, [documentId]);
+  };
+
+  const openEditorView = (targetDocId: string, usePushState = true) => {
+    setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+      const nextUrl = buildEditorUrl(window.location.href, targetDocId);
+      if (window.location.href !== nextUrl) {
+        if (usePushState) {
+          window.history.pushState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        } else {
+          window.history.replaceState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        }
+      }
+    } catch {}
+  };
+
+  // Keep the active view / document ID reflected in the browser URL address bar
+  useEffect(() => {
+    try {
+      if (isDashboardOpen) {
+        localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        if (!isDashboardLocation(window.location.pathname, window.location.search)) {
+          window.history.replaceState({ view: 'dashboard' }, '', buildDashboardUrl(window.location.href));
+        }
+        return;
+      }
+      if (!documentId) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('doc') !== documentId || url.searchParams.get('view') === 'dashboard') {
+        window.history.replaceState({ view: 'editor', doc: documentId }, '', buildEditorUrl(window.location.href, documentId));
+      }
+    } catch {}
+  }, [documentId, isDashboardOpen]);
+
+  // Support browser back/forward navigation seamlessly between Dashboard and Editor
+  useEffect(() => {
+    const handlePopState = () => {
+      try {
+        const nextView = resolveInitialView({
+          pathname: window.location.pathname,
+          search: window.location.search,
+          storedView: null,
+        });
+        if (nextView === 'dashboard') {
+          setIsDashboardOpen(true);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        } else {
+          setIsDashboardOpen(false);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+        }
+      } catch {}
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [isInitialDocLoading, setIsInitialDocLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'local-only'>('synced');
@@ -280,6 +356,24 @@ export default function App() {
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
+  const revisionMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
+
+  useDismissibleMenu(
+    isRevisionMenuOpen,
+    () => setIsRevisionMenuOpen(false),
+    [revisionMenuRef, mobileMenuRef]
+  );
+
+  useDismissibleMenu(
+    isMobileMenuOpen,
+    () => {
+      setIsMobileMenuOpen(false);
+      setIsRevisionMenuOpen(false);
+    },
+    [mobileMenuRef, mobileMenuToggleRef]
+  );
 
   const toggleFocusMode = (next?: boolean) => {
     const nextState = typeof next === 'boolean' ? next : !focusModeRef.current;
@@ -549,7 +643,6 @@ export default function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isCloudStorageModalOpen, setIsCloudStorageModalOpen] = useState(false);
-  const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [droppedImportFile, setDroppedImportFile] = useState<File | null>(null);
   const [droppedFolderEntry, setDroppedFolderEntry] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -864,6 +957,7 @@ export default function App() {
   };
 
   const handleOpenProject = async (projectId: string) => {
+    const requestId = ++openProjectRequestRef.current;
     saveCurrentProject();
     if (isDirtyRef.current && documentId) {
       flushDocumentToServer(documentId);
@@ -871,29 +965,9 @@ export default function App() {
     const proj = getProject(projectId);
     if (!proj) return;
 
-    // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      setYdoc(null);
-    }
-
-    setActiveProjectId(projectId);
-    setDocumentId(proj.id);
-    localStorage.setItem('openscript_doc_id', proj.id);
-
-    // Update URL query parameter without page reload so refreshing maintains the active project
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', proj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
-
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
+    let serverRevision: number | null = null;
 
     // If local project record has empty content (e.g. pulled from server list), fetch document from server
     if (!currentHtml && !currentFountain) {
@@ -901,6 +975,10 @@ export default function App() {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
           const { document: serverDoc } = await res.json();
+          if (requestId !== openProjectRequestRef.current) return;
+          if (Number.isSafeInteger(serverDoc?.revisionNumber) && serverDoc.revisionNumber > 0) {
+            serverRevision = serverDoc.revisionNumber;
+          }
           if (serverDoc?.contentJson) {
             currentFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
             currentHtml = fountainToHtml(currentFountain);
@@ -917,6 +995,25 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
+
+    if (requestId !== openProjectRequestRef.current) return;
+
+    // Clear the outgoing collaboration refs before the new document id is committed.
+    // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
+    collabProviderRef.current = null;
+    ydocRef.current = null;
+    setCollabProvider(null);
+    setYdoc(null);
+    setActiveProjectId(projectId);
+    setDocumentId(proj.id);
+    localStorage.setItem('openscript_doc_id', proj.id);
+
+    // Update URL query parameter without page reload so refreshing maintains the active project
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', proj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
 
     // Immediately persist scoped cache for this project
     try {
@@ -944,9 +1041,13 @@ export default function App() {
       localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
     } catch {}
 
-    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
+    const savedRev = resolveProjectRevision(
+      serverRevision,
+      localStorage.getItem(`openscript_rev_${proj.id}`)
+    );
     setRevisionNumber(savedRev);
     revisionNumberRef.current = savedRev;
+    localStorage.setItem(`openscript_rev_${proj.id}`, String(savedRev));
     setConflictModalOpen(false);
     // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
     setEditorInstance(null);
@@ -1086,6 +1187,9 @@ export default function App() {
     setIsSaved(true);
     setSyncStatus(authToken ? 'synced' : 'local-only');
     setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+    } catch {}
   };
 
 
@@ -1553,6 +1657,8 @@ export default function App() {
     localStorage.removeItem('openscript_current_user');
     localStorage.removeItem('openscript_user_role');
     localStorage.removeItem('openscript_session_user_id');
+    localStorage.removeItem(CURRENT_VIEW_STORAGE_KEY);
+    setIsDashboardOpen(false);
     clearSessionWorkspaceCache();
 
     try {
@@ -1649,7 +1755,7 @@ export default function App() {
       writersRoomRef.current = freshRoom;
       setIsImportedProject(false);
       isImportedProjectRef.current = false;
-      setIsDashboardOpen(true);
+      openDashboardView();
     }
 
     setCurrentUser(user);
@@ -1926,6 +2032,7 @@ export default function App() {
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);
+  const [collaborativeContentRevision, setCollaborativeContentRevision] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [activeCursorHeading, setActiveCursorHeading] = useState<string>('');
@@ -1933,6 +2040,7 @@ export default function App() {
 
   const revisionNumberRef = useRef(revisionNumber);
   revisionNumberRef.current = revisionNumber;
+  const openProjectRequestRef = useRef(0);
   const isSavedRef = useRef(isSaved);
   isSavedRef.current = isSaved;
   const fountainTextRef = useRef(fountainText);
@@ -2664,7 +2772,9 @@ export default function App() {
     if (activeMode === 'fountain' && newMode !== 'fountain') {
       const generatedHtml = fountainToHtml(fountainText);
       setScriptHtml(generatedHtml);
-      if (editorInstance) {
+      if (ydoc && collabProvider) {
+        setCollaborativeContentRevision((revision) => revision + 1);
+      } else if (editorInstance && !editorInstance.isDestroyed) {
         editorInstance.commands.setContent(generatedHtml);
       }
     }
@@ -3437,9 +3547,11 @@ export default function App() {
         className="flex-1 flex flex-col bg-[#111215] overflow-hidden"
       >
         {/* Top Header Bar */}
-        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out z-40 shrink-0 overflow-hidden w-full max-w-full ${
+        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out shrink-0 w-full max-w-full ${
+          isRevisionMenuOpen || isMobileMenuOpen ? 'z-50' : 'z-40'
+        } ${
           !focusMode && isHeaderVisible
-            ? 'h-14 translate-y-0 opacity-100 shadow-xl'
+            ? 'h-14 translate-y-0 opacity-100 shadow-xl overflow-visible'
             : 'h-0 -translate-y-full opacity-0 pointer-events-none border-transparent overflow-hidden'
         }`}>
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
@@ -3456,7 +3568,7 @@ export default function App() {
             <button
               onClick={() => {
                 saveCurrentProject();
-                setIsDashboardOpen(true);
+                openDashboardView();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
               title="Open Project Dashboard (switch or create scripts)"
@@ -3533,9 +3645,16 @@ export default function App() {
               {/* 2. Production Revision & Lock Cluster */}
               <div className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
                 {/* Revision Draft Dropdown */}
-                <div className="relative">
+                <div className="relative" ref={revisionMenuRef}>
                   <button
-                    onClick={() => setIsRevisionMenuOpen(!isRevisionMenuOpen)}
+                    type="button"
+                    data-testid="revision-menu-trigger"
+                    aria-haspopup="menu"
+                    aria-expanded={isRevisionMenuOpen}
+                    onClick={() => {
+                      setIsRevisionMenuOpen((prev) => !prev);
+                      setIsMobileMenuOpen(false);
+                    }}
                     className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono transition-colors"
                     title="Select Revision Draft Color"
                   >
@@ -3548,13 +3667,19 @@ export default function App() {
                   </button>
 
                   {isRevisionMenuOpen && (
-                    <div className="absolute right-0 mt-1 w-56 bg-[#16181f] border border-[#2b2f3a] rounded-xl shadow-2xl p-1.5 z-50">
+                    <div
+                      role="menu"
+                      data-testid="revision-draft-menu"
+                      className="absolute right-0 top-full mt-2 w-56 bg-[#16181f] border border-[#2b2f3a] rounded-xl shadow-2xl p-1.5 z-[60]"
+                    >
                       <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
                         Production Revision Sequence
                       </div>
                       {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
                         <button
                           key={rev.color}
+                          type="button"
+                          role="menuitem"
                           onClick={() => handleSelectRevision(rev)}
                           className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-left transition-colors ${
                             activeRevisionColor === rev.color
@@ -3676,7 +3801,16 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                ref={mobileMenuToggleRef}
+                type="button"
+                aria-expanded={isMobileMenuOpen}
+                onClick={() => {
+                  setIsMobileMenuOpen((prev) => {
+                    const next = !prev;
+                    if (!next) setIsRevisionMenuOpen(false);
+                    return next;
+                  });
+                }}
                 className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
                   isMobileMenuOpen 
                     ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' 
@@ -3723,11 +3857,19 @@ export default function App() {
 
         {/* Mobile Studio Tools Drawer (Slide-down from header on phones/tablets) */}
         {isMobileMenuOpen && !focusMode && (
-          <div className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-30 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl">
+          <div
+            ref={mobileMenuRef}
+            data-testid="mobile-studio-drawer"
+            className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-50 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl"
+          >
             <div className="flex items-center justify-between text-xs font-mono text-gray-300">
               <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Studio Tools</span>
               <button
-                onClick={() => setIsMobileMenuOpen(false)}
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsRevisionMenuOpen(false);
+                }}
                 className="text-gray-500 hover:text-white p-0.5"
               >
                 <X className="w-4 h-4" />
@@ -3796,6 +3938,32 @@ export default function App() {
                 <span>Distraction-Free Fullscreen</span>
               </button>
             </div>
+
+            {isRevisionMenuOpen && (
+              <div className="bg-[#16181f] border border-[#2b2f3a] rounded-xl p-1.5 space-y-1">
+                <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
+                  Production Revision Sequence
+                </div>
+                {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
+                  <button
+                    key={rev.color}
+                    type="button"
+                    onClick={() => handleSelectRevision(rev)}
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-mono text-left transition-colors ${
+                      activeRevisionColor === rev.color
+                        ? 'bg-amber-500/20 text-amber-300 font-semibold'
+                        : 'text-gray-300 hover:bg-[#21242d]'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
+                      style={{ backgroundColor: rev.hex }}
+                    />
+                    <span className="truncate">{rev.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Quick Actions Row */}
             <div className="grid grid-cols-4 gap-2 pt-1 border-t border-[#1f2330]">
@@ -3893,6 +4061,7 @@ export default function App() {
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
+              collaborativeContentRevision={collaborativeContentRevision}
               ydoc={ydoc}
               collabProvider={collabProvider}
               currentUser={{

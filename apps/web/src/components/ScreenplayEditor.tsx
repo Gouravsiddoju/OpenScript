@@ -6,7 +6,7 @@ import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
 import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
-import { seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
+import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
@@ -60,6 +60,7 @@ const getSuggestionIcon = (type: string) => {
 interface ScreenplayEditorProps {
   documentId?: string;
   initialContent?: string;
+  collaborativeContentRevision?: number;
   ydoc?: Y.Doc | null;
   collabProvider?: any;
   currentUser?: {
@@ -132,6 +133,7 @@ const STANDARD_TIMES = ['DAY', 'NIGHT', 'DUSK', 'DAWN', 'CONTINUOUS', 'LATER', '
 export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   documentId,
   initialContent = DEFAULT_SCRIPT_HTML,
+  collaborativeContentRevision = 0,
   onUpdate,
   onEditorReady,
   metadata,
@@ -512,6 +514,29 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   };
 
   const isCollabActive = Boolean(ydoc && collabProvider);
+  const [isCollabSynced, setIsCollabSynced] = useState(Boolean(collabProvider?.isSynced));
+
+  useEffect(() => {
+    setIsCollabSynced(Boolean(collabProvider?.isSynced));
+    if (!isCollabActive || !collabProvider) return;
+    const handleSynced = () => setIsCollabSynced(true);
+    const handleStatus = (data: any) => {
+      const status = typeof data === 'string' ? data : data?.status;
+      if (status !== 'connected') setIsCollabSynced(false);
+      else setIsCollabSynced(Boolean(collabProvider.isSynced));
+    };
+    const handleClose = () => setIsCollabSynced(false);
+    collabProvider.on?.('synced', handleSynced);
+    collabProvider.on?.('status', handleStatus);
+    collabProvider.on?.('close', handleClose);
+    return () => {
+      try {
+        collabProvider.off?.('synced', handleSynced);
+        collabProvider.off?.('status', handleStatus);
+        collabProvider.off?.('close', handleClose);
+      } catch {}
+    };
+  }, [collabProvider, isCollabActive]);
 
   const editorExtensions = useMemo(() => {
     const exts = [
@@ -591,7 +616,22 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
   const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole);
-
+  const offlinePreviewBlocks = useMemo(() => {
+    if (!initialContent || typeof DOMParser === 'undefined') return [];
+    try {
+      const parsed = new DOMParser().parseFromString(initialContent, 'text/html');
+      parsed.querySelectorAll('script, style, iframe, object, embed').forEach((node) => node.remove());
+      const allowedClasses = ['script-scene-heading', 'script-action', 'script-character', 'script-dialogue', 'script-parenthetical', 'script-transition', 'script-shot', 'script-dual-dialogue'];
+      return Array.from(parsed.body.children).flatMap((element) => {
+        const text = (element.textContent || '').trim();
+        if (!text) return [];
+        const className = allowedClasses.find((name) => element.classList.contains(name)) || 'script-action';
+        return [{ text, className }];
+      });
+    } catch {
+      return [];
+    }
+  }, [initialContent]);
   const editor = useEditor({
     editable: isEditable,
     extensions: editorExtensions,
@@ -787,6 +827,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       }
     },
   }, [ydoc, collabProvider]);
+  const showOfflinePreview = isCollabActive && !isCollabSynced && Boolean(editor?.isEmpty);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
@@ -806,6 +847,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [editor, isolatedCharacter]);
 
   const hasSeededRef = useRef(false);
+  const lastAppliedCollaborativeContentRevisionRef = useRef(0);
 
   useEffect(() => {
     hasSeededRef.current = false;
@@ -848,6 +890,17 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       editor.commands.setContent(initialContent);
     }
   }, [initialContent, editor, ydoc, collabProvider]);
+
+  // Apply Fountain edits through this editor only after the Y.Doc is fully synced.
+  useEffect(() => {
+    if (!collaborativeContentRevision || collaborativeContentRevision <= lastAppliedCollaborativeContentRevisionRef.current) return;
+    const applyPendingContent = () => {
+      applyCollaborativeContentIfReady({ editor, collabProvider, content: initialContent, revision: collaborativeContentRevision, lastAppliedRevision: lastAppliedCollaborativeContentRevisionRef });
+    };
+    if (collabProvider?.isSynced) { applyPendingContent(); return; }
+    collabProvider?.on?.('synced', applyPendingContent);
+    return () => { try { collabProvider?.off?.('synced', applyPendingContent); } catch {} };
+  }, [collaborativeContentRevision, initialContent, editor, collabProvider]);
 
   // Dynamic Pagination & Physical Page Break Slicing
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -1394,6 +1447,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           .isolating-active .script-dialogue.isolated-match,
           .isolating-active .script-parenthetical.isolated-match,
           .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\$&')}"],
+          .isolating-active .isolated-match {')}"],
           .isolating-active .isolated-match {
             opacity: 1.0 !important;
             filter: none !important;
@@ -1793,6 +1847,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         </div>
       )}
 
+      {showOfflinePreview && (
+        <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-mono">
+          Collaboration is not synced. This cached screenplay preview is read-only and will not modify the shared document.
+        </div>
+      )}
+
       {/* 3. Authentic Screenplay Paper Canvas */}
       
       {/* Active Act Focus Banner */}
@@ -1859,9 +1919,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             </span>
           </div>
         )}
-
-        {/* Tiptap Screenplay Content */}
-        <EditorContent editor={editor} />
+        {/* Render cached screenplay text as inert React text until the Y.Doc is synced. */}
+        {showOfflinePreview ? (
+          <div aria-label="Read-only cached screenplay preview" aria-readonly="true">
+            {offlinePreviewBlocks.map((block, index) => (
+              <div key={index} className={block.className}>{block.text}</div>
+            ))}
+          </div>
+        ) : (
+          <EditorContent editor={editor} />
+        )}
       </div>
 
       {/* Floating Selection -> Add ScriptNote Action Trigger */}
