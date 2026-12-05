@@ -255,6 +255,12 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     });
     expect(readyPr?.shouldPingMaintainers).toBe(true);
     expect(readyPr?.embed.title).toContain('Ready for Review #151');
+    expect(readyPr?.components?.[0].components.map((c) => c.custom_id || c.url)).toEqual([
+      'pr_approve:151',
+      'pr_merge:151:merge',
+      'pr_merge:151:squash',
+      'https://github.com/Gouravsiddoju/OpenScript/pull/151',
+    ]);
 
     const emptyComment = buildCuratedPrEventEmbed({
       eventName: 'pull_request_review',
