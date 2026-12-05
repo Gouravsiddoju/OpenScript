@@ -331,7 +331,534 @@ export function buildCuratedPrEventEmbed({
 
   if (eventName === 'pull_request') {
     if (action === 'opened' && pr.draft) {
-      re…5507 tokens truncated…onst prevRun =
+      return null; // Suppress noisy draft PR alerts until ready_for_review
+    }
+    if (action === 'closed' && pr.merged) {
+      return {
+        shouldPingMaintainers: false,
+        embed: {
+          title: `✅ [${repo}] PR #${pr.number} Merged into \`${baseRef}\``,
+          description: `**${pr.title}**`,
+          url: pr.html_url,
+          color: EMBED_COLOR_GREEN,
+          fields: [
+            { name: 'Branch', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
+            { name: 'Author', value: author, inline: true },
+            { name: 'Diff', value: diffStats, inline: true },
+          ],
+          footer: { text: `Merged · ${formatIstTimestamp(timestamp)}` },
+        },
+      };
+    }
+    if (['opened', 'ready_for_review', 'reopened'].includes(action)) {
+      const label = action === 'ready_for_review' ? 'Ready for Review' : action === 'reopened' ? 'Reopened' : 'New PR';
+      const fields = [
+        { name: 'Target', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
+        { name: 'Author', value: author, inline: true },
+        { name: 'Changes', value: diffStats, inline: true },
+      ];
+      if (reviewers) {
+        fields.push({ name: 'Requested Reviewers', value: reviewers, inline: false });
+      }
+      return {
+        shouldPingMaintainers: true,
+        embed: {
+          title: `🔀 [${repo}] ${label} #${pr.number}: ${pr.title}`,
+          url: pr.html_url,
+          color: EMBED_COLOR_AMBER,
+          fields,
+          footer: { text: `PR Review · ${formatIstTimestamp(timestamp)}` },
+        },
+      };
+    }
+    return null;
+  }
+
+  if (eventName === 'pull_request_review' && action === 'submitted' && review) {
+    const state = String(review.state || '').toLowerCase();
+    if (state === 'commented' && !String(review.body || '').trim()) {
+      return null;
+    }
+    const reviewer = formatGithubPerson(review.user?.login, userMap);
+    const stateBadge =
+      state === 'approved' ? '✅ Approved' : state === 'changes_requested' ? '🔴 Changes Requested' : '💬 Review Comment';
+    const color =
+      state === 'approved' ? EMBED_COLOR_GREEN : state === 'changes_requested' ? EMBED_COLOR_RED : EMBED_COLOR_INFO;
+    return {
+      shouldPingMaintainers: false,
+      embed: {
+        title: `${stateBadge} on PR #${pr.number}: ${pr.title}`,
+        description: review.body ? truncateText(review.body, 500) : undefined,
+        url: review.html_url || pr.html_url,
+        color,
+        fields: [
+          { name: 'Reviewer', value: reviewer, inline: true },
+          { name: 'Target', value: `\`${baseRef}\``, inline: true },
+        ],
+        footer: { text: `Review · ${formatIstTimestamp(timestamp)}` },
+      },
+    };
+  }
+
+  return null;
+}
+
+export function parsePnpmAuditAdvisories(auditData = {}) {
+  const advisoriesObj = auditData?.advisories || {};
+  const list = [];
+  for (const adv of Object.values(advisoriesObj)) {
+    const sev = String(adv.severity || '').toLowerCase();
+    if (sev === 'high' || sev === 'critical') {
+      list.push({
+        id: adv.id,
+        moduleName: adv.module_name || 'unknown',
+        severity: sev,
+        title: adv.title || 'Security vulnerability',
+        patchedVersions: adv.patched_versions || 'check advisory',
+        url: adv.url || '',
+      });
+    }
+  }
+  return list.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1));
+}
+
+export function buildSecurityAuditEmbed(
+  advisories = [],
+  { repo = 'Gouravsiddoju/OpenScript', branch = 'dev', timestamp = new Date().toISOString() } = {}
+) {
+  if (advisories.length === 0) return null;
+  const criticalCount = advisories.filter((a) => a.severity === 'critical').length;
+  const highCount = advisories.filter((a) => a.severity === 'high').length;
+  const lines = advisories.slice(0, 15).map((a) => {
+    const tag = a.severity === 'critical' ? '🚨 CRITICAL' : '⚠️ HIGH';
+    const linkPart = a.url ? ` ([advisory](${a.url}))` : '';
+    return `• ${tag} **${a.moduleName}**: ${a.title} · Fix: \`${a.patchedVersions}\`${linkPart}`;
+  });
+  return {
+    title: `🛡️ [${repo}] Security Advisories (${criticalCount} Critical · ${highCount} High)`,
+    description: truncateText(lines.join('\n'), 3900),
+    url: `https://github.com/${repo}/security`,
+    color: criticalCount > 0 ? EMBED_COLOR_RED : EMBED_COLOR_AMBER,
+    fields: [{ name: 'Branch', value: `\`${branch}\``, inline: true }],
+    footer: { text: `pnpm audit · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildReleaseNotesEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  tagOrRef = 'release',
+  compareUrl,
+  commits = [],
+  mergedPrs = [],
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const items = mergedPrs.length > 0
+    ? mergedPrs.map((p) => ({ title: `${p.title} (#${p.number})`, author: p.user?.login, url: p.html_url }))
+    : commits.map((c) => ({
+        title: String(c.commit?.message || '').split('\n')[0],
+        author: c.author?.login || c.commit?.author?.name,
+        url: c.html_url,
+      }));
+
+  const features = [];
+  const fixes = [];
+  const opsSecurity = [];
+  const other = [];
+  const contributors = new Set();
+
+  for (const item of items) {
+    if (item.author) contributors.add(item.author);
+    const t = item.title.toLowerCase();
+    const line = item.url ? `• [${item.title}](${item.url})` : `• ${item.title}`;
+    if (t.startsWith('feat')) features.push(line);
+    else if (t.startsWith('fix')) fixes.push(line);
+    else if (t.includes('sec') || t.includes('ops') || t.includes('ci')) opsSecurity.push(line);
+    else other.push(line);
+  }
+
+  const fields = [];
+  if (features.length) fields.push({ name: '🚀 Features', value: truncateText(features.join('\n'), 1000), inline: false });
+  if (fixes.length) fields.push({ name: '🐛 Fixes', value: truncateText(fixes.join('\n'), 1000), inline: false });
+  if (opsSecurity.length) fields.push({ name: '🛡️ Ops & Security', value: truncateText(opsSecurity.join('\n'), 1000), inline: false });
+  if (other.length) fields.push({ name: '📦 Other Updates', value: truncateText(other.join('\n'), 1000), inline: false });
+  if (contributors.size > 0) {
+    fields.push({
+      name: 'Contributors',
+      value: Array.from(contributors).map((c) => formatGithubPerson(c, userMap)).join(', '),
+      inline: false,
+    });
+  }
+
+  return {
+    title: `🎉 [${repo}] Production Release Published (${tagOrRef})`,
+    description: `${items.length} changes deployed to **https://openscript.ssnpictures.in**.`,
+    url: compareUrl || `https://github.com/${repo}/releases`,
+    color: EMBED_COLOR_GREEN,
+    fields,
+    footer: { text: `Release Notes · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildStandupEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  mergedLast24h = [],
+  openIssues = [],
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const groupedIssues = groupOpenIssuesByAssignee(openIssues);
+  const mergedLines = mergedLast24h.length
+    ? mergedLast24h.slice(0, 10).map((p) => `• [#${p.number}](${p.html_url}) ${p.title} (${formatGithubPerson(p.user?.login, userMap)})`)
+    : ['• No PRs merged into `dev` in the last 24h.'];
+
+  const fields = [
+    { name: 'Merged to `dev` (Last 24h)', value: truncateText(mergedLines.join('\n'), 1000), inline: false },
+  ];
+
+  for (const [assignee, list] of groupedIssues.slice(0, 8)) {
+    const label = assignee === 'Unassigned' ? `Unassigned (${list.length})` : `${assignee} (${list.length} open)`;
+    const topItems = list.slice(0, 4).map((i) => `• [#${i.number}](${i.html_url}) ${i.title}`).join('\n');
+    fields.push({ name: label, value: truncateText(topItems, 1000), inline: false });
+  }
+
+  return {
+    title: `☀️ [${repo}] Daily Engineering Standup`,
+    url: `https://github.com/${repo}/pulls`,
+    color: EMBED_COLOR_INFO,
+    fields,
+    footer: { text: `Morning Standup · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildCiRecoveryEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  runId,
+  branch = 'dev',
+  currentRun = null,
+  prevRun = {},
+  prevFailedJobs = [],
+  prevLogSnippet = '',
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const fields = [];
+  if (prevFailedJobs.length > 0) {
+    const jobText = prevFailedJobs
+      .map((j) => {
+        const steps = j.failedSteps.length > 0 ? ` → Steps: \`${j.failedSteps.join('`, `')}\`` : '';
+        return `• **${j.jobName}** (${j.conclusion})${steps}`;
+      })
+      .join('\n');
+    fields.push({
+      name: `What Failed in Run #${prevRun.run_number || '?'}`,
+      value: truncateText(jobText, 1000),
+      inline: false,
+    });
+  }
+  if (prevLogSnippet) {
+    fields.push({
+      name: 'Previous Error',
+      value: truncateText(`\`\`\`\n${prevLogSnippet}\n\`\`\``, 1000),
+      inline: false,
+    });
+  }
+  if (currentRun) {
+    const actor = formatGithubPerson(
+      currentRun.triggering_actor?.login || currentRun.actor?.login || 'github-actions',
+      userMap
+    );
+    const shortSha = currentRun.head_sha ? `\`${currentRun.head_sha.slice(0, 7)}\`` : '`n/a`';
+    const commitMsg = currentRun.head_commit?.message
+      ? ` — ${currentRun.head_commit.message.split('\n')[0]}`
+      : '';
+    fields.push({
+      name: 'Resolved By',
+      value: truncateText(`${shortSha} by ${actor}${commitMsg}`, 1000),
+      inline: false,
+    });
+  }
+  return {
+    title: `✅ [${repo}] CI Recovered on \`${branch}\``,
+    description: `Build & tests passed after previous failure ([Run #${prevRun.run_number || '?'}](${
+      prevRun.html_url || `https://github.com/${repo}/actions`
+    })).`,
+    url: runId ? `https://github.com/${repo}/actions/runs/${runId}` : `https://github.com/${repo}/actions`,
+    color: EMBED_COLOR_GREEN,
+    fields,
+    footer: { text: `Recovered · ${formatIstTimestamp(timestamp)}` },
+  };
+}
+
+export function buildWelcomeAndRulesEmbeds({
+  repo = 'Gouravsiddoju/OpenScript',
+  channelIds = {},
+  timestamp = new Date().toISOString(),
+} = {}) {
+  const ch = (name) => (channelIds[name] ? `<#${channelIds[name]}>` : `\`#${name}\``);
+
+  const welcomeEmbed = {
+    title: '🎬 Welcome to SSN Pictures & OpenScript Engineering!',
+    description:
+      `**OpenScript** ([\`${repo}\`](https://github.com/${repo})) is our AGPL-3.0 open-source screenplay writing & pre-production suite.\n\n` +
+      `• **Staging Preview:** https://dev-openscript.ssnpictures.in (\`dev\` branch)\n` +
+      `• **Production:** https://openscript.ssnpictures.in (\`release\` branch)\n` +
+      `• **First Step:** Run \`/link-github username:<your-github-login>\` in chat so PR pings, digests & \`/issues\` map to your Discord account!`,
+    color: EMBED_COLOR_INFO,
+    fields: [
+      {
+        name: 'Channel Directory',
+        value: [
+          `• ${ch('welcome-and-rules')} & ${ch('announcements')} — Onboarding rules & release notes`,
+          `• ${ch('standup')} — Automated morning standup summary (09:30 AM IST)`,
+          `• ${ch('ops-incidents')} — Live CI failures, health outages & recovery details`,
+          `• ${ch('security-alerts')} — Automated \`pnpm audit\` High/Critical dependency alerts`,
+          `• ${ch('openscript-prs')} & ${ch('openscript-issues')} — Live PR updates, daily digests & issue triage`,
+          `• ${ch('openscript-dev')} & ${ch('openscript-prod')} — Branch CI & deployment status`,
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: 'Slash Commands',
+        value: '`/status` · `/prs` · `/issues` · `/bug` · `/link-github` · `/rules`',
+        inline: false,
+      },
+    ],
+    footer: { text: `SSN Pictures Engineering · ${formatIstTimestamp(timestamp)}` },
+  };
+
+  const rulesEmbed = {
+    title: '📜 Branch, Commit, PR & Merge Rules (Required)',
+    description:
+      'Direct pushes to **`dev`** and **`release`** are restricted. Only **`@Gouravsiddoju`** (`@Maintainers`) merges PRs into `dev` or promotes `dev` → `release`.',
+    color: EMBED_COLOR_AMBER,
+    fields: [
+      {
+        name: '1. Branch Naming (Always Branch from `dev`)',
+        value: [
+          '```bash',
+          'git checkout dev && git pull origin dev',
+          'git checkout -b fix/your-issue-slug-123   # or feat/... docs/... chore/...',
+          '```',
+          '• **Fixes:** `fix/<short-description>-<issue-number>`',
+          '• **Features:** `feat/<short-description>-<issue-number>`',
+          '• **Docs / Chore:** `docs/<short-description>` or `chore/<short-description>`',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '2. Commit Convention (Conventional Commits)',
+        value:
+          'Use `feat(scope): ...`, `fix(scope): ...`, `chore(ops): ...`, or `docs: ...` so automated release notes group changes cleanly.',
+        inline: false,
+      },
+      {
+        name: '3. Local Verification Before Raising a PR',
+        value:
+          'Run `pnpm install && pnpm build && pnpm test` locally and ensure all checks pass. For dev staging QA accounts, see `docs/TEST_ACCOUNTS.md`.',
+        inline: false,
+      },
+      {
+        name: '4. Raising & Merging Pull Requests (No Self-Merges)',
+        value: [
+          '1. Push your feature branch (**never** push directly to `dev` or `release`).',
+          '2. Raise PR targeting **`dev`** (never straight to `release` — `dev` → `release` happens only at release time).',
+          '3. Include `Closes #<issue-number>` and test verification output in the PR description.',
+          '4. Request review from **`@Gouravsiddoju`** and wait for green CI + approval.',
+        ].join('\n'),
+        inline: false,
+      },
+    ],
+    footer: { text: `Synced from README.md §10 · ${repo}` },
+  };
+
+  return [welcomeEmbed, rulesEmbed];
+}
+
+async function githubFetch(path, token) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'OpenScript-Discord-Ops/1.0',
+  };
+  if (token) headers.Authorization = `Bearer ${String(token).trim()}`;
+  const res = await fetch(`${GITHUB_API_BASE}${path}`, { headers });
+  if (!res.ok) {
+    throw new Error(`GitHub API GET ${path} failed (${res.status}): ${await res.text()}`);
+  }
+  return res.json();
+}
+
+async function fetchFailedStepLogSnippet(repo, jobId, token) {
+  if (!jobId || !token) return '';
+  try {
+    const res = await fetch(`${GITHUB_API_BASE}/repos/${repo}/actions/jobs/${jobId}/logs`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'OpenScript-Discord-Ops/1.0',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return '';
+    const text = await res.text();
+    return extractLogFailureSnippet(text);
+  } catch {
+    return '';
+  }
+}
+
+async function postDiscordWebhook(webhookUrl, embeds, { content, threadName } = {}) {
+  if (!webhookUrl) return { skipped: true };
+  const targetUrl = threadName && process.env.DISCORD_BOT_TOKEN ? `${webhookUrl}?wait=true` : webhookUrl;
+  const body = { embeds };
+  if (content) body.content = content;
+
+  const res = await fetch(targetUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Discord webhook POST failed (${res.status}): ${await res.text()}`);
+  }
+
+  if (threadName && process.env.DISCORD_BOT_TOKEN) {
+    const msg = await res.json().catch(() => null);
+    if (msg?.channel_id && msg?.id) {
+      await fetch(`https://discord.com/api/v10/channels/${msg.channel_id}/messages/${msg.id}/threads`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: String(threadName).slice(0, 95),
+          auto_archive_duration: 4320,
+        }),
+      }).catch(() => null);
+    }
+  }
+
+  return { skipped: false, status: res.status };
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const getArg = (flag) => {
+    const idx = argv.indexOf(flag);
+    return idx !== -1 && argv[idx + 1] ? argv[idx + 1] : null;
+  };
+  const mode = getArg('--mode') || 'digest';
+  const isDryRun = argv.includes('--dry-run');
+  const repo = getArg('--repo') || process.env.GITHUB_REPOSITORY || 'Gouravsiddoju/OpenScript';
+  const token = process.env.GITHUB_TOKEN || '';
+  const userMap = parseDiscordUserMap();
+  const roleOps = formatRoleMentions([process.env.DISCORD_ROLE_OPS]);
+  const roleMaintainers = formatRoleMentions([process.env.DISCORD_ROLE_MAINTAINERS]);
+  const roleDevs = formatRoleMentions([process.env.DISCORD_ROLE_DEVS]);
+
+  if (mode === 'digest') {
+    const [prs, issues] = isDryRun && !token
+      ? [[], []]
+      : await Promise.all([
+          githubFetch(`/repos/${repo}/pulls?state=open&per_page=100`, token),
+          githubFetch(`/repos/${repo}/issues?state=open&per_page=100`, token),
+        ]);
+
+    const prEmbed = buildOpenPrsEmbed(prs, { repo, userMap });
+    const issueEmbed = buildAssignedIssuesEmbed(issues, { repo });
+
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, prEmbed, issueEmbed }, null, 2));
+      return { dryRun: true, prEmbed, issueEmbed };
+    }
+
+    const prsWebhook = process.env.DISCORD_PRS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    const issuesWebhook = process.env.DISCORD_ISSUES_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    const prContent = prEmbed.staleCount > 0 && roleMaintainers
+      ? `${roleMaintainers} ${prEmbed.staleCount} PR(s) waiting > 48h for review.`
+      : undefined;
+
+    await postDiscordWebhook(prsWebhook, [prEmbed], { content: prContent });
+    await postDiscordWebhook(issuesWebhook, [issueEmbed]);
+    console.log(`[discord-digest] Sent open PRs (${prs.length}) and grouped open issues.`);
+    return { dryRun: false };
+  }
+
+  if (mode === 'failure-alert') {
+    const runId = getArg('--run-id') || process.env.FAILED_RUN_ID;
+    const logFile = getArg('--log-file') || process.env.CI_LOG_FILE;
+    if (!runId) {
+      throw new Error('failure-alert mode requires --run-id <workflow_run_id>');
+    }
+    const [run, jobsData] = await Promise.all([
+      githubFetch(`/repos/${repo}/actions/runs/${runId}`, token),
+      githubFetch(`/repos/${repo}/actions/runs/${runId}/jobs?per_page=50`, token),
+    ]);
+    const failedJobs = extractFailedJobsAndSteps(jobsData.jobs || []);
+    const primaryJob = failedJobs.find((j) => j.jobId);
+    let localLogSnippet = '';
+    if (logFile) {
+      try {
+        localLogSnippet = extractLogFailureSnippet(readFileSync(logFile, 'utf-8'));
+      } catch {
+        localLogSnippet = '';
+      }
+    }
+    const logSnippet =
+      localLogSnippet || (primaryJob ? await fetchFailedStepLogSnippet(repo, primaryJob.jobId, token) : '');
+    const targetBranch = process.env.GITHUB_BASE_REF || run.pull_requests?.[0]?.base?.ref || run.head_branch || '';
+    const embed = buildDevOpsFailureEmbed({
+      repo,
+      workflowName: run.name || 'GitHub Actions Workflow',
+      runUrl: run.html_url,
+      branch: run.head_branch || 'unknown',
+      commitSha: run.head_sha || '',
+      commitMessage: run.head_commit?.message || run.display_title || '',
+      actor: run.triggering_actor?.login || run.actor?.login || 'github-actions',
+      failedAtIso: run.status !== 'completed' ? new Date().toISOString() : run.updated_at || new Date().toISOString(),
+      failedJobs,
+      logSnippet,
+    });
+
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, embed }, null, 2));
+      return { dryRun: true, embed };
+    }
+
+    const opsWebhook = process.env.DISCORD_OPS_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    await postDiscordWebhook(opsWebhook, [embed], {
+      content: roleOps || undefined,
+      threadName: `Incident: ${run.name || 'CI Failure'} (${(run.head_sha || '').slice(0, 7) || runId})`,
+    });
+    if (targetBranch === 'release' && process.env.DISCORD_PROD_WEBHOOK) {
+      await postDiscordWebhook(process.env.DISCORD_PROD_WEBHOOK, [embed]);
+    } else if (
+      targetBranch !== 'release' &&
+      process.env.DISCORD_DEV_WEBHOOK &&
+      process.env.DISCORD_DEV_WEBHOOK !== opsWebhook
+    ) {
+      await postDiscordWebhook(process.env.DISCORD_DEV_WEBHOOK, [embed]);
+    }
+    console.log(`[discord-digest] Sent DevOps failure alert for run ${runId}.`);
+    return { dryRun: false };
+  }
+
+  if (mode === 'recovery-check') {
+    const runId = getArg('--run-id') || process.env.GITHUB_RUN_ID;
+    const branch = getArg('--branch') || process.env.GITHUB_REF_NAME || 'dev';
+    const workflowFile = getArg('--workflow') || 'ci-cd.yml';
+    if (!token || !runId) {
+      return { skipped: true };
+    }
+    const runsData = await githubFetch(
+      `/repos/${repo}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=10`,
+      token
+    );
+    const runs = runsData.workflow_runs || [];
+    const currentIdx = runs.findIndex((r) => String(r.id) === String(runId));
+    const currentRun = currentIdx !== -1 ? runs[currentIdx] : await githubFetch(`/repos/${repo}/actions/runs/${runId}`, token).catch(() => null);
+    const prevRun =
       currentIdx !== -1
         ? runs[currentIdx + 1]
         : runs.find((r) => String(r.id) !== String(runId));
@@ -634,4 +1161,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   });
 }
-

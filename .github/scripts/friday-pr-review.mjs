@@ -549,7 +549,9 @@ async function postDiscordVerdict(reviewUrl) {
       (error instanceof Error ? error.message : 'network error'));
   }
 
-}\n\nasync function run() {
+}
+
+async function run() {
   if (!pull) throw new Error('No pull request found in event payload');
   if (pull.draft) {
     console.log('Draft PR: waiting for ready_for_review before running Friday or notifying Discord.');
