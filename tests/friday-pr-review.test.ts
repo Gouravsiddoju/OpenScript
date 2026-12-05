@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   safeJson,
+  parseSseCompletionText,
   changedLines,
   splitPatch,
   prioritizeAndFilterFiles,
@@ -76,5 +77,18 @@ describe('Friday AI Review (friday-pr-review.mjs)', () => {
     });
     expect(releaseButtons[0].components[1].label).toBe('Merge to release');
     expect(releaseButtons[0].components[1].style).toBe(4);
+  });
+
+  it('reassembles OpenWebUI SSE chunks and parses JSON after <think> blocks', () => {
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"<think>checking"}}]}',
+      'data: {"choices":[{"delta":{"content":" diff</think>\\n{\\"findings\\":[{\\"severity\\":\\"medium\\","}}]}',
+      'data: {"choices":[{"delta":{"content":"\\"confidence\\":0.85,\\"path\\":\\"a.ts\\",\\"line\\":3,\\"title\\":\\"Edge\\",\\"body\\":\\"Handle null\\",\\"evidence\\":\\"x.trim()\\"}]}"}}]}',
+      'data: [DONE]',
+    ].join('\n');
+    const assembled = parseSseCompletionText(sse);
+    const parsed = safeJson(assembled);
+    expect(parsed.findings).toHaveLength(1);
+    expect(parsed.findings[0].path).toBe('a.ts');
   });
 });

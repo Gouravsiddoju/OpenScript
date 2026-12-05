@@ -399,4 +399,23 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     expect(result.dryRun).toBe(true);
     expect(result.prEmbed?.title).toContain('Open Pull Requests');
   });
+
+  it('suppresses automated Friday inline pull_request_review echoes while keeping human reviews', async () => {
+    const { buildCuratedPrEventEmbed } = await import('../scripts/discord-digest.mjs');
+    const fridayEcho = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: { number: 194, title: 'Fix Friday', base: { ref: 'dev' } },
+      review: { state: 'commented', body: 'Friday AI review findings', user: { login: 'github-actions[bot]' } },
+    });
+    expect(fridayEcho).toBeNull();
+
+    const humanReview = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: { number: 194, title: 'Fix Friday', state: 'open', base: { ref: 'dev' } },
+      review: { state: 'approved', body: 'Looks solid!', user: { login: 'Gouravsiddoju' } },
+    });
+    expect(humanReview?.embed.title).toContain('Approved');
+  });
 });

@@ -415,7 +415,13 @@ export function buildCuratedPrEventEmbed({
 
   if (eventName === 'pull_request_review' && action === 'submitted' && review) {
     const state = String(review.state || '').toLowerCase();
-    if (state === 'commented' && !String(review.body || '').trim()) {
+    const reviewerLogin = String(review.user?.login || '').toLowerCase();
+    const reviewBody = String(review.body || '');
+    // Friday posts its own consolidated verdict + inline findings directly to #openscript-prs.
+    if (reviewerLogin === 'github-actions[bot]' && reviewBody.includes('Friday AI review findings')) {
+      return null;
+    }
+    if (state === 'commented' && !reviewBody.trim()) {
       return null;
     }
     const reviewer = formatGithubPerson(review.user?.login, userMap);

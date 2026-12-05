@@ -11,6 +11,7 @@ const FRIDAY_REQUEST_TIMEOUT_MS = 70_000;
 const MAX_REVIEW_DURATION_MS = 8 * 60_000;
 const MAX_CHUNKS_PER_PR = 12;
 const MAX_CONSECUTIVE_FAILURES = 4;
+const PRIMARY_CIRCUIT_BREAKER_THRESHOLD = 2;
 const API_ROOT = 'https://api.github.com';
 
 const SKIPPED_FILE_PATTERNS = [
@@ -32,15 +33,25 @@ let withheldFindingCount = 0;
 let reviewStatus = 'Unavailable';
 let reviewError = '';
 let modelFallbackCount = 0;
+let primaryConsecutiveFailures = 0;
+let primaryCircuitOpen = false;
 let prSummary = null;
 
-function initFromEnv() {
-  if (!process.env.GITHUB_EVENT_PATH || !process.env.GITHUB_REPOSITORY) {
-    throw new Error('GITHUB_EVENT_PATH and GITHUB_REPOSITORY must be set');
+async function initFromEnv() {
+  if (!process.env.GITHUB_REPOSITORY) {
+    throw new Error('GITHUB_REPOSITORY must be set');
   }
-  const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  pull = event.pull_request;
   [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
+  const event = process.env.GITHUB_EVENT_PATH && fs.existsSync(process.env.GITHUB_EVENT_PATH)
+    ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+    : {};
+  pull = event.pull_request || null;
+  if (!pull) {
+    const manualPr = Number(process.env.FRIDAY_PR_NUMBER || event?.inputs?.pr_number || 0);
+    if (Number.isInteger(manualPr) && manualPr > 0) {
+      pull = await github(`/repos/${owner}/${repo}/pulls/${manualPr}`);
+    }
+  }
   if (pull?.number) {
     issuePath = `/repos/${owner}/${repo}/issues/${pull.number}/comments`;
     pullPath = `/repos/${owner}/${repo}/pulls/${pull.number}`;
@@ -238,7 +249,49 @@ export function prioritizeAndFilterFiles(files = []) {
   return { reviewable, skipped };
 }
 
-async function fridayChat(messages, model = MODEL, maxTokens = 900, timeoutMs = FRIDAY_REQUEST_TIMEOUT_MS) {
+export function parseSseCompletionText(rawText) {
+  let content = '';
+  let reasoning = '';
+  for (const rawLine of String(rawText || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(payload);
+      const delta = parsed?.choices?.[0]?.delta;
+      const msg = parsed?.choices?.[0]?.message;
+      if (typeof delta?.content === 'string') content += delta.content;
+      else if (typeof msg?.content === 'string') content += msg.content;
+      if (typeof delta?.reasoning_content === 'string') reasoning += delta.reasoning_content;
+      else if (typeof msg?.reasoning_content === 'string') reasoning += msg.reasoning_content;
+    } catch {
+      // Ignore keepalive or partial SSE comments
+    }
+  }
+  return content.trim() ? content : reasoning;
+}
+
+async function readFridayCompletionContent(response) {
+  const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+  const rawText = await response.text();
+  if (contentType.includes('text/event-stream') || /^\s*data:\s*/m.test(rawText)) {
+    const streamed = parseSseCompletionText(rawText);
+    if (!streamed.trim()) throw new Error('Friday API stream returned no message content');
+    return streamed;
+  }
+  const data = rawText ? JSON.parse(rawText) : {};
+  const msg = data?.choices?.[0]?.message;
+  const content = typeof msg?.content === 'string' && msg.content.trim()
+    ? msg.content
+    : typeof msg?.reasoning_content === 'string'
+      ? msg.reasoning_content
+      : '';
+  if (!content.trim()) throw new Error('Friday API returned no message content');
+  return content;
+}
+
+async function fridayChat(messages, model = MODEL, maxTokens = 1600, timeoutMs = FRIDAY_REQUEST_TIMEOUT_MS) {
   const baseUrl = process.env.FRIDAY_BASE_URL?.replace(/\/+$/, '');
   const apiKey = process.env.FRIDAY_API_KEY;
   const clientId = process.env.CF_ACCESS_CLIENT_ID || '';
@@ -260,7 +313,7 @@ async function fridayChat(messages, model = MODEL, maxTokens = 900, timeoutMs = 
     signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       model,
-      stream: false,
+      stream: true,
       temperature: 0,
       max_tokens: maxTokens,
       options: { num_ctx: 4096, num_predict: maxTokens, temperature: 0 },
@@ -275,9 +328,7 @@ async function fridayChat(messages, model = MODEL, maxTokens = 900, timeoutMs = 
     error.cloudflareType = cloudflareType;
     throw error;
   }
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw new Error('Friday API returned no message content');
+  const content = await readFridayCompletionContent(response);
   return safeJson(content);
 }
 
@@ -285,6 +336,8 @@ function isRetryableFridayError(error) {
   return error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
     error instanceof TypeError || error?.status === 429 ||
     error?.message === 'Friday returned no JSON object' ||
+    error?.message === 'Friday API returned no message content' ||
+    error?.message === 'Friday API stream returned no message content' ||
     (Number(error?.status) >= 500 && Number(error?.status) !== 530);
 }
 
@@ -305,16 +358,29 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
     diff: patchChunk,
   });
   const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  const fallbackModel = process.env.FRIDAY_FALLBACK_MODEL || 'friday-core';
+
+  if (primaryCircuitOpen && fallbackModel && fallbackModel !== MODEL) {
+    modelFallbackCount++;
+    return fridayChat(messages, fallbackModel, 1600);
+  }
+
   try {
-    return await fridayChat(messages, MODEL, 900);
+    const result = await fridayChat(messages, MODEL, 1600);
+    primaryConsecutiveFailures = 0;
+    return result;
   } catch (primaryError) {
     if (!isRetryableFridayError(primaryError)) throw primaryError;
-    const fallbackModel = process.env.FRIDAY_FALLBACK_MODEL || 'friday-core';
+    primaryConsecutiveFailures++;
+    if (primaryConsecutiveFailures >= PRIMARY_CIRCUIT_BREAKER_THRESHOLD && !primaryCircuitOpen) {
+      primaryCircuitOpen = true;
+      console.warn('::warning::Friday Pro failed repeatedly; switching remaining chunks directly to the fallback model.');
+    }
     if (!fallbackModel || fallbackModel === MODEL) throw primaryError;
     await new Promise((resolve) => setTimeout(resolve, 600));
     modelFallbackCount++;
     console.warn('::warning::Friday Pro unavailable; retrying this chunk with the configured fallback model.');
-    return fridayChat(messages, fallbackModel, 900);
+    return fridayChat(messages, fallbackModel, 1600);
   }
 }
 
@@ -391,7 +457,7 @@ async function verifyFileCandidates(file, candidates) {
     const result = await fridayChat([
       { role: 'system', content: system },
       { role: 'user', content: user },
-    ], verifierModel, 900);
+    ], verifierModel, 1400);
     if (!Array.isArray(result.verifications)) throw new Error('Friday verifier returned no verification list');
     for (let index = 0; index < candidates.length; index++) {
       const candidate = candidates[index];
@@ -515,7 +581,7 @@ async function generatePrSummary(files = [], verifiedFindings = []) {
     const res = await fridayChat(
       [{ role: 'system', content: system }, { role: 'user', content: user }],
       summaryModel,
-      450,
+      800,
       35_000
     );
     const bullets = Array.isArray(res?.summary) && res.summary.length
@@ -540,11 +606,19 @@ async function listAll(path) {
 }
 
 async function clearPriorInlineComments() {
-  const reviewComments = await listAll(`${pullPath}/comments`);
-  for (const comment of reviewComments) {
-    if (comment.user?.login === 'github-actions[bot]' && comment.body?.includes(INLINE_MARKER)) {
-      await github(`/repos/${owner}/${repo}/pulls/comments/${comment.id}`, { method: 'DELETE' });
+  try {
+    const reviewComments = await listAll(`${pullPath}/comments`);
+    for (const comment of reviewComments) {
+      if (comment.user?.login === 'github-actions[bot]' && comment.body?.includes(INLINE_MARKER)) {
+        try {
+          await github(`/repos/${owner}/${repo}/pulls/comments/${comment.id}`, { method: 'DELETE' });
+        } catch (err) {
+          console.warn(`::warning::Failed to delete old Friday inline comment ${comment.id}: ${err?.message || 'error'}`);
+        }
+      }
     }
+  } catch (err) {
+    console.warn(`::warning::Could not list prior Friday inline comments: ${err?.message || 'error'}`);
   }
 }
 
@@ -599,15 +673,36 @@ async function postReviewComments() {
       side: 'RIGHT',
       body: `**${finding.severity.toUpperCase()}** — ${finding.title}\n\n${finding.body}\n\n${INLINE_MARKER}`,
     }));
-    await github(`/repos/${owner}/${repo}/pulls/${pull.number}/reviews`, {
-      method: 'POST',
-      body: {
-        commit_id: pull.head.sha,
-        body: 'Friday AI review findings',
-        event: 'COMMENT',
-        comments: batch,
-      },
-    });
+    try {
+      await github(`/repos/${owner}/${repo}/pulls/${pull.number}/reviews`, {
+        method: 'POST',
+        body: {
+          commit_id: pull.head.sha,
+          body: 'Friday AI review findings',
+          event: 'COMMENT',
+          comments: batch,
+        },
+      });
+    } catch (batchErr) {
+      // GitHub rejects the entire batch with 422 if even one line sits outside the right-side diff;
+      // retry each item individually so valid inline comments still attach.
+      console.warn(`::warning::Batch inline review failed (${batchErr?.message || 'error'}); retrying per finding.`);
+      for (const item of batch) {
+        try {
+          await github(`/repos/${owner}/${repo}/pulls/${pull.number}/reviews`, {
+            method: 'POST',
+            body: {
+              commit_id: pull.head.sha,
+              body: 'Friday AI review findings',
+              event: 'COMMENT',
+              comments: [item],
+            },
+          });
+        } catch (singleErr) {
+          skippedFiles.push(`${item.path}:${item.line} (inline comment unattached: ${singleErr?.message || 'diff mismatch'})`);
+        }
+      }
+    }
   }
 }
 
@@ -844,7 +939,7 @@ async function isCurrentPullRequestHead() {
 }
 
 async function run() {
-  initFromEnv();
+  await initFromEnv();
   if (!pull) throw new Error('No pull request found in event payload');
   if (pull.draft) {
     console.log('Draft PR: waiting for ready_for_review before running Friday or notifying Discord.');
@@ -930,11 +1025,11 @@ async function run() {
   }
 
   let summaryUrl = pull.html_url;
+  if (reviewStatus !== 'Unavailable') {
+    await clearPriorInlineComments();
+    await postReviewComments();
+  }
   try {
-    if (reviewStatus !== 'Unavailable') {
-      await clearPriorInlineComments();
-      await postReviewComments();
-    }
     const details = reviewStatus === 'Unavailable'
       ? `Friday could not complete this review: ${reviewError}`
       : reviewStatus === 'Partial'
@@ -943,7 +1038,7 @@ async function run() {
     summaryUrl = await updateSummary(reviewStatus, details);
   } catch (error) {
     const publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
-    console.warn(`::warning::Could not publish the full Friday review to GitHub: ${publicationError}`);
+    console.warn(`::warning::Could not publish Friday summary comment to GitHub: ${publicationError}`);
   }
   await postDiscordVerdict(summaryUrl);
 }
