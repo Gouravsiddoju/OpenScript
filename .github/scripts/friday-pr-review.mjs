@@ -4,6 +4,9 @@ const MODEL = 'friday-core:latest';
 const INLINE_MARKER = '<!-- friday-ai-review-inline -->';
 const MAX_PATCH_CHARS = 12_000;
 const MIN_CONFIDENCE = 0.8;
+const MAX_REVIEW_FILES = 25;
+const MAX_REVIEW_CHANGED_LINES = 1000;
+const MAX_REVIEW_PATCH_CHARS = 80_000;
 const API_ROOT = 'https://api.github.com';
 
 const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -15,6 +18,7 @@ const findings = [];
 const skippedFiles = [];
 let reviewStatus = 'Unavailable';
 let reviewError = '';
+let reviewSize = null;
 
 function githubHeaders() {
   return {
@@ -252,6 +256,7 @@ function summaryBody(status, details = '') {
   ]));
   let text = `## F.R.I.D.A.Y AI review\n\n**Status:** ${status}\n**Model:** \`${MODEL}\`\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n[Open PR](${pull.html_url})\n`;
   text += `**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low\n`;
+  if (reviewSize) text += `**Diff size:** ${reviewSize.files} files, ${reviewSize.changedLines} changed lines, ${reviewSize.patchChars.toLocaleString()} patch characters\n`;
   if (details) text += `\n${details}\n`;
   if (findings.length) {
     text += '\n### Findings\n';
@@ -270,6 +275,7 @@ function summaryBody(status, details = '') {
   if (skippedFiles.length) text += `\n\n**Review coverage note:** ${safeReviewText(skippedFiles.slice(0, 8).join(', '))}${skippedFiles.length > 8 ? ` and ${skippedFiles.length - 8} more` : ''}`;
   if (counts.critical + counts.high) text += '\n\n**Required check:** failed because critical/high findings need review.';
   else if (status === 'Complete') text += '\n\n**Required check:** passed.';
+  else if (status === 'Human verification required') text += '\n\n**Required check:** passed; human verification is required by the branch approval rules.';
   return text;
 }
 
@@ -313,7 +319,7 @@ async function postDiscordVerdict(reviewUrl) {
   const counts = Object.fromEntries(['critical', 'high', 'medium', 'low'].map((level) => [
     level, findings.filter((finding) => finding.severity === level).length,
   ]));
-  const statusColor = reviewStatus === 'Complete' ? 0x2ecc71 : reviewStatus === 'Partial' ? 0xf59e0b : 0x95a5a6;
+  const statusColor = reviewStatus === 'Complete' ? 0x2ecc71 : ['Partial', 'Human verification required'].includes(reviewStatus) ? 0xf59e0b : 0x95a5a6;
   const statusLabel = reviewStatus === 'Unavailable' ? 'UNAVAILABLE' : reviewStatus.toUpperCase();
   const rows = findings
     .filter((finding) => finding.severity === 'critical' || finding.severity === 'high')
@@ -322,7 +328,7 @@ async function postDiscordVerdict(reviewUrl) {
   const embed = {
     title: `F.R.I.D.A.Y AI review · PR #${pull.number} · ${statusLabel}`,
     url: pull.html_url,
-    description: `**AI status:** ${statusLabel}\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low${reviewStatus === 'Unavailable' ? `\n**Details:** ${reviewError.slice(0, 500)}` : ''}`,
+    description: `**AI status:** ${statusLabel}\n**Reviewed commit:** \`${pull.head.sha.slice(0, 12)}\`\n**Findings:** ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low${reviewSize ? `\n**Diff size:** ${reviewSize.files} files, ${reviewSize.changedLines} changed lines, ${reviewSize.patchChars.toLocaleString()} patch characters` : ''}${['Unavailable', 'Human verification required'].includes(reviewStatus) ? `\n**Details:** ${reviewError.slice(0, 500)}` : ''}`,
     color: statusColor,
     fields: rows.length ? [{ name: 'High severity findings', value: rows.join('\n').slice(0, 1024) }] : [],
     footer: { text: 'F.R.I.D.A.Y does not approve or merge pull requests.' },
@@ -352,20 +358,35 @@ async function run() {
 
   try {
     const files = await getFiles();
-    const reviewable = files.filter((file) => Boolean(file.patch));
-    for (const file of files) if (!file.patch) skippedFiles.push(`${file.filename} (no text patch available)`);
-    const work = reviewable.map((file) => ({ file, chunks: splitPatch(file.patch) }));
-    const totalChunks = work.reduce((sum, item) => sum + item.chunks.length, 0);
-    if (totalChunks === 0 && files.length) throw new Error('GitHub returned no reviewable text diffs');
+    reviewSize = files.reduce((size, file) => ({
+      files: size.files + 1,
+      changedLines: size.changedLines + Number(file.additions || 0) + Number(file.deletions || 0),
+      patchChars: size.patchChars + (file.patch?.length || 0),
+    }), { files: 0, changedLines: 0, patchChars: 0 });
+    const exceeded = [];
+    if (reviewSize.files > MAX_REVIEW_FILES) exceeded.push(`more than ${MAX_REVIEW_FILES} changed files`);
+    if (reviewSize.changedLines > MAX_REVIEW_CHANGED_LINES) exceeded.push(`more than ${MAX_REVIEW_CHANGED_LINES} changed lines`);
+    if (reviewSize.patchChars > MAX_REVIEW_PATCH_CHARS) exceeded.push(`more than ${MAX_REVIEW_PATCH_CHARS.toLocaleString()} patch characters`);
 
-    for (const item of work) {
-      for (let i = 0; i < item.chunks.length; i++) {
-        const result = await callFriday(item.file.filename, item.chunks[i], i, item.chunks.length);
-        normalizeFindings(result.findings, item.file.filename, changedLines(item.chunks[i]));
+    if (exceeded.length) {
+      reviewStatus = 'Human verification required';
+      reviewError = `Diff exceeds the F.R.I.D.A.Y review limits (${exceeded.join(', ')}). F.R.I.D.A.Y skipped this review; please verify the full diff manually.`;
+    } else {
+      const reviewable = files.filter((file) => Boolean(file.patch));
+      for (const file of files) if (!file.patch) skippedFiles.push(`${file.filename} (no text patch available)`);
+      const work = reviewable.map((file) => ({ file, chunks: splitPatch(file.patch) }));
+      const totalChunks = work.reduce((sum, item) => sum + item.chunks.length, 0);
+      if (totalChunks === 0 && files.length) throw new Error('GitHub returned no reviewable text diffs');
+
+      for (const item of work) {
+        for (let i = 0; i < item.chunks.length; i++) {
+          const result = await callFriday(item.file.filename, item.chunks[i], i, item.chunks.length);
+          normalizeFindings(result.findings, item.file.filename, changedLines(item.chunks[i]));
+        }
       }
+      findings.splice(0, findings.length, ...dedupeFindings(findings));
+      reviewStatus = skippedFiles.length ? 'Partial' : 'Complete';
     }
-    findings.splice(0, findings.length, ...dedupeFindings(findings));
-    reviewStatus = skippedFiles.length ? 'Partial' : 'Complete';
   } catch (error) {
     reviewError = error instanceof Error ? error.message : 'Unknown review error';
     console.warn(`::warning::F.R.I.D.A.Y review unavailable: ${reviewError}`);
@@ -374,8 +395,8 @@ async function run() {
   let summaryUrl = pull.html_url;
   try {
     await clearPriorInlineComments();
-    if (reviewStatus !== 'Unavailable') await postReviewComments();
-    const details = reviewStatus === 'Unavailable' ? `F.R.I.D.A.Y could not complete this review: ${reviewError}` : '';
+    if (!['Unavailable', 'Human verification required'].includes(reviewStatus)) await postReviewComments();
+    const details = ['Unavailable', 'Human verification required'].includes(reviewStatus) ? reviewError : '';
     summaryUrl = await updateSummary(reviewStatus, details);
   } catch (error) {
     const publicationError = error instanceof Error ? error.message : 'GitHub comment publication failed';
