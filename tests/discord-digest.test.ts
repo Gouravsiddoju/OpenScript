@@ -413,9 +413,41 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     const humanReview = buildCuratedPrEventEmbed({
       eventName: 'pull_request_review',
       action: 'submitted',
-      pr: { number: 194, title: 'Fix Friday', state: 'open', base: { ref: 'dev' } },
-      review: { state: 'approved', body: 'Looks solid!', user: { login: 'Gouravsiddoju' } },
+      pr: {
+        number: 194,
+        title: 'Fix Friday',
+        state: 'open',
+        base: { ref: 'dev' },
+        head: { ref: 'fix/friday' },
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/194',
+        user: { login: 'poshalanavateja' },
+      },
+      review: {
+        state: 'approved',
+        body: 'Looks solid!',
+        user: { login: 'Gouravsiddoju', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      },
     });
     expect(humanReview?.embed.title).toContain('Approved');
+    expect(humanReview?.embed.author?.name).toBe('@Gouravsiddoju');
+    expect(humanReview?.components?.[0].components.map((c) => c.custom_id || c.label)).toEqual([
+      'pr_merge:194:merge',
+      'pr_merge:194:squash',
+      'View PR',
+    ]);
+
+    const changesRequested = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: {
+        number: 194,
+        title: 'Fix Friday',
+        state: 'open',
+        base: { ref: 'dev' },
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/194',
+      },
+      review: { state: 'changes_requested', body: 'Fix null check', user: { login: 'Gouravsiddoju' } },
+    });
+    expect(changesRequested?.components?.[0].components.map((c) => c.label)).toEqual(['View PR']);
   });
 });
