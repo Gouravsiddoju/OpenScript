@@ -166,4 +166,25 @@ describe('Production Reports Computation Engine', () => {
     expect(csv).toContain('BOB,SW,FW,2');
     expect(csv).toContain('DAILY CAST TOTAL,2,1,3');
   });
+
+  it('wires clickable scene pills in Locations & Sets breakdown to scene navigation (Issue #39)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const reportsSrc = fs.readFileSync(
+      path.resolve(__dirname, '../ProductionReports.tsx'),
+      'utf-8'
+    );
+    const appSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../App.tsx'),
+      'utf-8'
+    );
+
+    expect(reportsSrc).toContain('onNavigateToScene?: (sceneNumber: number) => void;');
+    expect(reportsSrc).toContain('onClick={() => onNavigateToScene?.(s.id)}');
+    expect(reportsSrc).toContain('title={s.text}');
+    expect(reportsSrc).toContain('cursor-pointer');
+    expect(appSrc).toContain('onNavigateToScene={(sceneNum) =>');
+    expect(appSrc).toContain('scrollToScene(sceneNum - 1)');
+  });
 });
