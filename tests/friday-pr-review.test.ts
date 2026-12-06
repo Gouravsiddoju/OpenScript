@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   safeJson,
   parseSseCompletionText,
+  readFridayCompletionContent,
   changedLines,
   splitPatch,
   prioritizeAndFilterFiles,
@@ -90,5 +91,19 @@ describe('Friday AI Review (friday-pr-review.mjs)', () => {
     const parsed = safeJson(assembled);
     expect(parsed.findings).toHaveLength(1);
     expect(parsed.findings[0].path).toBe('a.ts');
+  });
+
+  it('reads incremental SSE streams and stops cleanly at [DONE]', async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(ctrl) {
+        ctrl.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{\\"findings\\":[]}"}}]}\n'));
+        ctrl.enqueue(encoder.encode('data: [DONE]\n'));
+        ctrl.close();
+      },
+    });
+    const res = new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    const content = await readFridayCompletionContent(res, new AbortController());
+    expect(safeJson(content).findings).toEqual([]);
   });
 });

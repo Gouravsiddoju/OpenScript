@@ -1,17 +1,19 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const MODEL = 'friday-pro';
+const MODEL = process.env.FRIDAY_MODEL || 'friday-pro';
 const INLINE_MARKER = '<!-- friday-ai-review-inline -->';
 const MAX_PATCH_CHARS = 4_500;
 const MIN_CONFIDENCE = 0.72;
 const MIN_VERIFICATION_CONFIDENCE = 0.78;
 const MAX_VERIFY_SOURCE_CHARS = 18_000;
-const FRIDAY_REQUEST_TIMEOUT_MS = 70_000;
+const FRIDAY_REQUEST_TIMEOUT_MS = 85_000;
+const FRIDAY_STREAM_IDLE_TIMEOUT_MS = 35_000;
+const FRIDAY_STREAM_TOTAL_TIMEOUT_MS = 120_000;
 const MAX_REVIEW_DURATION_MS = 8 * 60_000;
 const MAX_CHUNKS_PER_PR = 12;
 const MAX_CONSECUTIVE_FAILURES = 4;
-const PRIMARY_CIRCUIT_BREAKER_THRESHOLD = 2;
+const PRIMARY_CIRCUIT_BREAKER_THRESHOLD = 1;
 const API_ROOT = 'https://api.github.com';
 
 const SKIPPED_FILE_PATTERNS = [
@@ -272,9 +274,83 @@ export function parseSseCompletionText(rawText) {
   return content.trim() ? content : reasoning;
 }
 
-async function readFridayCompletionContent(response) {
+export async function readFridayCompletionContent(
+  response,
+  controller,
+  {
+    idleTimeoutMs = FRIDAY_STREAM_IDLE_TIMEOUT_MS,
+    totalTimeoutMs = FRIDAY_STREAM_TOTAL_TIMEOUT_MS,
+    startedAt = Date.now(),
+  } = {}
+) {
   const contentType = String(response.headers.get('content-type') || '').toLowerCase();
-  const rawText = await response.text();
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const rawText = await response.text();
+    if (contentType.includes('text/event-stream') || /^\s*data:\s*/m.test(rawText)) {
+      const streamed = parseSseCompletionText(rawText);
+      if (!streamed.trim()) throw new Error('Friday API stream returned no message content');
+      return streamed;
+    }
+    const data = rawText ? JSON.parse(rawText) : {};
+    const msg = data?.choices?.[0]?.message;
+    const content = typeof msg?.content === 'string' && msg.content.trim()
+      ? msg.content
+      : typeof msg?.reasoning_content === 'string'
+        ? msg.reasoning_content
+        : '';
+    if (!content.trim()) throw new Error('Friday API returned no message content');
+    return content;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let rawText = '';
+  let idleTimer = null;
+  let totalTimer = null;
+  let firstChunkMs = null;
+
+  const armIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => controller?.abort(new Error(`stream idle timeout after ${rawText.length} bytes`)), idleTimeoutMs);
+  };
+  totalTimer = setTimeout(
+    () => controller?.abort(new Error(`stream total timeout after ${Math.round((Date.now() - startedAt) / 1000)}s`)),
+    totalTimeoutMs
+  );
+  armIdle();
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (firstChunkMs === null) firstChunkMs = Date.now() - startedAt;
+      armIdle();
+      rawText += decoder.decode(value, { stream: true });
+      if (/^\s*data:\s*\[DONE\]/m.test(rawText)) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    rawText += decoder.decode();
+  } catch (err) {
+    // If valid JSON was already streamed before an idle/total cut-off, salvage it cleanly.
+    const partial = parseSseCompletionText(rawText);
+    if (partial.trim()) {
+      try {
+        safeJson(partial);
+        return partial;
+      } catch {}
+    }
+    const reason = controller?.signal?.reason?.message || err?.message || 'stream read aborted';
+    const timing = firstChunkMs === null ? 'no stream bytes arrived' : `first byte at ${firstChunkMs}ms, ${rawText.length} bytes received`;
+    const wrapped = new Error(`Friday stream aborted (${reason}; ${timing})`);
+    wrapped.name = err?.name || 'AbortError';
+    throw wrapped;
+  } finally {
+    clearTimeout(idleTimer);
+    clearTimeout(totalTimer);
+  }
+
   if (contentType.includes('text/event-stream') || /^\s*data:\s*/m.test(rawText)) {
     const streamed = parseSseCompletionText(rawText);
     if (!streamed.trim()) throw new Error('Friday API stream returned no message content');
@@ -291,7 +367,7 @@ async function readFridayCompletionContent(response) {
   return content;
 }
 
-async function fridayChat(messages, model = MODEL, maxTokens = 1600, timeoutMs = FRIDAY_REQUEST_TIMEOUT_MS) {
+async function fridayChat(messages, model = MODEL, maxTokens = 1200, timeoutMs = FRIDAY_REQUEST_TIMEOUT_MS) {
   const baseUrl = process.env.FRIDAY_BASE_URL?.replace(/\/+$/, '');
   const apiKey = process.env.FRIDAY_API_KEY;
   const clientId = process.env.CF_ACCESS_CLIENT_ID || '';
@@ -307,19 +383,35 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1600, timeoutMs =
     headers['CF-Access-Client-Id'] = clientId;
     headers['CF-Access-Client-Secret'] = clientSecret;
   }
-  const response = await fetch(baseUrl + '/api/chat/completions', {
-    method: 'POST',
-    headers,
-    signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify({
-      model,
-      stream: true,
-      temperature: 0,
-      max_tokens: maxTokens,
-      options: { num_ctx: 4096, num_predict: maxTokens, temperature: 0 },
-      messages,
-    }),
-  });
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const connectTimer = setTimeout(
+    () => controller.abort(new Error(`no response headers within ${Math.round(timeoutMs / 1000)}s from ${model}`)),
+    timeoutMs
+  );
+  let response;
+  try {
+    response = await fetch(baseUrl + '/api/chat/completions', {
+      method: 'POST',
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        stream: true,
+        temperature: 0,
+        max_tokens: maxTokens,
+        options: { num_ctx: 3072, num_predict: maxTokens, temperature: 0 },
+        messages,
+      }),
+    });
+  } catch (err) {
+    const reason = controller.signal.reason?.message || err?.message || 'request aborted';
+    const wrapped = new Error(`Friday request failed (${reason})`);
+    wrapped.name = err?.name || 'TimeoutError';
+    throw wrapped;
+  } finally {
+    clearTimeout(connectTimer);
+  }
   if (!response.ok) {
     const cloudflareType = response.headers.get('cf-error-type');
     const suffix = cloudflareType ? ' (Cloudflare error ' + cloudflareType + ')' : '';
@@ -328,16 +420,19 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1600, timeoutMs =
     error.cloudflareType = cloudflareType;
     throw error;
   }
-  const content = await readFridayCompletionContent(response);
+  const content = await readFridayCompletionContent(response, controller, { startedAt });
   return safeJson(content);
 }
 
 function isRetryableFridayError(error) {
+  const msg = String(error?.message || '');
   return error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
     error instanceof TypeError || error?.status === 429 ||
-    error?.message === 'Friday returned no JSON object' ||
-    error?.message === 'Friday API returned no message content' ||
-    error?.message === 'Friday API stream returned no message content' ||
+    msg.startsWith('Friday request failed') ||
+    msg.startsWith('Friday stream aborted') ||
+    msg === 'Friday returned no JSON object' ||
+    msg === 'Friday API returned no message content' ||
+    msg === 'Friday API stream returned no message content' ||
     (Number(error?.status) >= 500 && Number(error?.status) !== 530);
 }
 
@@ -362,11 +457,11 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
 
   if (primaryCircuitOpen && fallbackModel && fallbackModel !== MODEL) {
     modelFallbackCount++;
-    return fridayChat(messages, fallbackModel, 1600);
+    return fridayChat(messages, fallbackModel, 1200);
   }
 
   try {
-    const result = await fridayChat(messages, MODEL, 1600);
+    const result = await fridayChat(messages, MODEL, 1200);
     primaryConsecutiveFailures = 0;
     return result;
   } catch (primaryError) {
@@ -374,13 +469,13 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks) {
     primaryConsecutiveFailures++;
     if (primaryConsecutiveFailures >= PRIMARY_CIRCUIT_BREAKER_THRESHOLD && !primaryCircuitOpen) {
       primaryCircuitOpen = true;
-      console.warn('::warning::Friday Pro failed repeatedly; switching remaining chunks directly to the fallback model.');
+      console.warn('::warning::Friday Pro failed; switching remaining chunks directly to the fallback model.');
     }
     if (!fallbackModel || fallbackModel === MODEL) throw primaryError;
     await new Promise((resolve) => setTimeout(resolve, 600));
     modelFallbackCount++;
-    console.warn('::warning::Friday Pro unavailable; retrying this chunk with the configured fallback model.');
-    return fridayChat(messages, fallbackModel, 1600);
+    console.warn(`::warning::Friday Pro unavailable (${primaryError?.message || 'error'}); retrying chunk with ${fallbackModel}.`);
+    return fridayChat(messages, fallbackModel, 1200);
   }
 }
 
@@ -969,6 +1064,7 @@ async function run() {
   }
 
   let files = [];
+  let completedChunks = 0;
   try {
     const startedAt = Date.now();
     files = await getFiles();
@@ -993,8 +1089,8 @@ async function run() {
       throw new Error('GitHub returned no reviewable text diffs');
     }
 
-    let completedChunks = 0;
     let consecutiveFailures = 0;
+    let lastChunkError = '';
     for (const item of work) {
       if (Date.now() - startedAt >= MAX_REVIEW_DURATION_MS) {
         skippedFiles.push('Remaining review chunks skipped after the 8 minute review budget was reached.');
@@ -1007,9 +1103,9 @@ async function run() {
         consecutiveFailures = 0;
       } catch (error) {
         consecutiveFailures++;
+        lastChunkError = error instanceof Error ? error.message : 'unknown error';
         skippedFiles.push(item.file.filename + ' chunk ' + (item.idx + 1) + ' unavailable');
-        console.warn('::warning::Friday could not review ' + item.file.filename + ' chunk ' + (item.idx + 1) + ': ' +
-          (error instanceof Error ? error.message : 'unknown error'));
+        console.warn('::warning::Friday could not review ' + item.file.filename + ' chunk ' + (item.idx + 1) + ': ' + lastChunkError);
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
           skippedFiles.push('Remaining review stopped after consecutive Friday service failures.');
           break;
@@ -1026,7 +1122,9 @@ async function run() {
       reviewStatus = 'Complete';
     } else if (completedChunks === 0) {
       reviewStatus = 'Unavailable';
-      reviewError = 'Friday could not complete any diff chunks.';
+      reviewError = lastChunkError
+        ? `Friday could not complete any diff chunks (${lastChunkError}).`
+        : 'Friday could not complete any diff chunks.';
     } else {
       reviewStatus = skippedFiles.some((s) => s.includes('unavailable') || s.includes('skipped')) ? 'Partial' : 'Complete';
     }
@@ -1035,7 +1133,9 @@ async function run() {
     console.warn(`::warning::Friday review unavailable: ${reviewError}`);
   }
 
-  prSummary = await generatePrSummary(files, findings);
+  prSummary = completedChunks > 0 || reviewStatus === 'Complete'
+    ? await generatePrSummary(files, findings)
+    : deterministicSummary(files, findings);
 
   if (!(await isCurrentPullRequestHead())) {
     console.log('PR head changed during review; discarding this stale result for the newer queued run.');
