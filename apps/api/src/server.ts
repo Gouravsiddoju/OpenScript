@@ -14,6 +14,7 @@ import { collaborationRoutes } from './routes/collaboration.routes';
 import { storageRoutes } from './routes/storage.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
+import { getValidatedCorsOrigins } from './utils/cors';
 
 export function buildServer() {
   CloudStorageService.initialize();
@@ -22,9 +23,7 @@ export function buildServer() {
     logger: true,
   });
 
-  const corsOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
-    : ["http://localhost:5173", "https://dev-openscript.ssnpictures.in", "https://openscript-dev.pages.dev"];
+  const corsOrigins = getValidatedCorsOrigins(process.env.CORS_ORIGIN);
 
   server.register(cors, {
     origin: corsOrigins,
