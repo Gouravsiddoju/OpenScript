@@ -796,6 +796,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     return {
       health: {
         resendConfigured: Boolean(process.env.RESEND_API_KEY),
+        brevoConfigured: Boolean(EmailService.getBrevoApiKey()),
         smtpConfigured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
         sender: process.env.EMAIL_FROM || 'OpenScript Studio <studio@ssnpictures.in>',
       },
@@ -855,7 +856,18 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
 
     const { subject, message, dryRun } = parsed.data;
     const { users } = await ResilientStore.listAdminUsers({ status: 'active', limit: 200, offset: 0 });
-    const recipients = users.filter((u) => !u.email.endsWith('.placeholder'));
+    const recipients = users.filter((u) => {
+      const email = u.email.toLowerCase();
+      return (
+        !email.endsWith('.placeholder') &&
+        !email.endsWith('.test') &&
+        !email.endsWith('.local') &&
+        !email.endsWith('.invalid') &&
+        !email.endsWith('@example.com') &&
+        !email.endsWith('@example.org') &&
+        !email.endsWith('@example.net')
+      );
+    });
 
     let sentCount = 0;
     let failedCount = 0;
