@@ -42,67 +42,92 @@ export function buildServer() {
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   });
 
-  // Swagger OpenAPI Specification
-  server.register(swagger, {
-    openapi: {
-      info: {
-        title: 'OpenScript Studio API',
-        description: 'Self-hosted screenplay writing & film pre-production studio API (Fastify, PostgreSQL, Drizzle)',
+  // Documentation enablement: enabled in non-production or explicitly via ENABLE_API_DOCS=true
+  const enableApiDocs =
+    process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+
+  if (enableApiDocs) {
+    // Swagger OpenAPI Specification
+    server.register(swagger, {
+      openapi: {
+        info: {
+          title: 'OpenScript Studio API',
+          description: 'Self-hosted screenplay writing & film pre-production studio API (Fastify, PostgreSQL, Drizzle)',
+          version: '0.2.0',
+        },
+        servers: [
+          { url: 'http://localhost:3000', description: 'Local Backend' },
+          { url: 'https://dev-openscript.ssnpictures.in', description: 'Dev Staging Environment' },
+          { url: 'https://openscript.ssnpictures.in', description: 'Production Environment' },
+        ],
+        tags: [
+          { name: 'Health', description: 'Service health status' },
+          { name: 'Projects', description: 'Screenplay project workspaces' },
+          { name: 'Documents', description: 'Screenplay canonical AST & revisions' },
+          { name: 'Notes', description: 'ScriptNotes & threaded feedback' },
+          { name: 'Collaborators', description: 'Team sharing & granular role permissions' },
+          { name: 'Presence', description: 'Real-time co-writing presence' },
+          { name: 'Reports', description: 'DOOD scheduling, cast & location breakdowns' },
+        ],
+      },
+    });
+
+    // Interactive Swagger UI at /docs
+    server.register(swaggerUi, {
+      routePrefix: '/docs',
+      uiConfig: {
+        docExpansion: 'list',
+        deepLinking: true,
+      },
+      staticCSP: false,
+    });
+
+    // Alias /documentation to /docs
+    server.get('/documentation', async (request, reply) => {
+      return reply.redirect('/docs');
+    });
+
+    // Root discovery endpoint (verbose with endpoints)
+    server.get('/', async () => {
+      return {
+        service: 'OpenScript Studio API',
         version: '0.2.0',
-      },
-      servers: [
-        { url: 'http://localhost:3000', description: 'Local Backend' },
-        { url: 'https://dev-openscript.ssnpictures.in', description: 'Dev Staging Environment' },
-        { url: 'https://openscript.ssnpictures.in', description: 'Production Environment' },
-      ],
-      tags: [
-        { name: 'Health', description: 'Service health status' },
-        { name: 'Projects', description: 'Screenplay project workspaces' },
-        { name: 'Documents', description: 'Screenplay canonical AST & revisions' },
-        { name: 'Notes', description: 'ScriptNotes & threaded feedback' },
-        { name: 'Collaborators', description: 'Team sharing & granular role permissions' },
-        { name: 'Presence', description: 'Real-time co-writing presence' },
-        { name: 'Reports', description: 'DOOD scheduling, cast & location breakdowns' },
-      ],
-    },
-  });
+        status: 'online',
+        swaggerUrl: 'http://localhost:3000/docs',
+        studioUiUrl: 'http://localhost:5173',
+        endpoints: {
+          docs: '/docs',
+          health: '/api/v1/health',
+          projects: '/api/v1/projects',
+          documents: '/api/v1/documents/:id',
+          notes: '/api/v1/documents/:id/notes',
+          collaborators: '/api/v1/projects/:id/collaborators',
+          presence: '/api/v1/projects/:id/presence',
+          castReport: '/api/v1/documents/:id/reports/speaking-cast',
+          locationReport: '/api/v1/documents/:id/reports/locations',
+        },
+      };
+    });
+  } else {
+    // Minimal production root endpoint - no internal route exposure
+    server.get('/', async () => {
+      return {
+        service: 'OpenScript Studio API',
+        status: 'online',
+      };
+    });
 
-  // Interactive Swagger UI at /docs
-  server.register(swaggerUi, {
-    routePrefix: '/docs',
-    uiConfig: {
-      docExpansion: 'list',
-      deepLinking: true,
-    },
-    staticCSP: false,
-  });
-
-  // Alias /documentation to /docs
-  server.get('/documentation', async (request, reply) => {
-    return reply.redirect('/docs');
-  });
-
-  // Root discovery endpoint
-  server.get('/', async () => {
-    return {
-      service: 'OpenScript Studio API',
-      version: '0.2.0',
-      status: 'online',
-      swaggerUrl: 'http://localhost:3000/docs',
-      studioUiUrl: 'http://localhost:5173',
-      endpoints: {
-        docs: '/docs',
-        health: '/api/v1/health',
-        projects: '/api/v1/projects',
-        documents: '/api/v1/documents/:id',
-        notes: '/api/v1/documents/:id/notes',
-        collaborators: '/api/v1/projects/:id/collaborators',
-        presence: '/api/v1/projects/:id/presence',
-        castReport: '/api/v1/documents/:id/reports/speaking-cast',
-        locationReport: '/api/v1/documents/:id/reports/locations',
-      },
-    };
-  });
+    // Ensure docs endpoints return 404 when disabled
+    server.get('/docs', async (_request, reply) => {
+      return reply.code(404).send({ error: 'Not Found' });
+    });
+    server.get('/docs/', async (_request, reply) => {
+      return reply.code(404).send({ error: 'Not Found' });
+    });
+    server.get('/documentation', async (_request, reply) => {
+      return reply.code(404).send({ error: 'Not Found' });
+    });
+  }
 
   // Collaboration WebSocket health / probe route
   server.get('/api/collaboration', async () => {
