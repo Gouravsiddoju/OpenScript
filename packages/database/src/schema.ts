@@ -5,6 +5,14 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name').notNull(),
+  platformRole: text('platform_role').default('user').notNull(), // 'user' | 'support' | 'admin' | 'super_admin'
+  status: text('status').default('active').notNull(), // 'active' | 'suspended'
+  suspendedReason: text('suspended_reason'),
+  planTier: text('plan_tier').default('free').notNull(), // 'free' | 'pro' | 'studio'
+  planExpiresAt: timestamp('plan_expires_at'),
+  bonusAiCredits: integer('bonus_ai_credits').default(0).notNull(),
+  mustChangePassword: boolean('must_change_password').default(false).notNull(),
+  lastLoginAt: timestamp('last_login_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -92,5 +100,49 @@ export const passwordResets = pgTable('password_resets', {
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
   tokenHash: text('token_hash').notNull().unique(),
   expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const adminAuditLogs = pgTable('admin_audit_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+  actorEmail: text('actor_email'),
+  action: text('action').notNull(),
+  targetType: text('target_type').notNull(),
+  targetId: text('target_id'),
+  reason: text('reason'),
+  metadataJson: jsonb('metadata_json'),
+  ipAddress: text('ip_address'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const systemSettings = pgTable('system_settings', {
+  key: text('key').primaryKey(),
+  valueJson: jsonb('value_json').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const emailDeliveryLogs = pgTable('email_delivery_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  templateType: text('template_type').notNull(),
+  recipientEmail: text('recipient_email').notNull(),
+  provider: text('provider').notNull(), // 'resend' | 'smtp' | 'none'
+  status: text('status').notNull(), // 'sent' | 'failed' | 'skipped'
+  providerMessageId: text('provider_message_id'),
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const aiUsageLogs = pgTable('ai_usage_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  feature: text('feature').notNull(),
+  model: text('model').notNull(),
+  inputTokens: integer('input_tokens').default(0).notNull(),
+  outputTokens: integer('output_tokens').default(0).notNull(),
+  creditsUsed: integer('credits_used').default(0).notNull(),
+  estimatedCostUsdMicros: integer('estimated_cost_usd_micros').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

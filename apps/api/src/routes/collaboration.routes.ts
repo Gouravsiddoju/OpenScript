@@ -30,6 +30,23 @@ function cleanupStalePeers(projectId: string) {
       room.delete(userId);
     }
   }
+  if (room.size === 0) {
+    rooms.delete(projectId);
+  }
+}
+
+export function getPresenceTelemetry() {
+  for (const projectId of Array.from(rooms.keys())) {
+    cleanupStalePeers(projectId);
+  }
+  let activePeers = 0;
+  for (const room of rooms.values()) {
+    activePeers += room.size;
+  }
+  return {
+    activePresenceRooms: rooms.size,
+    activePresencePeers: activePeers,
+  };
 }
 
 const HeartbeatSchema = z.object({
