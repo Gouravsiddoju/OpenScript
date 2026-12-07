@@ -65,7 +65,7 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
-import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearActiveWorkspaceSelection, getActiveProjectId, setActiveProjectId, isProjectDeleted, reconcileAuthenticatedProjects } from './utils/projectStore';
+import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearActiveWorkspaceSelection, getActiveProjectId, setActiveProjectId, isProjectDeleted, reconcileAuthenticatedProjects, clearSessionWorkspaceCache, ScreenplayProject } from './utils/projectStore';
 import {
   CURRENT_VIEW_STORAGE_KEY,
   canAutosaveDocument,
@@ -1739,51 +1739,85 @@ export default function App() {
     const prevUserId = localStorage.getItem('openscript_session_user_id') || currentUser?.id;
     const isSwitchingAccount = Boolean(prevUserId && prevUserId !== 'default-owner' && user.id && prevUserId !== user.id);
 
-    if (isSwitchingAccount) {
-      if (collabProvider) {
-        try { collabProvider.destroy(); } catch {}
-        setCollabProvider(null);
-      }
-      if (ydoc) {
-        try { ydoc.destroy(); } catch {}
-        setYdoc(null);
-      }
-      setEditorInstance(null);
-      clearSessionWorkspaceCache();
-
-      try {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } catch {}
-
-      const cleanStarter = createDefaultStartingProject(user.displayName || 'Screenwriter');
-      saveProject(cleanStarter);
-      setActiveProjectId(cleanStarter.id);
-      setDocumentId(cleanStarter.id);
-      setScriptHtml(cleanStarter.scriptHtml);
-      setFountainText(cleanStarter.fountainText);
-      lastSavedFountainRef.current = cleanStarter.fountainText;
-      isDirtyRef.current = false;
-      setRevisionNumber(1);
-      revisionNumberRef.current = 1;
-      setNotes([]);
-      setSceneTakes([]);
-      setSceneFolders([]);
-      sceneFoldersRef.current = [];
-      setSceneFolderMap({});
-      sceneFolderMapRef.current = {};
-      setBeatSummaries({});
-      beatSummariesRef.current = {};
-      setBeatGraphPositions({});
-      beatGraphPositionsRef.current = {};
-      setBeatGraphEdges([]);
-      beatGraphEdgesRef.current = [];
-      const freshRoom = createDefaultWritersRoomData();
-      setWritersRoom(freshRoom);
-      writersRoomRef.current = freshRoom;
-      setIsImportedProject(false);
-      isImportedProjectRef.current = false;
-      openDashboardView();
+    // Always clear unauthenticated workspace state on successful auth to prevent
+    // stale localStorage (openscript_doc_id, openscript_title_metadata_*, etc.) from
+    // leaking into the authenticated session and creating blank duplicate projects.
+    if (collabProvider) {
+      try { collabProvider.destroy(); } catch {}
+      setCollabProvider(null);
     }
+    if (ydoc) {
+      try { ydoc.destroy(); } catch {}
+      setYdoc(null);
+    }
+    setEditorInstance(null);
+    clearSessionWorkspaceCache();
+
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch {}
+
+    // Fetch and reconcile authenticated user's server projects
+    let reconciledProjects: ScreenplayProject[] = [];
+    const reconcileAndNavigate = async () => {
+      try {
+        const res = await fetch('/api/v1/projects', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const serverProjects = data?.projects || [];
+          reconciledProjects = reconcileAuthenticatedProjects(user.id || '', serverProjects);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch server projects during login reconciliation:', err);
+        reconciledProjects = reconcileAuthenticatedProjects(user.id || '', []);
+      }
+
+      // Determine initial view: Dashboard by default unless explicit valid document target
+      const explicitTarget = getExplicitDocumentTarget(window.location.pathname, window.location.search);
+      const hasValidExplicitTarget = explicitTarget && reconciledProjects.some(p => p.id === explicitTarget);
+
+      if (hasValidExplicitTarget) {
+        // Open the explicitly targeted document
+        openEditorView(explicitTarget, false);
+      } else {
+        // Default to Project Dashboard for clean post-login experience
+        openDashboardView();
+      }
+
+      setIsWorkspaceReconciled(true);
+    };
+
+    reconcileAndNavigate();
+
+    const cleanStarter = createDefaultStartingProject(user.displayName || 'Screenwriter');
+    saveProject(cleanStarter);
+    setActiveProjectId(cleanStarter.id);
+    setDocumentId(cleanStarter.id);
+    setScriptHtml(cleanStarter.scriptHtml);
+    setFountainText(cleanStarter.fountainText);
+    lastSavedFountainRef.current = cleanStarter.fountainText;
+    isDirtyRef.current = false;
+    setRevisionNumber(1);
+    revisionNumberRef.current = 1;
+    setNotes([]);
+    setSceneTakes([]);
+    setSceneFolders([]);
+    sceneFoldersRef.current = [];
+    setSceneFolderMap({});
+    sceneFolderMapRef.current = {};
+    setBeatSummaries({});
+    beatSummariesRef.current = {};
+    setBeatGraphPositions({});
+    beatGraphPositionsRef.current = {};
+    setBeatGraphEdges([]);
+    beatGraphEdgesRef.current = [];
+    const freshRoom = createDefaultWritersRoomData();
+    setWritersRoom(freshRoom);
+    writersRoomRef.current = freshRoom;
+    setIsImportedProject(false);
+    isImportedProjectRef.current = false;
 
     setCurrentUser(user);
     setAuthToken(token);
@@ -1806,7 +1840,7 @@ export default function App() {
       role: 'owner',
       lastSeenAt: new Date().toISOString(),
     }]);
-    localStorage.removeItem(('openscript_collaborators_' + documentId));
+    localStorage.removeItem(('openscript_collaborators_' + cleanStarter.id));
 
     // Interactive Guide is triggered JUST ONCE when a new user registers & logs in
     const userTourKey = `openscript_tour_seen_${user.id || user.email || 'user'}`;
@@ -2196,8 +2230,13 @@ export default function App() {
   useEffect(() => {
     if (!authToken || !documentId) {
       setIsInitialDocLoading(false);
+      setIsDocumentHydrated(!authToken);
       return;
     }
+    // Wait for workspace reconciliation before hydrating document to prevent
+    // stale unauthenticated documentId from creating blank duplicate projects
+    if (!isWorkspaceReconciled) return;
+
     let isMounted = true;
     async function syncDocumentRevision() {
       try {
@@ -2413,13 +2452,21 @@ export default function App() {
                 localStorage.setItem(`openscript_rev_${documentId}`, String(serverRev));
               }
             }
+            // Mark document as hydrated after successful server fetch
+            setIsDocumentHydrated(true);
           }
         } else if (res.status === 404 && authToken && isMounted) {
           // If the project was created locally/offline or only the parent row exists, provision the initial document
+          // Only do this if workspace is reconciled and there's actual content to sync
           const currentText = stripConflictMarkers(fountainTextRef.current || '');
-          if (currentText.trim().length > 0) {
+          if (isWorkspaceReconciled && currentText.trim().length > 0) {
             await flushDocumentToServer(documentId);
           }
+          // Still mark as hydrated even if 404 (no server doc to fetch)
+          setIsDocumentHydrated(true);
+        } else {
+          // Mark as hydrated even on error to unblock autosave gate
+          setIsDocumentHydrated(true);
         }
       } catch (err) {
         console.warn('Failed to sync document from server:', err);
@@ -2429,7 +2476,7 @@ export default function App() {
     }
     syncDocumentRevision();
     return () => { isMounted = false; };
-  }, [documentId, editorInstance, authToken]);
+  }, [documentId, editorInstance, authToken, isWorkspaceReconciled]);
 
   // Debounced API concurrency autosave (800ms)
   useEffect(() => {
@@ -2476,6 +2523,16 @@ export default function App() {
         setIsSaved(true);
       }
       setSyncStatus('local-only');
+      return;
+    }
+
+    // Gate autosave until workspace reconciliation and document hydration are complete
+    // to prevent creating blank duplicate projects during login
+    if (!canAutosaveDocument({
+      isAuthenticated: true,
+      workspaceReconciled: isWorkspaceReconciled,
+      documentHydrated: isDocumentHydrated,
+    })) {
       return;
     }
 
@@ -2552,6 +2609,8 @@ export default function App() {
     documentId,
     authToken,
     isInitialDocLoading,
+    isWorkspaceReconciled,
+    isDocumentHydrated,
     writersRoom,
     beatSummaries,
     beatGraphPositions,

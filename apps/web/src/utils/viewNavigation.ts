@@ -86,7 +86,7 @@ export function resolveInitialView(options: {
     return 'editor';
   }
 
-  return storedView === 'dashboard' ? 'dashboard' : 'editor';
+  return storedView === 'dashboard' ? 'dashboard' : 'dashboard';
 }
 
 /**
