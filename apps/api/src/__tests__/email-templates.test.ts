@@ -4,6 +4,9 @@ import { EmailService } from '../services/email.service';
 describe('Editorial Cream Branded Email Templates', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    EmailService.resetProviderCooldowns();
+    delete process.env.RESEND_API_KEY;
+    delete process.env.BREVO_API_KEY;
   });
 
   it('renders broadcast, diagnostic, setup, reset, and invite emails with Archival Cream tokens and HTML-escaped content', async () => {
@@ -42,5 +45,46 @@ describe('Editorial Cream Branded Email Templates', () => {
     expect(broadcast.html).toContain('Second paragraph.</p>');
     expect(broadcast.html).toContain('Hi Gourav &lt;Admin&gt;,');
     expect(broadcast.html).toContain('Release &lt;v2&gt; Notes');
+  });
+
+  it('decodes base64 MCP Brevo keys and fails over from Resend to Brevo on quota 429', async () => {
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.BREVO_API_KEY = Buffer.from(JSON.stringify({ api_key: 'xkeysib-test-decoded-key' })).toString('base64');
+
+    expect(EmailService.getBrevoApiKey()).toBe('xkeysib-test-decoded-key');
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Daily quota exceeded' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ messageId: '<brevo-msg-1>' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ messageId: '<brevo-msg-2>' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = await EmailService.sendAdminTestEmail('ops@openscript.app', 'admin@openscript.app');
+    expect(first).toMatchObject({ sent: true, provider: 'brevo', messageId: '<brevo-msg-1>' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.resend.com/emails');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('https://api.brevo.com/v3/smtp/email');
+
+    // Next email skips cooled-down Resend and goes straight to Brevo
+    const second = await EmailService.sendAdminTestEmail('ops2@openscript.app', 'admin@openscript.app');
+    expect(second).toMatchObject({ sent: true, provider: 'brevo', messageId: '<brevo-msg-2>' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[2][0])).toBe('https://api.brevo.com/v3/smtp/email');
   });
 });

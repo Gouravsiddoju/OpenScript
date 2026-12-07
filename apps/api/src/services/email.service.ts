@@ -3,6 +3,12 @@ import { ResilientStore } from './store.service';
 
 export class EmailService {
   private static transporter: Transporter | null = null;
+  private static providerCooldownUntil: Partial<Record<'resend' | 'brevo', number>> = {};
+  private static readonly QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+
+  static resetProviderCooldowns(): void {
+    this.providerCooldownUntil = {};
+  }
 
   private static getTransporter(): Transporter | null {
     if (this.transporter) return this.transporter;
@@ -24,11 +30,62 @@ export class EmailService {
   }
 
   private static getResendApiKey(): string | null {
-    return process.env.RESEND_API_KEY || null;
+    return process.env.RESEND_API_KEY?.trim() || null;
+  }
+
+  static getBrevoApiKey(): string | null {
+    const raw = process.env.BREVO_API_KEY?.trim();
+    if (!raw) return null;
+    if (raw.startsWith('xkeysib-')) return raw;
+    try {
+      const decoded = Buffer.from(raw, 'base64').toString('utf8');
+      const parsed = JSON.parse(decoded);
+      if (parsed && typeof parsed.api_key === 'string' && parsed.api_key.trim()) {
+        return parsed.api_key.trim();
+      }
+    } catch {
+      // Not base64 JSON; use raw value as-is
+    }
+    return raw;
   }
 
   private static getSender(): string {
     return process.env.EMAIL_FROM || 'OpenScript Studio <studio@ssnpictures.in>';
+  }
+
+  private static parseSenderAddress(sender: string): { name?: string; email: string } {
+    const match = sender.match(/^(.*?)\s*<([^<>]+)>$/);
+    if (match) {
+      const name = match[1].replace(/^["']|["']$/g, '').trim();
+      const email = match[2].trim();
+      return name ? { name, email } : { email };
+    }
+    return { email: sender.trim() };
+  }
+
+  private static isQuotaOrRateLimitError(status: number, bodyText: string): boolean {
+    if (status === 429 || status === 402) return true;
+    const lower = bodyText.toLowerCase();
+    return (
+      lower.includes('quota') ||
+      lower.includes('rate_limit') ||
+      lower.includes('rate limit') ||
+      lower.includes('daily') ||
+      lower.includes('credit') ||
+      lower.includes('limit exceeded')
+    );
+  }
+
+  private static getProviderOrder(): Array<'resend' | 'brevo' | 'smtp'> {
+    const raw = process.env.EMAIL_PROVIDER_ORDER;
+    if (raw) {
+      const parsed = raw
+        .split(',')
+        .map((p) => p.trim().toLowerCase())
+        .filter((p): p is 'resend' | 'brevo' | 'smtp' => p === 'resend' || p === 'brevo' || p === 'smtp');
+      if (parsed.length > 0) return Array.from(new Set(parsed));
+    }
+    return ['resend', 'brevo', 'smtp'];
   }
 
   private static getAppUrl(): string {
@@ -36,8 +93,8 @@ export class EmailService {
   }
 
   /**
-   * Unified email dispatcher: uses Resend HTTPS API (port 443) first,
-   * completely bypassing cloud firewall SMTP blocks, then falls back to SMTP if configured.
+   * Unified email dispatcher: uses Resend HTTPS API (port 443) and Brevo HTTPS API (port 443)
+   * with automatic failover on quota exhaustion or transport error, then falls back to SMTP if configured.
    */
   private static async sendEmail({
     to,
@@ -68,105 +125,181 @@ export class EmailService {
     html: string;
     text?: string;
     templateType?: string;
-  }): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none'; messageId?: string; errorMessage?: string }> {
-    const resendApiKey = this.getResendApiKey();
+  }): Promise<{ sent: boolean; provider: 'resend' | 'brevo' | 'smtp' | 'none'; messageId?: string; errorMessage?: string }> {
+    const now = Date.now();
+    const order = this.getProviderOrder();
     let lastErrorMessage: string | undefined;
+    let lastAttemptedProvider: 'resend' | 'brevo' | 'smtp' | 'none' = 'none';
 
-    if (resendApiKey) {
-      try {
-        const from = this.getSender();
-        const payload: { from: string; to: string[]; subject: string; html: string; text?: string } = {
-          from,
-          to: [to],
-          subject,
-          html,
-        };
-        if (text) payload.text = text;
+    for (const provider of order) {
+      if (provider === 'resend') {
+        const resendApiKey = this.getResendApiKey();
+        if (!resendApiKey) continue;
+        if ((this.providerCooldownUntil.resend ?? 0) > now) {
+          lastErrorMessage = lastErrorMessage || 'Resend temporarily skipped (quota cooldown active)';
+          continue;
+        }
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 12000);
+        lastAttemptedProvider = 'resend';
+        try {
+          const from = this.getSender();
+          const payload: { from: string; to: string[]; subject: string; html: string; text?: string } = {
+            from,
+            to: [to],
+            subject,
+            html,
+          };
+          if (text) payload.text = text;
 
-        const response = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 12000);
 
-        clearTimeout(timeout);
+          const response = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${resendApiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
 
-        if (response.ok) {
-          const result = await response.json();
-          const messageId = result?.id ? String(result.id) : undefined;
-          console.log(`[EmailService] Email dispatched successfully via Resend to ${to} (id: ${messageId})`);
+          clearTimeout(timeout);
+
+          if (response.ok) {
+            const result = await response.json();
+            const messageId = result?.id ? String(result.id) : undefined;
+            console.log(`[EmailService] Email dispatched successfully via Resend to ${to} (id: ${messageId})`);
+            await ResilientStore.recordEmailDeliveryLog({
+              templateType,
+              recipientEmail: to,
+              provider: 'resend',
+              status: 'sent',
+              providerMessageId: messageId ?? null,
+            });
+            return { sent: true, provider: 'resend', messageId };
+          }
+
+          const errData = await response.json().catch(() => ({}));
+          const errStr = JSON.stringify(errData);
+          lastErrorMessage = `Resend HTTP ${response.status}: ${errStr}`;
+          console.warn(`[EmailService] Resend API error (${response.status}):`, errData);
+          if (this.isQuotaOrRateLimitError(response.status, errStr)) {
+            this.providerCooldownUntil.resend = now + this.QUOTA_COOLDOWN_MS;
+            console.warn('[EmailService] Resend quota/rate limit reached; failing over to next provider.');
+          }
+        } catch (err: any) {
+          lastErrorMessage = err?.message || 'Resend request error';
+          console.error('[EmailService] Error dispatching email via Resend HTTPS API:', err);
+        }
+      } else if (provider === 'brevo') {
+        const brevoApiKey = this.getBrevoApiKey();
+        if (!brevoApiKey) continue;
+        if ((this.providerCooldownUntil.brevo ?? 0) > now) {
+          lastErrorMessage = lastErrorMessage || 'Brevo temporarily skipped (quota cooldown active)';
+          continue;
+        }
+
+        lastAttemptedProvider = 'brevo';
+        try {
+          const sender = this.parseSenderAddress(this.getSender());
+          const payload: {
+            sender: { name?: string; email: string };
+            to: Array<{ email: string }>;
+            subject: string;
+            htmlContent: string;
+            textContent?: string;
+          } = {
+            sender,
+            to: [{ email: to }],
+            subject,
+            htmlContent: html,
+          };
+          if (text) payload.textContent = text;
+
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 12000);
+
+          const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'api-key': brevoApiKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeout);
+
+          if (response.ok) {
+            const result = await response.json();
+            const messageId = result?.messageId ? String(result.messageId) : undefined;
+            console.log(`[EmailService] Email dispatched successfully via Brevo to ${to} (id: ${messageId})`);
+            await ResilientStore.recordEmailDeliveryLog({
+              templateType,
+              recipientEmail: to,
+              provider: 'brevo',
+              status: 'sent',
+              providerMessageId: messageId ?? null,
+            });
+            return { sent: true, provider: 'brevo', messageId };
+          }
+
+          const errData = await response.json().catch(() => ({}));
+          const errStr = JSON.stringify(errData);
+          lastErrorMessage = `Brevo HTTP ${response.status}: ${errStr}`;
+          console.warn(`[EmailService] Brevo API error (${response.status}):`, errData);
+          if (this.isQuotaOrRateLimitError(response.status, errStr)) {
+            this.providerCooldownUntil.brevo = now + this.QUOTA_COOLDOWN_MS;
+            console.warn('[EmailService] Brevo quota/rate limit reached; failing over to next provider.');
+          }
+        } catch (err: any) {
+          lastErrorMessage = err?.message || 'Brevo request error';
+          console.error('[EmailService] Error dispatching email via Brevo HTTPS API:', err);
+        }
+      } else if (provider === 'smtp') {
+        const transporter = this.getTransporter();
+        if (!transporter) continue;
+
+        lastAttemptedProvider = 'smtp';
+        try {
+          const info = await transporter.sendMail({
+            from: this.getSender(),
+            to,
+            subject,
+            text,
+            html,
+          });
+          const messageId = info?.messageId ? String(info.messageId) : undefined;
+          console.log(`[EmailService] Email dispatched successfully via SMTP to ${to}`);
           await ResilientStore.recordEmailDeliveryLog({
             templateType,
             recipientEmail: to,
-            provider: 'resend',
+            provider: 'smtp',
             status: 'sent',
             providerMessageId: messageId ?? null,
           });
-          return { sent: true, provider: 'resend', messageId };
+          return { sent: true, provider: 'smtp', messageId };
+        } catch (err: any) {
+          lastErrorMessage = err?.message || 'SMTP send error';
+          console.error('[EmailService] Failed to send email via SMTP:', err);
         }
-
-        const errData = await response.json().catch(() => ({}));
-        lastErrorMessage = `Resend HTTP ${response.status}: ${JSON.stringify(errData)}`;
-        console.warn(`[EmailService] Resend API error (${response.status}):`, errData);
-      } catch (err: any) {
-        lastErrorMessage = err?.message || 'Resend request error';
-        console.error('[EmailService] Error dispatching email via Resend HTTPS API:', err);
       }
     }
 
-    // Fallback to Nodemailer SMTP
-    const transporter = this.getTransporter();
-    if (!transporter) {
-      const status = lastErrorMessage ? 'failed' : 'skipped';
-      const provider = lastErrorMessage ? 'resend' : 'none';
-      const errorMessage = lastErrorMessage || 'No email transport configured (RESEND_API_KEY or SMTP_USER/SMTP_PASS missing)';
-      await ResilientStore.recordEmailDeliveryLog({
-        templateType,
-        recipientEmail: to,
-        provider,
-        status,
-        errorMessage,
-      });
-      return { sent: false, provider, errorMessage };
-    }
-
-    try {
-      const info = await transporter.sendMail({
-        from: this.getSender(),
-        to,
-        subject,
-        text,
-        html,
-      });
-      const messageId = info?.messageId ? String(info.messageId) : undefined;
-      console.log(`[EmailService] Email dispatched successfully via SMTP to ${to}`);
-      await ResilientStore.recordEmailDeliveryLog({
-        templateType,
-        recipientEmail: to,
-        provider: 'smtp',
-        status: 'sent',
-        providerMessageId: messageId ?? null,
-      });
-      return { sent: true, provider: 'smtp', messageId };
-    } catch (err: any) {
-      const errorMessage = err?.message || 'SMTP send error';
-      console.error('[EmailService] Failed to send email via SMTP:', err);
-      await ResilientStore.recordEmailDeliveryLog({
-        templateType,
-        recipientEmail: to,
-        provider: 'smtp',
-        status: 'failed',
-        errorMessage,
-      });
-      return { sent: false, provider: 'smtp', errorMessage };
-    }
+    const status = lastErrorMessage ? 'failed' : 'skipped';
+    const errorMessage =
+      lastErrorMessage || 'No email transport configured (RESEND_API_KEY, BREVO_API_KEY, or SMTP_USER/SMTP_PASS missing)';
+    await ResilientStore.recordEmailDeliveryLog({
+      templateType,
+      recipientEmail: to,
+      provider: lastAttemptedProvider,
+      status,
+      errorMessage,
+    });
+    return { sent: false, provider: lastAttemptedProvider, errorMessage };
   }
 
   private static readonly FONT_SANS =
