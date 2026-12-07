@@ -169,6 +169,13 @@ export class EmailService {
     }
   }
 
+  private static readonly FONT_SANS =
+    "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  private static readonly FONT_MONO =
+    "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace";
+  private static readonly FONT_SCREENPLAY =
+    "'Courier Prime', 'Courier New', Courier, monospace";
+
   private static escapeHtml(value: string): string {
     return String(value)
       .replace(/&/g, '&amp;')
@@ -180,6 +187,38 @@ export class EmailService {
 
   private static formatMultilineHtml(value: string): string {
     return this.escapeHtml(value).replace(/\r?\n/g, '<br />');
+  }
+
+  private static formatParagraphsHtml(value: string): string {
+    const paragraphs = String(value)
+      .trim()
+      .split(/\r?\n\s*\r?\n/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+
+    if (paragraphs.length === 0) {
+      return '';
+    }
+
+    return paragraphs
+      .map(
+        (paragraph, index) =>
+          `<p style="margin: ${index === 0 ? '0' : '14px'} 0 0 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">${this.formatMultilineHtml(paragraph)}</p>`
+      )
+      .join('\n');
+  }
+
+  private static renderFallbackLink(label: string, url: string): string {
+    const safeUrl = this.escapeHtml(url);
+    return `
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px; border-top: 1px solid #E4DFD3;">
+                <tr>
+                  <td style="padding-top: 16px; font-family: ${this.FONT_SANS}; font-size: 12px; line-height: 1.6; color: #5A6778;">
+                    ${this.escapeHtml(label)}<br />
+                    <a href="${safeUrl}" target="_blank" style="font-family: ${this.FONT_MONO}; font-size: 11px; color: #B45309; text-decoration: underline; word-break: break-all;">${safeUrl}</a>
+                  </td>
+                </tr>
+              </table>`;
   }
 
   private static renderBrandedEmailLayout({
@@ -210,13 +249,13 @@ export class EmailService {
 
     const ctaBlock = cta
       ? `
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 26px 0 22px 0;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 26px 0 4px 0;">
                 <tr>
-                  <td align="center">
+                  <td align="left">
                     <table cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td align="center" style="border-radius: 8px; background-color: #1B2A3D;">
-                          <a href="${this.escapeHtml(cta.href)}" target="_blank" style="display: inline-block; padding: 13px 28px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none; border-radius: 8px; line-height: 1.2;">
+                          <a href="${this.escapeHtml(cta.href)}" target="_blank" style="display: inline-block; padding: 13px 26px; font-family: ${this.FONT_SANS}; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none; border-radius: 8px; line-height: 1.25; letter-spacing: -0.01em;">
                             ${this.escapeHtml(cta.label)}
                           </a>
                         </td>
@@ -235,8 +274,16 @@ export class EmailService {
   <meta name="color-scheme" content="light" />
   <meta name="supported-color-schemes" content="light" />
   <title>${safeTitle}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style type="text/css">
+    body, table, td, p, a, span {
+      font-family: ${this.FONT_SANS};
+    }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; width: 100% !important; background-color: #FAF8F3; color: #1B2A3D; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+<body style="margin: 0; padding: 0; width: 100% !important; background-color: #FAF8F3; color: #1B2A3D; font-family: ${this.FONT_SANS}; -webkit-font-smoothing: antialiased;">
   <div style="display: none; font-size: 1px; color: #FAF8F3; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
     ${safePreheader}
   </div>
@@ -244,7 +291,7 @@ export class EmailService {
   <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FAF8F3; padding: 36px 16px 48px 16px;">
     <tr>
       <td align="center">
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 580px; background-color: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 12px rgba(27, 42, 61, 0.05);">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 580px; background-color: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 12px rgba(27, 42, 61, 0.04);">
           <!-- Top Editorial Accent Bar -->
           <tr>
             <td height="4" style="background: linear-gradient(90deg, #1B2A3D 0%, #B45309 100%); background-color: #1B2A3D; line-height: 4px; font-size: 1px;">&nbsp;</td>
@@ -252,7 +299,7 @@ export class EmailService {
 
           <!-- Header -->
           <tr>
-            <td style="padding: 28px 32px 22px 32px; background-color: #FFFFFF; border-bottom: 1px solid #E4DFD3;">
+            <td style="padding: 28px 32px 22px 32px; background-color: #FFFFFF; border-bottom: 1px solid #E4DFD3; font-family: ${this.FONT_SANS};">
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td>
@@ -262,16 +309,16 @@ export class EmailService {
                           <img src="${this.escapeHtml(iconUrl)}" width="28" height="28" alt="OpenScript" style="display: block; width: 28px; height: 28px; border-radius: 6px; border: 1px solid #E4DFD3;" />
                         </td>
                         <td valign="middle">
-                          <span style="font-size: 14px; font-weight: 700; color: #1B2A3D; letter-spacing: -0.2px;">OpenScript</span>
+                          <span style="font-family: ${this.FONT_SANS}; font-size: 15px; font-weight: 700; color: #1B2A3D; letter-spacing: -0.02em;">OpenScript</span>
                         </td>
                         <td valign="middle" style="padding-left: 10px;">
-                          <span style="display: inline-block; background-color: #F3F0E8; border: 1px solid #E4DFD3; border-radius: 6px; padding: 3px 8px; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 10px; font-weight: 600; color: #B45309; letter-spacing: 0.6px; text-transform: uppercase;">
+                          <span style="display: inline-block; background-color: #F3F0E8; border: 1px solid #E4DFD3; border-radius: 6px; padding: 3px 8px; font-family: ${this.FONT_MONO}; font-size: 10px; font-weight: 600; color: #B45309; letter-spacing: 0.6px; text-transform: uppercase;">
                             ${safeEyebrow}
                           </span>
                         </td>
                       </tr>
                     </table>
-                    <h1 style="margin: 0; color: #1B2A3D; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.3;">
+                    <h1 style="margin: 0; font-family: ${this.FONT_SANS}; color: #1B2A3D; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3;">
                       ${safeHeading}
                     </h1>
                   </td>
@@ -282,7 +329,7 @@ export class EmailService {
 
           <!-- Body -->
           <tr>
-            <td style="padding: 28px 32px 28px 32px; background-color: #FFFFFF; color: #1B2A3D; font-size: 14px; line-height: 1.65;">
+            <td style="padding: 28px 32px 30px 32px; background-color: #FFFFFF; color: #334155; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7;">
               ${bodyHtml}
               ${ctaBlock}
             </td>
@@ -290,17 +337,17 @@ export class EmailService {
 
           <!-- Footer -->
           <tr>
-            <td style="padding: 20px 32px; background-color: #F3F0E8; border-top: 1px solid #E4DFD3; text-align: center;">
-              <p style="margin: 0 0 4px 0; color: #1B2A3D; font-size: 12px; font-weight: 600;">
+            <td style="padding: 20px 32px; background-color: #F3F0E8; border-top: 1px solid #E4DFD3; text-align: center; font-family: ${this.FONT_SANS};">
+              <p style="margin: 0 0 4px 0; font-family: ${this.FONT_SANS}; color: #1B2A3D; font-size: 12px; font-weight: 600;">
                 SSN Pictures &bull; OpenScript Studio
               </p>
-              <p style="margin: 0; color: #5A6778; font-size: 11px; line-height: 1.5;">
+              <p style="margin: 0; font-family: ${this.FONT_SANS}; color: #5A6778; font-size: 11px; line-height: 1.5;">
                 Collaborative Screenwriting &amp; Pre-Production Platform &bull;
                 <a href="https://ssnpictures.in" style="color: #B45309; text-decoration: none; font-weight: 600;">ssnpictures.in</a>
               </p>
               ${
                 footerNote
-                  ? `<p style="margin: 8px 0 0 0; color: #5A6778; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 10px;">${this.escapeHtml(footerNote)}</p>`
+                  ? `<p style="margin: 8px 0 0 0; color: #5A6778; font-family: ${this.FONT_MONO}; font-size: 10px;">${this.escapeHtml(footerNote)}</p>`
                   : ''
               }
             </td>
@@ -322,29 +369,21 @@ export class EmailService {
     const recipientName = displayName ? displayName : toEmail.split('@')[0];
     const safeEmail = this.escapeHtml(toEmail);
     const safeName = this.escapeHtml(recipientName);
-    const safeUrl = this.escapeHtml(resetUrl);
 
     const bodyHtml = `
-              <p style="margin: 0 0 14px 0; font-size: 15px; font-weight: 600; color: #1B2A3D;">
+              <p style="margin: 0 0 14px 0; font-family: ${this.FONT_SANS}; font-size: 15px; font-weight: 600; color: #1B2A3D;">
                 Hi ${safeName},
               </p>
-              <p style="margin: 0 0 18px 0; color: #5A6778;">
-                We received a request to reset the password for your OpenScript account associated with
-                <span style="font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px; color: #1B2A3D; background-color: #F3F0E8; border: 1px solid #E4DFD3; padding: 2px 6px; border-radius: 4px;">${safeEmail}</span>.
+              <p style="margin: 0 0 18px 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">
+                We received a request to reset the password for your OpenScript account (<span style="font-family: ${this.FONT_MONO}; font-size: 13px; color: #1B2A3D; font-weight: 600;">${safeEmail}</span>).
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FEF3C7; border: 1px solid #F59E0B; border-radius: 8px; margin-bottom: 18px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 4px 0;">
                 <tr>
-                  <td style="padding: 12px 16px; font-size: 13px; color: #92400E; line-height: 1.55;">
-                    <strong>60-Minute Expiration:</strong> This single-use recovery link expires in 1 hour. If you did not request a reset, you can safely ignore this message.
+                  <td style="border-left: 3px solid #B45309; padding: 2px 0 2px 14px; font-family: ${this.FONT_SANS}; font-size: 13px; line-height: 1.6; color: #5A6778;">
+                    <strong style="color: #1B2A3D;">60-Minute Expiration:</strong> This single-use recovery link expires in 1 hour. If you did not request a reset, you can safely ignore this message.
                   </td>
                 </tr>
-              </table>
-              <p style="margin: 0 0 6px 0; color: #5A6778; font-size: 12px;">
-                Having trouble with the button below? Paste this link into your browser:
-              </p>
-              <div style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 8px; padding: 10px 12px; word-break: break-all; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 11px; color: #B45309;">
-                <a href="${safeUrl}" style="color: #B45309; text-decoration: none;">${safeUrl}</a>
-              </div>`;
+              </table>`;
 
     const html = this.renderBrandedEmailLayout({
       title: 'Reset Your OpenScript Password',
@@ -352,7 +391,7 @@ export class EmailService {
       eyebrow: 'Security Recovery',
       heading: 'Reset Your Password',
       appUrl,
-      bodyHtml,
+      bodyHtml: `${bodyHtml}${this.renderFallbackLink('Having trouble with the button? Paste this link into your browser:', resetUrl)}`,
       cta: { label: 'Set New Password →', href: resetUrl },
       footerNote: `Automated security notification sent to ${toEmail}`,
     });
@@ -379,30 +418,21 @@ export class EmailService {
     const recipientName = displayName || toEmail.split('@')[0];
     const safeName = this.escapeHtml(recipientName);
     const safeEmail = this.escapeHtml(toEmail);
-    const safeUrl = this.escapeHtml(setupUrl);
 
     const bodyHtml = `
-              <p style="margin: 0 0 14px 0; font-size: 15px; font-weight: 600; color: #1B2A3D;">
+              <p style="margin: 0 0 14px 0; font-family: ${this.FONT_SANS}; font-size: 15px; font-weight: 600; color: #1B2A3D;">
                 Hi ${safeName},
               </p>
-              <p style="margin: 0 0 18px 0; color: #5A6778;">
-                Your internal OpenScript administrator account
-                (<span style="font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px; color: #1B2A3D; background-color: #F3F0E8; border: 1px solid #E4DFD3; padding: 2px 6px; border-radius: 4px;">${safeEmail}</span>)
-                has been provisioned in the database.
+              <p style="margin: 0 0 18px 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">
+                Your internal OpenScript administrator account (<span style="font-family: ${this.FONT_MONO}; font-size: 13px; color: #1B2A3D; font-weight: 600;">${safeEmail}</span>) has been provisioned in the database.
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F3F0E8; border: 1px solid #E4DFD3; border-radius: 8px; margin-bottom: 18px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 4px 0;">
                 <tr>
-                  <td style="padding: 14px 16px; font-size: 13px; color: #1B2A3D; line-height: 1.55;">
-                    <strong style="color: #B45309;">Mandatory First Step:</strong> Before signing in at <span style="font-family: 'JetBrains Mono', 'Courier New', monospace;">/admin/login</span>, set your permanent password using the button below (valid for 24 hours).
+                  <td style="border-left: 3px solid #B45309; padding: 2px 0 2px 14px; font-family: ${this.FONT_SANS}; font-size: 13px; line-height: 1.6; color: #5A6778;">
+                    <strong style="color: #B45309;">Mandatory First Step:</strong> Before signing in at <span style="font-family: ${this.FONT_MONO}; color: #1B2A3D;">/admin/login</span>, set your permanent password using the button below (valid for 24 hours).
                   </td>
                 </tr>
-              </table>
-              <p style="margin: 0 0 6px 0; color: #5A6778; font-size: 12px;">
-                Direct onboarding link:
-              </p>
-              <div style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 8px; padding: 10px 12px; word-break: break-all; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 11px; color: #B45309;">
-                <a href="${safeUrl}" style="color: #B45309; text-decoration: none;">${safeUrl}</a>
-              </div>`;
+              </table>`;
 
     const html = this.renderBrandedEmailLayout({
       title: 'OpenScript Internal Admin Setup',
@@ -410,7 +440,7 @@ export class EmailService {
       eyebrow: 'Internal Admin Setup',
       heading: 'Complete Your Admin Setup',
       appUrl,
-      bodyHtml,
+      bodyHtml: `${bodyHtml}${this.renderFallbackLink('Direct onboarding link:', setupUrl)}`,
       cta: { label: 'Set Admin Password →', href: setupUrl },
       footerNote: 'After setting your password, sign in manually at /admin/login',
     });
@@ -446,7 +476,6 @@ export class EmailService {
     const safeInviter = this.escapeHtml(inviterName);
     const safeProject = this.escapeHtml(projectName);
     const safeRole = this.escapeHtml(cleanRole);
-    const safeUrl = this.escapeHtml(targetUrl);
 
     let roleBg = '#E0F2FE';
     let roleBorder = '#BAE6FD';
@@ -462,30 +491,26 @@ export class EmailService {
     }
 
     const bodyHtml = `
-              <p style="margin: 0 0 18px 0; color: #5A6778;">
+              <p style="margin: 0 0 18px 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">
                 <strong style="color: #1B2A3D;">${safeInviter}</strong> invited you to collaborate on the following screenplay workspace:
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 10px; margin-bottom: 20px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #E4DFD3; border-bottom: 1px solid #E4DFD3; margin: 0 0 20px 0;">
                 <tr>
-                  <td align="center" style="padding: 20px 16px;">
-                    <div style="font-family: 'Courier New', Courier, monospace; font-size: 18px; font-weight: 700; color: #1B2A3D; letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 10px;">
+                  <td style="padding: 18px 0;">
+                    <div style="font-family: ${this.FONT_SCREENPLAY}; font-size: 20px; font-weight: 700; color: #1B2A3D; letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 10px;">
                       &ldquo;${safeProject}&rdquo;
                     </div>
-                    <span style="display: inline-block; background-color: ${roleBg}; border: 1px solid ${roleBorder}; color: ${roleColor}; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; padding: 4px 12px; border-radius: 9999px;">
-                      Assigned Role: ${safeRole}
+                    <span style="display: inline-block; background-color: ${roleBg}; border: 1px solid ${roleBorder}; color: ${roleColor}; font-family: ${this.FONT_MONO}; font-size: 11px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; padding: 3px 10px; border-radius: 9999px;">
+                      Role: ${safeRole}
                     </span>
                   </td>
                 </tr>
               </table>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 16px; font-size: 13px; color: #5A6778; line-height: 1.8;">
-                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td>Realtime simultaneous writing with automatic sync</td></tr>
-                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td>Scene Navigator, Beat Board, and character dialogue isolation</td></tr>
-                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td>Anchored screenplay notes, feedback threads, and revisions</td></tr>
-              </table>
-              <p style="margin: 0 0 6px 0; color: #5A6778; font-size: 12px;">Direct access URL:</p>
-              <div style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 8px; padding: 10px 12px; word-break: break-all; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 11px; color: #B45309;">
-                <a href="${safeUrl}" style="color: #B45309; text-decoration: none;">${safeUrl}</a>
-              </div>`;
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 4px; font-family: ${this.FONT_SANS}; font-size: 14px; color: #5A6778; line-height: 1.8;">
+                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td style="font-family: ${this.FONT_SANS};">Realtime simultaneous writing with automatic sync</td></tr>
+                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td style="font-family: ${this.FONT_SANS};">Scene Navigator, Beat Board, and character dialogue isolation</td></tr>
+                <tr><td width="18" valign="top" style="color: #B45309; font-weight: 700;">&bull;</td><td style="font-family: ${this.FONT_SANS};">Anchored screenplay notes, feedback threads, and revisions</td></tr>
+              </table>`;
 
     const html = this.renderBrandedEmailLayout({
       title: 'Screenplay Collaboration Invitation',
@@ -493,7 +518,7 @@ export class EmailService {
       eyebrow: 'Collaboration',
       heading: "You're Invited to Collaborate",
       appUrl,
-      bodyHtml,
+      bodyHtml: `${bodyHtml}${this.renderFallbackLink('Direct access URL:', targetUrl)}`,
       cta: { label: 'Open Screenplay →', href: targetUrl },
     });
 
@@ -519,35 +544,29 @@ export class EmailService {
     const cleanRole = role.toUpperCase();
 
     const bodyHtml = `
-              <p style="margin: 0 0 18px 0; color: #5A6778;">
+              <p style="margin: 0 0 18px 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">
                 Your screenplay collaboration invite was dispatched cleanly. Here is a summary for your records:
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 10px; margin-bottom: 18px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #E4DFD3; font-family: ${this.FONT_SANS}; font-size: 13px;">
                 <tr>
-                  <td style="padding: 16px 20px;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13px; line-height: 2;">
-                      <tr>
-                        <td width="130" style="color: #5A6778; font-weight: 600;">Screenplay:</td>
-                        <td style="color: #1B2A3D; font-weight: 700;">&ldquo;${this.escapeHtml(projectName)}&rdquo;</td>
-                      </tr>
-                      <tr>
-                        <td style="color: #5A6778; font-weight: 600;">Invited Person:</td>
-                        <td style="color: #1B2A3D; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px;">${this.escapeHtml(invitedEmail)}</td>
-                      </tr>
-                      <tr>
-                        <td style="color: #5A6778; font-weight: 600;">Assigned Role:</td>
-                        <td>
-                          <span style="display: inline-block; background-color: #FEF3C7; border: 1px solid #FDE68A; color: #B45309; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;">
-                            ${this.escapeHtml(cleanRole)}
-                          </span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style="color: #5A6778; font-weight: 600;">Status:</td>
-                        <td style="color: #15803D; font-weight: 600;">Delivered &bull; Pending Acceptance</td>
-                      </tr>
-                    </table>
+                  <td width="130" style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Screenplay</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #1B2A3D; font-family: ${this.FONT_SCREENPLAY}; font-size: 14px; font-weight: 700;">&ldquo;${this.escapeHtml(projectName)}&rdquo;</td>
+                </tr>
+                <tr>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Invited Person</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #1B2A3D; font-family: ${this.FONT_MONO}; font-size: 12px;">${this.escapeHtml(invitedEmail)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Assigned Role</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3;">
+                    <span style="display: inline-block; background-color: #FEF3C7; border: 1px solid #FDE68A; color: #B45309; font-family: ${this.FONT_MONO}; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;">
+                      ${this.escapeHtml(cleanRole)}
+                    </span>
                   </td>
+                </tr>
+                <tr>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Status</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #15803D; font-weight: 600;">Delivered &bull; Pending Acceptance</td>
                 </tr>
               </table>`;
 
@@ -575,27 +594,21 @@ export class EmailService {
     const appUrl = this.getAppUrl();
     const sentAt = new Date().toISOString();
     const bodyHtml = `
-              <p style="margin: 0 0 18px 0; color: #5A6778;">
+              <p style="margin: 0 0 18px 0; font-family: ${this.FONT_SANS}; font-size: 15px; line-height: 1.7; color: #334155;">
                 This diagnostic message confirms your OpenScript outbound email transport is configured and delivering messages cleanly.
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 10px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #E4DFD3; font-family: ${this.FONT_SANS}; font-size: 13px;">
                 <tr>
-                  <td style="padding: 16px 20px;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13px; line-height: 2;">
-                      <tr>
-                        <td width="120" style="color: #5A6778; font-weight: 600;">Initiated By:</td>
-                        <td style="color: #1B2A3D; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px;">${this.escapeHtml(initiatedByEmail)}</td>
-                      </tr>
-                      <tr>
-                        <td style="color: #5A6778; font-weight: 600;">Recipient:</td>
-                        <td style="color: #1B2A3D; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px;">${this.escapeHtml(toEmail)}</td>
-                      </tr>
-                      <tr>
-                        <td style="color: #5A6778; font-weight: 600;">Timestamp:</td>
-                        <td style="color: #1B2A3D; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px;">${this.escapeHtml(sentAt)}</td>
-                      </tr>
-                    </table>
-                  </td>
+                  <td width="120" style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Initiated By</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #1B2A3D; font-family: ${this.FONT_MONO}; font-size: 12px;">${this.escapeHtml(initiatedByEmail)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Recipient</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #1B2A3D; font-family: ${this.FONT_MONO}; font-size: 12px;">${this.escapeHtml(toEmail)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #5A6778; font-weight: 600;">Timestamp</td>
+                  <td style="padding: 11px 0; border-bottom: 1px solid #E4DFD3; color: #1B2A3D; font-family: ${this.FONT_MONO}; font-size: 12px;">${this.escapeHtml(sentAt)}</td>
                 </tr>
               </table>`;
 
@@ -622,12 +635,10 @@ export class EmailService {
     const appUrl = this.getAppUrl();
     const cleanGreeting = displayName ? `Hi ${displayName},` : 'Hello,';
     const bodyHtml = `
-              <p style="margin: 0 0 14px 0; font-size: 15px; font-weight: 600; color: #1B2A3D;">
+              <p style="margin: 0 0 14px 0; font-family: ${this.FONT_SANS}; font-size: 15px; font-weight: 600; color: #1B2A3D;">
                 ${this.escapeHtml(cleanGreeting)}
               </p>
-              <div style="background-color: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 10px; padding: 18px 20px; color: #1B2A3D; font-size: 14px; line-height: 1.7;">
-                ${this.formatMultilineHtml(message)}
-              </div>`;
+              ${this.formatParagraphsHtml(message)}`;
 
     const html = this.renderBrandedEmailLayout({
       title: subject,

@@ -16,7 +16,7 @@ describe('Editorial Cream Branded Email Templates', () => {
     await EmailService.sendAnnouncementEmail(
       'writer@openscript.app',
       'Release <v2> Notes',
-      'Line one\nLine two <script>alert(1)</script>',
+      'Line one\nLine two <script>alert(1)</script>\n\nSecond paragraph.',
       'Gourav <Admin>'
     );
     await EmailService.sendAdminTestEmail('ops@openscript.app', 'admin@openscript.app');
@@ -32,11 +32,14 @@ describe('Editorial Cream Branded Email Templates', () => {
       expect(item.html).toContain('#1B2A3D');
       expect(item.html).toContain('#E4DFD3');
       expect(item.html).toContain('openscript-app-icon-128.png');
+      expect(item.html).toContain("'Inter'");
+      expect(item.html).toContain("'JetBrains Mono'");
       expect(item.html).not.toContain('<script>');
     }
 
     const broadcast = captured[0];
     expect(broadcast.html).toContain('Line one<br />Line two &lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(broadcast.html).toContain('Second paragraph.</p>');
     expect(broadcast.html).toContain('Hi Gourav &lt;Admin&gt;,');
     expect(broadcast.html).toContain('Release &lt;v2&gt; Notes');
   });
