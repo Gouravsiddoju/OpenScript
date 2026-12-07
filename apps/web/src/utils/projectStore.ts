@@ -29,6 +29,15 @@ export interface ScreenplayProject {
 const STORAGE_PROJECTS_KEY = 'openscript_studio_projects';
 const STORAGE_ACTIVE_PROJECT_ID_KEY = 'openscript_active_project_id';
 const STORAGE_DELETED_PROJECTS_KEY = 'openscript_deleted_project_ids';
+const STORAGE_WORKSPACE_USER_ID_KEY = 'openscript_workspace_user_id';
+
+export interface AuthenticatedServerProject {
+  id: string;
+  name?: string | null;
+  description?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export function getDeletedProjectIds(): string[] {
   try {
@@ -157,6 +166,65 @@ export function getActiveProjectId(): string {
 
 export function setActiveProjectId(id: string): void {
   localStorage.setItem(STORAGE_ACTIVE_PROJECT_ID_KEY, id);
+}
+
+export function clearActiveWorkspaceSelection(): void {
+  localStorage.removeItem(STORAGE_ACTIVE_PROJECT_ID_KEY);
+  localStorage.removeItem('openscript_doc_id');
+}
+
+export function reconcileAuthenticatedProjects(
+  userId: string,
+  serverProjects: AuthenticatedServerProject[]
+): ScreenplayProject[] {
+  const cachedProjectsRaw = localStorage.getItem(STORAGE_PROJECTS_KEY);
+  let cachedProjects: ScreenplayProject[] = [];
+  if (cachedProjectsRaw) {
+    try {
+      const parsed = JSON.parse(cachedProjectsRaw);
+      if (Array.isArray(parsed)) cachedProjects = parsed;
+    } catch (error) {
+      console.warn('Ignoring unreadable cached projects during login reconciliation:', error);
+    }
+  }
+
+  const belongsToSameUser = localStorage.getItem(STORAGE_WORKSPACE_USER_ID_KEY) === userId;
+  const serverIds = new Set(serverProjects.map((project) => project.id));
+  if (!belongsToSameUser && cachedProjects.length > 0) {
+    const archiveId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(`openscript_unclaimed_projects_${archiveId}`, JSON.stringify(cachedProjects));
+  }
+
+  const cachedById = new Map(cachedProjects.map((project) => [project.id, project]));
+  const reconciled = serverProjects
+    .filter((project) => project.id && project.id !== '00000000-0000-0000-0000-000000000000')
+    .map((project) => {
+      const cached = cachedById.get(project.id);
+      return {
+        id: project.id,
+        title: project.name || cached?.title || 'Screenplay Project',
+        author: project.description || cached?.author || 'Collaborative Screenplay',
+        credit: cached?.credit || 'written by',
+        draftLabel: cached?.draftLabel || 'First Draft',
+        draftColor: cached?.draftColor || 'white',
+        scriptHtml: cached?.scriptHtml || '',
+        fountainText: cached?.fountainText || '',
+        sceneCount: cached?.sceneCount || 1,
+        wordCount: cached?.wordCount || 0,
+        createdAt: project.createdAt || cached?.createdAt || new Date().toISOString(),
+        updatedAt: project.updatedAt || cached?.updatedAt || new Date().toISOString(),
+        ...(cached?.metadata ? { metadata: cached.metadata } : {}),
+      };
+    });
+
+  if (belongsToSameUser) {
+    reconciled.push(...cachedProjects.filter((project) => !serverIds.has(project.id)));
+  }
+
+  localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(reconciled));
+  localStorage.setItem(STORAGE_WORKSPACE_USER_ID_KEY, userId);
+  clearActiveWorkspaceSelection();
+  return reconciled;
 }
 
 const SESSION_DOC_KEY_PREFIXES = [

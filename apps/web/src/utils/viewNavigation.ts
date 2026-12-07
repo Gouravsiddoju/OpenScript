@@ -2,6 +2,35 @@ export type ActiveAppView = 'editor' | 'dashboard';
 
 export const CURRENT_VIEW_STORAGE_KEY = 'openscript_current_view';
 
+export function canAutosaveDocument(options: {
+  isAuthenticated: boolean;
+  workspaceReconciled: boolean;
+  documentHydrated: boolean;
+}): boolean {
+  return !options.isAuthenticated || (options.workspaceReconciled && options.documentHydrated);
+}
+
+export function getExplicitDocumentTarget(pathname: string, search: string): string | null {
+  const params = new URLSearchParams(search || '');
+  const queryTarget =
+    params.get('doc') ||
+    params.get('documentId') ||
+    params.get('id') ||
+    params.get('docId');
+  if (queryTarget?.trim()) return queryTarget.trim();
+
+  const pathParts = (pathname || '/').split('/').filter(Boolean);
+  if (
+    pathParts.length >= 2 &&
+    (pathParts[0] === 'join' || pathParts[0] === 'doc' || pathParts[0] === 'docs') &&
+    pathParts[1].trim()
+  ) {
+    return pathParts[1].trim();
+  }
+
+  return null;
+}
+
 /**
  * Checks whether the current browser pathname or query string explicitly targets the Project Dashboard.
  */
@@ -65,8 +94,13 @@ export function resolveInitialView(options: {
  */
 export function buildDashboardUrl(href: string): string {
   const url = new URL(href);
+  if (url.pathname !== '/projects') {
+    url.pathname = '/';
+  }
   url.searchParams.set('view', 'dashboard');
-  url.searchParams.delete('doc');
+  for (const key of ['doc', 'documentId', 'id', 'docId', 'join']) {
+    url.searchParams.delete(key);
+  }
   return url.toString();
 }
 

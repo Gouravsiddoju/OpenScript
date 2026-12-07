@@ -65,9 +65,11 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
-import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
+import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearActiveWorkspaceSelection, getActiveProjectId, setActiveProjectId, isProjectDeleted, reconcileAuthenticatedProjects } from './utils/projectStore';
 import {
   CURRENT_VIEW_STORAGE_KEY,
+  canAutosaveDocument,
+  getExplicitDocumentTarget,
   isDashboardLocation,
   resolveInitialView,
   buildDashboardUrl,
@@ -460,6 +462,8 @@ export default function App() {
     }
     return resolved;
   });
+  const [isWorkspaceReconciled, setIsWorkspaceReconciled] = useState(!authToken);
+  const [isDocumentHydrated, setIsDocumentHydrated] = useState(!authToken);
   const [currentUser, setCurrentUser] = useState<UserProfileData>(() => {
     const saved = localStorage.getItem('openscript_current_user');
     if (saved) {
