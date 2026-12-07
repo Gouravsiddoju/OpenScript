@@ -4,6 +4,11 @@ import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 
+interface ContentSecurityPolicyOptions {
+  directives?: Record<string, readonly string[] | null>;
+  reportOnly?: boolean;
+}
+
 import { authRoutes } from './routes/auth.routes';
 import { projectRoutes } from './routes/projects.routes';
 import { documentRoutes } from './routes/documents.routes';
@@ -15,6 +20,29 @@ import { storageRoutes } from './routes/storage.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 import { getValidatedCorsOrigins } from './utils/cors';
+
+const API_CSP: ContentSecurityPolicyOptions = {
+  directives: {
+    defaultSrc: ["'none'"],
+    frameAncestors: ["'none'"],
+    baseUri: ["'none'"],
+    formAction: ["'none'"],
+  },
+};
+
+const SWAGGER_CSP: ContentSecurityPolicyOptions = {
+  directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", "'unsafe-inline'"],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    imgSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"],
+    frameAncestors: ["'none'"],
+    baseUri: ["'self'"],
+    formAction: ["'self'"],
+  },
+};
 
 export function buildServer() {
   CloudStorageService.initialize();
@@ -30,21 +58,45 @@ export function buildServer() {
     credentials: true,
   });
 
+  // Documentation enablement: enabled in non-production or explicitly via ENABLE_API_DOCS=true
+  const enableApiDocs =
+    process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+
+  // Register Helmet with restrictive CSP as default (for API routes)
+  // Swagger UI routes will override with more permissive CSP via onRoute hook
   server.register(helmet, {
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: API_CSP,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+    crossOriginOpenerPolicy: { policy: 'same-origin' },
+    originAgentCluster: true,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    xContentTypeOptions: true,
+    xFrameOptions: { action: 'deny' },
+    xDnsPrefetchControl: { allow: false },
+    xDownloadOptions: true,
+    xPermittedCrossDomainPolicies: { permittedPolicies: 'none' },
   });
+
+  // Override CSP for Swagger UI routes (/docs/*) when docs are enabled
+  if (enableApiDocs) {
+    server.addHook('onRoute', (routeOptions) => {
+      if (routeOptions.url?.startsWith('/docs')) {
+        routeOptions.helmet = {
+          contentSecurityPolicy: SWAGGER_CSP,
+        };
+      }
+    });
+  }
 
   // Anti-crawler and strict security headers (prevent search engine leaks)
   server.addHook('onSend', async (_request, reply) => {
     reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    // Ensure frame-ancestors is explicitly set via CSP (already in helmet config)
+    // X-Frame-Options is set by helmet above
     reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   });
-
-  // Documentation enablement: enabled in non-production or explicitly via ENABLE_API_DOCS=true
-  const enableApiDocs =
-    process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
 
   if (enableApiDocs) {
     // Swagger OpenAPI Specification
@@ -83,7 +135,11 @@ export function buildServer() {
     });
 
     // Alias /documentation to /docs
-    server.get('/documentation', async (request, reply) => {
+    server.get('/documentation', {
+      helmet: {
+        contentSecurityPolicy: SWAGGER_CSP,
+      },
+    }, async (request, reply) => {
       return reply.redirect('/docs');
     });
 
