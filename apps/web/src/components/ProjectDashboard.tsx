@@ -19,18 +19,21 @@ import {
   X,
   LogIn,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject, isProjectDeleted } from '../utils/projectStore';
-import { CollaboratorProfile, CollaboratorRole, StructureTemplateType } from '@openscript/screenplay-schema';
+import { CollaboratorProfile, CollaboratorRole, PlatformRole, StructureTemplateType, isPlatformAdminRole } from '@openscript/screenplay-schema';
+import { parseFountain } from '@openscript/fountain';
 
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string) => void;
   onOpenImportModal: () => void;
-  currentUser: { id?: string; displayName: string; role: CollaboratorRole };
+  currentUser: { id?: string; displayName: string; role: CollaboratorRole; platformRole?: PlatformRole };
   isAuthenticated?: boolean;
   onLogout?: () => void;
   onOpenAuthModal?: (mode: 'login' | 'register') => void;
   onOpenProfileModal?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
@@ -41,6 +44,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onLogout,
   onOpenAuthModal,
   onOpenProfileModal,
+  onOpenAdmin,
 }) => {
   const [projects, setProjects] = useState<ScreenplayProject[]>(() => listProjects());
   const [searchQuery, setSearchQuery] = useState('');
@@ -122,13 +126,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setSelectedTemplate('blank');
     setSelectedStructure('blank');
 
-    // Register the project on the server before entering the editor so initial PATCHes find an owned project row
+    // Register the project & initial template document on the server before entering the editor
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
       try {
-        await fetch('/api/v1/projects', {
+        const projRes = await fetch('/api/v1/projects', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -141,6 +145,41 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           }),
           ...(controller ? { signal: controller.signal } : {}),
         });
+        if (projRes.ok) {
+          const initialBlocks = parseFountain(created.fountainText || '');
+          await fetch(`/api/v1/documents/${created.id}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              revisionNumber: 0,
+              title,
+              content: {
+                schemaVersion: 2,
+                id: created.id,
+                projectId: created.id,
+                revisionNumber: 1,
+                metadata: {
+                  title,
+                  credit: 'written by',
+                  authors: [author],
+                  draftLabel: created.draftLabel || 'First Draft',
+                  draftColor: created.draftColor || 'White',
+                  isLocked: false,
+                  isImported: false,
+                  writersRoom: created.metadata?.writersRoom,
+                  beatSummaries: created.metadata?.beatSummaries,
+                  createdAt: created.createdAt,
+                  updatedAt: created.updatedAt,
+                },
+                content: initialBlocks,
+              },
+            }),
+            ...(controller ? { signal: controller.signal } : {}),
+          }).catch(() => null);
+        }
       } catch (err) {
         console.warn('Server project registration skipped/offline:', err);
       } finally {
@@ -232,6 +271,17 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
         {/* Global Hub Action Buttons */}
         <div className="flex items-center gap-3">
+          {isAuthenticated && isPlatformAdminRole(currentUser.platformRole) && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-mono text-amber-300 transition-all shadow-sm"
+              title="Open Platform Admin Console"
+            >
+              <ShieldCheck className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+          )}
           <button
             onClick={onOpenImportModal}
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#161822] hover:bg-[#202433] border border-[#262c3e] text-xs font-mono text-gray-300 hover:text-white transition-all shadow-sm"

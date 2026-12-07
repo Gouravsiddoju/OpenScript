@@ -87,4 +87,54 @@ export class RateLimiterService {
   static reset(key: string): void {
     this.store.delete(key);
   }
+
+  /**
+   * List active or currently blocked rate limit records (for Admin Ops dashboard).
+   */
+  static listActive(now = Date.now(), windowMs = 15 * 60 * 1000) {
+    const entries: Array<{
+      key: string;
+      count: number;
+      firstAttemptAt: string;
+      blockedUntil: string | null;
+      isBlocked: boolean;
+      retryAfterSeconds: number;
+    }> = [];
+
+    for (const [key, record] of this.store.entries()) {
+      const isBlocked = Boolean(record.blockedUntil && record.blockedUntil > now);
+      const isWindowValid = now - record.firstAttemptAt <= windowMs;
+
+      if (!isBlocked && !isWindowValid) {
+        this.store.delete(key);
+        continue;
+      }
+
+      const retryAfterSeconds =
+        isBlocked && record.blockedUntil
+          ? Math.max(1, Math.ceil((record.blockedUntil - now) / 1000))
+          : 0;
+
+      entries.push({
+        key,
+        count: record.count,
+        firstAttemptAt: new Date(record.firstAttemptAt).toISOString(),
+        blockedUntil: record.blockedUntil ? new Date(record.blockedUntil).toISOString() : null,
+        isBlocked,
+        retryAfterSeconds,
+      });
+    }
+
+    return entries.sort((a, b) => {
+      if (a.isBlocked !== b.isBlocked) return a.isBlocked ? -1 : 1;
+      return b.count - a.count;
+    });
+  }
+
+  /**
+   * Admin unlock for a specific rate limit key.
+   */
+  static unlock(key: string): boolean {
+    return this.store.delete(key);
+  }
 }

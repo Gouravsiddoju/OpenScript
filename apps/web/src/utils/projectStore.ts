@@ -438,7 +438,6 @@ export function createProject(
   };
 
   saveProject(newProject);
-  setActiveProjectId(id);
 
   // Immediately seed document-scoped storage for the new project so it never falls back to previous script cache
   try {

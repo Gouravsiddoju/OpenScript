@@ -94,6 +94,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [serverGoogleClientId, setServerGoogleClientId] = useState<string | null>(null);
   const pwStrength = evaluatePasswordStrength(password);
 
+  useEffect(() => {
+    if (initialResetToken) {
+      setResetToken(initialResetToken);
+      setMode('reset-password');
+    }
+  }, [initialResetToken]);
+
   // Fetch server public auth config (e.g. Google Client ID configured in Render / server environment)
   useEffect(() => {
     fetch('/api/v1/auth/config')
@@ -331,7 +338,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(data.error || 'Failed to reset password');
       }
 
-      if (data?.user && data?.token) {
+      if (data?.user && data?.token && !data?.requireLogin) {
         const userProfile: UserProfileData = {
           id: data.user.id,
           email: data.user.email,
@@ -343,7 +350,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onAuthSuccess(userProfile, data.token, false);
         onClose();
       } else {
-        setSuccessMessage('Password successfully changed! You can now sign in.');
+        if (data?.user?.email) {
+          setEmail(data.user.email);
+        }
+        setPassword('');
+        setConfirmPassword('');
+        setSuccessMessage(data?.message || 'Password set successfully! Please sign in with your new password.');
         setMode('login');
       }
     } catch (err: any) {
@@ -388,7 +400,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           data = await res.json();
         } else {
           const errData = await res.json().catch(() => ({}));
-          if (errData?.error && (res.status === 400 || res.status === 401 || res.status === 409)) {
+          if (errData?.error && res.status >= 400 && res.status < 500) {
             let errorMsg = errData.error;
             if (errData.details?.fieldErrors) {
               const details = Object.entries(errData.details.fieldErrors)
@@ -399,13 +411,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             if (res.status === 409 || errorMsg.includes('already exists')) {
               errorMsg = 'An account with this email already exists. Please switch to "Sign In" to continue.';
             }
-            throw new Error(errorMsg);
+            const err = new Error(errorMsg) as Error & { isHttpClientError?: boolean; code?: string };
+            err.isHttpClientError = true;
+            err.code = errData.code;
+            throw err;
           }
           data = handleLocalStudioAuth(mode, email, password, displayName);
         }
       } catch (fetchErr: any) {
         const msg = String(fetchErr?.message || '');
-        if (msg.includes('already exists') || msg.includes('Invalid email') || msg.includes('Password must') || msg.includes('invited') || msg.includes('collaborator')) {
+        if (
+          fetchErr?.isHttpClientError ||
+          msg.includes('already exists') ||
+          msg.includes('Invalid email') ||
+          msg.includes('Password must') ||
+          msg.includes('invited') ||
+          msg.includes('collaborator')
+        ) {
           throw fetchErr;
         }
         data = handleLocalStudioAuth(mode, email, password, displayName);

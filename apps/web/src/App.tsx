@@ -59,6 +59,14 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
+import { isAdminPathname, isAdminLoginPathname, isAdminForgotPathname } from './utils/adminRouting';
+
+const LazyAdminDashboard = React.lazy(() =>
+  import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const LazyAdminAuthScreen = React.lazy(() =>
+  import('./components/admin/AdminAuthScreen').then((m) => ({ default: m.AdminAuthScreen }))
+);
 import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
 import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
 import { ImportedScreenplayResult } from './utils/importer';
@@ -238,10 +246,15 @@ export default function App() {
     }
     return id;
   });
+  const documentIdRef = useRef<string>(documentId);
+  documentIdRef.current = documentId;
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined' && isAdminPathname(window.location.pathname)
+  );
 
   // Keep the active document ID in the browser URL address bar so anyone who copies the URL joins the exact same room
   useEffect(() => {
-    if (!documentId) return;
+    if (!documentId || isAdminRoute) return;
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.get('doc') !== documentId) {
@@ -249,7 +262,7 @@ export default function App() {
         window.history.replaceState(null, '', url.toString());
       }
     } catch {}
-  }, [documentId]);
+  }, [documentId, isAdminRoute]);
   const [isInitialDocLoading, setIsInitialDocLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'local-only'>('synced');
@@ -351,6 +364,7 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
   const [authResetToken, setAuthResetToken] = useState<string | null>(null);
+  const [adminSetupToken, setAdminSetupToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() => {
     return localStorage.getItem('openscript_auth_token');
@@ -548,6 +562,46 @@ export default function App() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isCloudStorageModalOpen, setIsCloudStorageModalOpen] = useState(false);
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
+  const [maintenanceBanner, setMaintenanceBanner] = useState<{
+    enabled: boolean;
+    message: string;
+    severity: 'info' | 'warning' | 'critical';
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/v1/system/public-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.maintenanceBanner) {
+          setMaintenanceBanner(data.maintenanceBanner);
+        }
+      })
+      .catch(() => {});
+  }, [isAdminRoute]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsAdminRoute(isAdminPathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateToAdmin = () => {
+    try {
+      window.history.pushState(null, '', '/admin');
+    } catch {}
+    setIsAdminRoute(true);
+  };
+
+  const exitAdminRoute = () => {
+    setAdminSetupToken(null);
+    try {
+      const target = documentId ? `/?doc=${encodeURIComponent(documentId)}` : '/';
+      window.history.pushState(null, '', target);
+    } catch {}
+    setIsAdminRoute(false);
+  };
   const [droppedImportFile, setDroppedImportFile] = useState<File | null>(null);
   const [droppedFolderEntry, setDroppedFolderEntry] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -762,12 +816,13 @@ export default function App() {
     updatedAt: new Date().toISOString(),
   });
 
-  const saveCurrentProject = () => {
-    const activeId = getActiveProjectId() || documentId;
+  const saveCurrentProject = (explicitTargetId?: string) => {
+    const activeId = explicitTargetId || documentIdRef.current || documentId;
     if (!activeId || activeId === '00000000-0000-0000-0000-000000000000') return;
     try {
       const existing = getProject(activeId);
       const cleanFountain = stripConflictMarkers(fountainTextRef.current || fountainText);
+      const resolvedHtml = scriptHtml || fountainToHtml(cleanFountain);
       saveProject({
         id: activeId,
         title: titleMetadata.title || 'Untitled Screenplay',
@@ -775,7 +830,7 @@ export default function App() {
         credit: titleMetadata.credit || 'written by',
         draftLabel: titleMetadata.draftLabel || 'First Draft',
         draftColor: activeRevisionColor,
-        scriptHtml: scriptHtml || fountainToHtml(cleanFountain),
+        scriptHtml: resolvedHtml,
         fountainText: cleanFountain,
         sceneCount: scenes.length,
         wordCount: metrics.words,
@@ -862,9 +917,12 @@ export default function App() {
   };
 
   const handleOpenProject = async (projectId: string) => {
-    saveCurrentProject();
-    if (isDirtyRef.current && documentId) {
-      flushDocumentToServer(documentId);
+    const outgoingDocId = documentIdRef.current || documentId;
+    if (outgoingDocId && outgoingDocId !== projectId) {
+      saveCurrentProject(outgoingDocId);
+      if (isDirtyRef.current) {
+        flushDocumentToServer(outgoingDocId);
+      }
     }
     const proj = getProject(projectId);
     if (!proj) return;
@@ -872,28 +930,20 @@ export default function App() {
     // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
     if (collabProvider) {
       try { collabProvider.destroy(); } catch {}
+      collabProviderRef.current = null;
       setCollabProvider(null);
     }
     if (ydoc) {
       try { ydoc.destroy(); } catch {}
+      ydocRef.current = null;
       setYdoc(null);
     }
-
-    setActiveProjectId(projectId);
-    setDocumentId(proj.id);
-    localStorage.setItem('openscript_doc_id', proj.id);
-
-    // Update URL query parameter without page reload so refreshing maintains the active project
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', proj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
 
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
 
     // If local project record has empty content (e.g. pulled from server list), fetch document from server
+    // BEFORE switching documentId so React never renders an intermediate frame with old titleMetadata under new documentId
     if (!currentHtml && !currentFountain) {
       try {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
@@ -915,41 +965,7 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
-
-    // Immediately persist scoped cache for this project
-    try {
-      localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
-      localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
-      localStorage.setItem(('openscript_title_metadata_' + proj.id), JSON.stringify({
-        title: proj.title || 'Untitled Screenplay',
-        author: proj.author || 'Screenwriter',
-        credit: proj.credit || 'written by',
-        draftLabel: proj.draftLabel || 'First Draft',
-        draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        showTitlePage: true,
-        contact: proj.contact || '',
-        basedOn: '',
-        showWatermark: false,
-        watermarkText: '',
-      }));
-    } catch {}
-
-    setScriptHtml(resolvedHtml);
-    setFountainText(resolvedFountain);
-    lastSavedFountainRef.current = resolvedFountain;
-    isDirtyRef.current = false;
-    try {
-      localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
-    } catch {}
-
-    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
-    setRevisionNumber(savedRev);
-    revisionNumberRef.current = savedRev;
-    setConflictModalOpen(false);
-    // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
-    setEditorInstance(null);
-
-    setTitleMetadata({
+    const nextTitleMetadata: TitlePageMetadata = {
       title: proj.title || 'Untitled Screenplay',
       author: proj.author || 'Screenwriter',
       credit: proj.credit || 'written by',
@@ -960,7 +976,42 @@ export default function App() {
       basedOn: '',
       showWatermark: false,
       watermarkText: '',
-    });
+    };
+
+    // Immediately persist scoped cache for this project
+    try {
+      localStorage.setItem('openscript_doc_id', proj.id);
+      localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
+      localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
+      localStorage.setItem('openscript_title_metadata_' + proj.id, JSON.stringify(nextTitleMetadata));
+      localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
+    } catch {}
+
+    setActiveProjectId(proj.id);
+    documentIdRef.current = proj.id;
+    setDocumentId(proj.id);
+
+    // Update URL query parameter without page reload so refreshing maintains the active project
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', proj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
+
+    setScriptHtml(resolvedHtml);
+    setFountainText(resolvedFountain);
+    fountainTextRef.current = resolvedFountain;
+    lastSavedFountainRef.current = resolvedFountain;
+    isDirtyRef.current = false;
+
+    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
+    setRevisionNumber(savedRev);
+    revisionNumberRef.current = savedRev;
+    setConflictModalOpen(false);
+    // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
+    setEditorInstance(null);
+
+    setTitleMetadata(nextTitleMetadata);
     if (proj.draftColor) {
       setActiveRevisionColor(proj.draftColor);
     }
@@ -1423,12 +1474,25 @@ export default function App() {
     };
   };
 
-  // Detect resetToken in URL query params (from password reset email)
+  // Detect setupToken / resetToken in URL query params (from internal admin onboarding or password reset email)
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
+      const setupTokenParam = urlParams.get('setupToken');
       const resetToken = urlParams.get('resetToken') || urlParams.get('token');
+      if (setupTokenParam) {
+        setAdminSetupToken(setupTokenParam);
+        setIsAdminRoute(true);
+        window.history.replaceState({}, document.title, '/admin/login');
+        return;
+      }
       if (resetToken) {
+        if (isAdminPathname(window.location.pathname)) {
+          setAdminSetupToken(resetToken);
+          setIsAdminRoute(true);
+          window.history.replaceState({}, document.title, '/admin/login');
+          return;
+        }
         setAuthResetToken(resetToken);
         setAuthModalMode('reset-password');
         setIsAuthModalOpen(true);
@@ -1444,7 +1508,7 @@ export default function App() {
         headers: { 'Authorization': `Bearer ${authToken}` },
       })
         .then((r) => {
-          if (r.status === 401) {
+          if (r.status === 401 || r.status === 403) {
             localStorage.removeItem('openscript_auth_token');
             setAuthToken(null);
             setSyncStatus('local-only');
@@ -1460,6 +1524,8 @@ export default function App() {
               email: data.user.email,
               displayName: data.user.displayName,
               role: data.user.role || prev.role,
+              platformRole: data.user.platformRole || prev.platformRole || 'user',
+              status: data.user.status || prev.status || 'active',
             }));
             setCurrentUserRole(data.user.role || 'owner');
             if (data.user.id) {
@@ -2608,6 +2674,10 @@ export default function App() {
     });
 
     const clean = stripConflictMarkers(lines.join('\n').trim());
+    // Ignore empty initialization updates emitted while an unsynced collaborative Y.Doc is still mounting
+    if (!clean && collabProviderRef.current && !collabProviderRef.current.isSynced && (fountainTextRef.current || '').trim().length > 0) {
+      return;
+    }
     const normalizedClean = clean.replace(/[\u2060\u200B\uFEFF]/g, '').replace(/\s+/g, ' ');
     const normalizedCurrent = (fountainTextRef.current || '').replace(/[\u2060\u200B\uFEFF]/g, '').replace(/\s+/g, ' ');
     if (normalizedClean === normalizedCurrent) {
@@ -3186,31 +3256,128 @@ export default function App() {
 
   const effectiveSidebarOpen = sidebarOpen && !focusMode;
 
+  const maintenanceNoticeBar =
+    maintenanceBanner?.enabled && maintenanceBanner.message ? (
+      <div
+        role="status"
+        className={`no-print w-full px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b ${
+          maintenanceBanner.severity === 'critical'
+            ? 'bg-rose-950/90 border-rose-500/40 text-rose-100'
+            : maintenanceBanner.severity === 'warning'
+              ? 'bg-amber-950/90 border-amber-500/40 text-amber-100'
+              : 'bg-sky-950/90 border-sky-500/40 text-sky-100'
+        }`}
+      >
+        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>{maintenanceBanner.message}</span>
+      </div>
+    ) : null;
+
+  const isExplicitAdminAuthPath =
+    typeof window !== 'undefined' &&
+    (isAdminLoginPathname(window.location.pathname) || isAdminForgotPathname(window.location.pathname));
+
+  // Dedicated Internal Admin Auth Gate (/admin/login, /admin/forgot-password, /?setupToken=...)
+  if (adminSetupToken || (isAdminRoute && (!authToken || isExplicitAdminAuthPath))) {
+    const initialAdminMode = adminSetupToken
+      ? 'setup'
+      : isAdminForgotPathname(window.location.pathname)
+        ? 'forgot'
+        : 'login';
+    return (
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen bg-[#FAF8F3] text-[#1B2A3D] flex items-center justify-center p-6">
+            <div className="flex items-center gap-3 text-sm font-medium">
+              <Loader2 className="w-5 h-5 text-[#B45309] animate-spin" />
+              <span>Loading Admin Console Authentication...</span>
+            </div>
+          </div>
+        }
+      >
+        <LazyAdminAuthScreen
+          initialMode={initialAdminMode}
+          initialSetupToken={adminSetupToken}
+          onExitAdmin={exitAdminRoute}
+          onAdminLoginSuccess={(user, token) => {
+            setAdminSetupToken(null);
+            setIsAdminRoute(true);
+            try {
+              window.history.replaceState(null, '', '/admin');
+            } catch {}
+            handleAuthSuccess(user, token);
+          }}
+        />
+      </React.Suspense>
+    );
+  }
+
   // Compulsory Authentication Gate: Users must sign up or sign in to access the application
   if (!authToken) {
     return (
-      <div className="min-h-screen bg-[#0a0b0e] flex items-center justify-center p-4">
-        <AuthModal
-          isOpen={true}
-          isCompulsory={true}
-          onClose={() => {}}
-          onAuthSuccess={handleAuthSuccess}
-          defaultMode={authModalMode}
-          initialResetToken={authResetToken}
-        />
+      <div className="min-h-screen bg-[#0a0b0e] flex flex-col">
+        {maintenanceNoticeBar}
+        <div className="flex-1 flex items-center justify-center p-4">
+          <AuthModal
+            isOpen={true}
+            isCompulsory={true}
+            onClose={() => {}}
+            onAuthSuccess={handleAuthSuccess}
+            defaultMode={authModalMode}
+            initialResetToken={authResetToken}
+          />
+        </div>
       </div>
+    );
+  }
+
+  if (isAdminRoute) {
+    return (
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen bg-[#FAF8F3] text-[#1B2A3D] flex items-center justify-center p-6">
+            <div className="flex items-center gap-3 text-sm font-medium">
+              <Loader2 className="w-5 h-5 text-[#B45309] animate-spin" />
+              <span>Loading Platform Admin Console...</span>
+            </div>
+          </div>
+        }
+      >
+        <LazyAdminDashboard
+          authToken={authToken}
+          activeEmailHint={currentUser?.email}
+          activeRoleHint={currentUser?.platformRole || 'user'}
+          onExitAdmin={exitAdminRoute}
+          onUnauthorized={() => {
+            localStorage.removeItem('openscript_auth_token');
+            setAuthToken(null);
+            setSyncStatus('local-only');
+            try {
+              window.history.replaceState(null, '', '/admin/login');
+            } catch {}
+          }}
+          onLogout={() => {
+            handleLogout();
+            try {
+              window.history.replaceState(null, '', '/admin/login');
+            } catch {}
+          }}
+        />
+      </React.Suspense>
     );
   }
 
   if (isDashboardOpen) {
     return (
-      <div className="min-h-screen bg-[#0a0b0e]">
+      <div className="min-h-screen bg-[#0a0b0e] flex flex-col">
+        {maintenanceNoticeBar}
         <ProjectDashboard
           onOpenProject={handleOpenProject}
           onOpenImportModal={() => {
             setDroppedImportFile(null);
             setIsImportModalOpen(true);
           }}
+          onOpenAdmin={navigateToAdmin}
           onOpenAuthModal={(mode) => {
             setAuthModalMode(mode);
             setIsAuthModalOpen(true);
@@ -3270,7 +3437,9 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-[#0c0d0e] text-[#e5e5e5] overflow-hidden font-sans">
+    <div className="flex flex-col h-screen bg-[#0c0d0e] text-[#e5e5e5] overflow-hidden font-sans">
+      {maintenanceNoticeBar}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -4355,6 +4524,7 @@ export default function App() {
         defaultMode={authModalMode}
         initialResetToken={authResetToken}
       />
+      </div>
     </div>
   );
 }

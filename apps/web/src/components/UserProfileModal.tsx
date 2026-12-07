@@ -19,13 +19,15 @@ import {
   EyeOff,
   ShieldCheck
 } from 'lucide-react';
-import { CollaboratorRole } from '@openscript/screenplay-schema';
+import { CollaboratorRole, PlatformRole, UserAccountStatus } from '@openscript/screenplay-schema';
 
 export interface UserProfileData {
   id: string;
   email: string;
   displayName: string;
   role: CollaboratorRole;
+  platformRole?: PlatformRole;
+  status?: UserAccountStatus;
   studio?: string;
   color?: string;
   isOnline?: boolean;

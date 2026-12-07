@@ -1,9 +1,41 @@
-import { FastifyPluginAsync } from 'fastify';
+import { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { isPlatformAdminRole } from '@openscript/screenplay-schema';
 import { AuthService } from '../services/auth.service';
-import { ResilientStore } from '../services/store.service';
+import { ResilientStore, InMemUser } from '../services/store.service';
 import { EmailService } from '../services/email.service';
 import { RateLimiterService } from '../services/rate-limit.service';
+import {
+  findConfiguredTarget,
+  forwardAdminHttpRequest,
+  getConfiguredTargets,
+  getCurrentEnvName,
+} from '../services/adminTargets.service';
+
+function serializeAuthUser(user: InMemUser, extras?: Record<string, any>) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role || 'owner',
+    platformRole: user.platformRole || 'user',
+    status: user.status || 'active',
+    planTier: user.planTier || 'free',
+    bonusAiCredits: user.bonusAiCredits ?? 0,
+    ...extras,
+  };
+}
+
+function rejectIfSuspended(user: InMemUser, reply: FastifyReply): boolean {
+  if (user.status === 'suspended') {
+    reply.status(403).send({
+      error: 'Account suspended. Contact OpenScript support.',
+      code: 'ACCOUNT_SUSPENDED',
+    });
+    return true;
+  }
+  return false;
+}
 
 export const StrongPasswordSchema = z.string()
   .min(8, 'Password must be at least 8 characters long')
@@ -21,6 +53,21 @@ const LoginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const AdminLoginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1, 'Password is required'),
+  targetEnv: z.string().trim().max(32).optional(),
+});
+
+async function issueUserSession(user: InMemUser) {
+  const rawToken = AuthService.generateSessionToken();
+  const tokenHash = AuthService.hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await ResilientStore.createSession(user.id, tokenHash, expiresAt);
+  await ResilientStore.updateUserLastLogin(user.id);
+  return { rawToken, expiresAt };
+}
+
 const UpdateProfileSchema = z.object({
   displayName: z.string().min(2).optional(),
 });
@@ -33,13 +80,41 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       description: 'Send a secure password reset link to user email',
     },
   }, async (request, reply) => {
-    const schema = z.object({ email: z.string().email() });
+    const schema = z.object({
+      email: z.string().email(),
+      targetEnv: z.string().trim().max(32).optional(),
+    });
     const parseResult = schema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({ error: 'Valid email address required' });
     }
 
-    const { email } = parseResult.data;
+    const { email, targetEnv } = parseResult.data;
+
+    // Optional forwarding when resetting a Dev Admin account from the unified portal
+    if (targetEnv) {
+      const target = findConfiguredTarget(targetEnv);
+      if (!target) {
+        return reply.status(400).send({ error: 'Unknown target environment' });
+      }
+      if (target.url !== 'self') {
+        if (target.kind === 'production' && getCurrentEnvName() !== 'production') {
+          return reply.status(403).send({ error: 'Cross-environment reset to Production is disabled' });
+        }
+        try {
+          const upstream = await forwardAdminHttpRequest({
+            target,
+            method: 'POST',
+            pathWithQuery: '/api/v1/auth/forgot-password',
+            body: { email },
+          });
+          reply.header('content-type', upstream.contentType);
+          return reply.status(upstream.status).send(upstream.bodyBuffer);
+        } catch (err: any) {
+          return reply.status(502).send({ error: err?.message || 'Unable to reach target authentication server' });
+        }
+      }
+    }
     const clientIp = request.ip || '127.0.0.1';
     const rateLimitKey = `forgot:${clientIp}:${email.toLowerCase()}`;
     const limitStatus = RateLimiterService.check(rateLimitKey, 3, 15 * 60 * 1000, 15 * 60 * 1000);
@@ -59,12 +134,50 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
       await ResilientStore.createPasswordReset(user.id, tokenHash, expiresAt);
-      await EmailService.sendPasswordResetEmail(user.email, rawResetToken, user.displayName);
+      if (user.mustChangePassword) {
+        await EmailService.sendAdminAccountSetupEmail(user.email, rawResetToken, user.displayName);
+      } else {
+        await EmailService.sendPasswordResetEmail(user.email, rawResetToken, user.displayName);
+      }
     }
 
     return {
       success: true,
       message: 'If an account exists with this email, a password reset link has been sent.',
+    };
+  });
+
+  // Safe metadata lookup for setup/reset token onboarding UI (never returns hash or credentials)
+  server.get('/api/v1/auth/setup-token-info', {
+    schema: {
+      tags: ['Authentication'],
+      description: 'Inspect target internal account metadata for an active setup/reset token',
+    },
+  }, async (request, reply) => {
+    const rawToken = typeof (request.query as any)?.token === 'string'
+      ? (request.query as any).token.trim()
+      : '';
+    if (!rawToken || rawToken.length < 10) {
+      return reply.status(400).send({ valid: false, error: 'Missing token' });
+    }
+
+    const tokenHash = AuthService.hashToken(rawToken);
+    const resetRecord = await ResilientStore.findPasswordReset(tokenHash);
+    if (!resetRecord) {
+      return reply.status(404).send({ valid: false, error: 'Token expired or invalid' });
+    }
+
+    const user = await ResilientStore.findUserById(resetRecord.userId);
+    if (!user) {
+      return reply.status(404).send({ valid: false, error: 'User not found' });
+    }
+
+    return {
+      valid: true,
+      email: user.email,
+      displayName: user.displayName,
+      platformRole: user.platformRole,
+      mustChangePassword: Boolean(user.mustChangePassword),
     };
   });
 
@@ -96,25 +209,35 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     if (!user) {
       return reply.status(404).send({ error: 'Account not found' });
     }
+    if (rejectIfSuspended(user, reply)) return;
 
+    const requireLoginAfterSet = Boolean(user.mustChangePassword || user.platformRole !== 'user');
     const newHash = await AuthService.hashPassword(newPassword);
     await ResilientStore.updateUserPassword(user.id, newHash);
     await ResilientStore.consumePasswordReset(tokenHash);
+
+    if (requireLoginAfterSet) {
+      return {
+        success: true,
+        requireLogin: true,
+        message: 'Admin password set successfully! Please sign in with your new password.',
+        user: {
+          email: user.email,
+          platformRole: user.platformRole,
+        },
+      };
+    }
 
     const rawToken = AuthService.generateSessionToken();
     const sessionHash = AuthService.hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     await ResilientStore.createSession(user.id, sessionHash, expiresAt);
+    await ResilientStore.updateUserLastLogin(user.id);
 
     return {
       success: true,
       message: 'Password successfully updated! You are now logged in.',
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        role: user.role || 'owner',
-      },
+      user: serializeAuthUser(user),
       token: rawToken,
       expiresAt,
     };
@@ -134,12 +257,20 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
 
     const { email, password, displayName } = parseResult.data;
 
+    if (await ResilientStore.isInternalReservedEmail(email)) {
+      return reply.status(403).send({
+        error: 'Internal administrator accounts cannot be created via public signup. Use the password setup link sent to your email or sign in.',
+        code: 'INTERNAL_ACCOUNT_RESTRICTED',
+      });
+    }
+
     const existingUser = await ResilientStore.findUserByEmail(email);
     if (existingUser) {
       // Check if this is an invited collaborator completing their account registration
       const isInvitedPlaceholder = !existingUser.passwordHash || existingUser.passwordHash === 'placeholder' || existingUser.passwordHash.length < 10;
 
       if (isInvitedPlaceholder) {
+        if (rejectIfSuspended(existingUser, reply)) return;
         const passwordHash = await AuthService.hashPassword(password);
         const activatedUser = await ResilientStore.activateInvitedUser(existingUser.id, passwordHash, displayName);
 
@@ -148,14 +279,13 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
         await ResilientStore.createSession(existingUser.id, tokenHash, expiresAt);
+        await ResilientStore.updateUserLastLogin(existingUser.id);
 
         return reply.status(200).send({
-          user: {
-            id: existingUser.id,
-            email: existingUser.email,
+          user: serializeAuthUser(activatedUser || existingUser, {
             displayName: activatedUser?.displayName || displayName.trim() || existingUser.displayName,
             role: activatedUser?.role || 'co-writer',
-          },
+          }),
           token: rawToken,
           expiresAt,
           message: 'Account successfully activated! Welcome to OpenScript Studio.',
@@ -163,6 +293,14 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       }
 
       return reply.status(409).send({ error: 'User with this email already exists' });
+    }
+
+    const runtimeSettings = await ResilientStore.getAllSystemSettings();
+    if (!runtimeSettings.allow_public_signups) {
+      return reply.status(403).send({
+        error: 'Public registrations are currently invite-only.',
+        code: 'SIGNUPS_DISABLED',
+      });
     }
 
     const passwordHash = await AuthService.hashPassword(password);
@@ -174,14 +312,10 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
     await ResilientStore.createSession(newUser.id, tokenHash, expiresAt);
+    await ResilientStore.updateUserLastLogin(newUser.id);
 
     return reply.status(201).send({
-      user: {
-        id: newUser.id,
-        email: newUser.email,
-        displayName: newUser.displayName,
-        role: newUser.role || 'owner',
-      },
+      user: serializeAuthUser(newUser),
       token: rawToken,
       expiresAt,
     });
@@ -251,7 +385,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       });
     }
 
-    // Verify password securely with bcrypt
+    // Verify password securely
     const isValid = await AuthService.verifyPassword(password, user.passwordHash);
 
     if (!isValid) {
@@ -261,21 +395,119 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
 
     RateLimiterService.reset(rateLimitKey);
 
-    const rawToken = AuthService.generateSessionToken();
-    const tokenHash = AuthService.hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    if (rejectIfSuspended(user, reply)) return;
 
-    await ResilientStore.createSession(user.id, tokenHash, expiresAt);
+    if (user.mustChangePassword) {
+      return reply.status(403).send({
+        error: 'Mandatory step: Please set your permanent password using the setup link sent to your email before logging in.',
+        code: 'PASSWORD_SETUP_REQUIRED',
+      });
+    }
+
+    const { rawToken, expiresAt } = await issueUserSession(user);
 
     return {
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        role: user.role || 'owner',
-      },
+      user: serializeAuthUser(user),
       token: rawToken,
       expiresAt,
+    };
+  });
+
+  // Scoped Admin Console Login (Single Portal -> Production or Dev Sandbox)
+  server.post('/api/v1/auth/admin-login', {
+    schema: {
+      tags: ['Authentication'],
+      description: 'Authenticate platform admin against current or allowed scoped environment',
+    },
+  }, async (request, reply) => {
+    const parseResult = AdminLoginSchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({ error: 'Valid email and password are required' });
+    }
+
+    const { email, password, targetEnv } = parseResult.data;
+    const currentEnv = getCurrentEnvName();
+    const target = findConfiguredTarget(targetEnv);
+    if (!target) {
+      return reply.status(400).send({ error: 'Unknown target environment' });
+    }
+
+    // Strict one-way isolation: non-production servers may never proxy login requests into Production
+    if (target.url !== 'self') {
+      if (target.kind === 'production' && currentEnv !== 'production') {
+        return reply.status(403).send({
+          error: 'Forbidden: Cross-environment authentication to Production is disabled from this host.',
+        });
+      }
+      try {
+        const upstream = await forwardAdminHttpRequest({
+          target,
+          method: 'POST',
+          pathWithQuery: '/api/v1/auth/admin-login',
+          body: { email, password, targetEnv: target.id },
+        });
+        reply.header('content-type', upstream.contentType);
+        return reply.status(upstream.status).send(upstream.bodyBuffer);
+      } catch (err: any) {
+        return reply.status(502).send({
+          error: `Unable to reach ${target.label} API: ${err?.message || 'upstream error'}`,
+        });
+      }
+    }
+
+    const clientIp = request.ip || '127.0.0.1';
+    const rateLimitKey = `admin-login:${clientIp}:${email.toLowerCase()}`;
+    const limitStatus = RateLimiterService.check(rateLimitKey, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+    if (!limitStatus.isAllowed) {
+      return reply.status(429).send({
+        error: `Too many failed login attempts. Please wait ${Math.ceil(limitStatus.retryAfterSeconds / 60)} minutes before trying again.`,
+        retryAfterSeconds: limitStatus.retryAfterSeconds,
+      });
+    }
+
+    const user = await ResilientStore.findUserByEmail(email);
+    if (!user || !user.passwordHash || user.passwordHash === 'placeholder') {
+      RateLimiterService.recordFailure(rateLimitKey, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+      return reply.status(401).send({ error: 'Invalid email or password' });
+    }
+
+    const isValid = await AuthService.verifyPassword(password, user.passwordHash);
+    if (!isValid) {
+      RateLimiterService.recordFailure(rateLimitKey, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+      return reply.status(401).send({ error: 'Invalid email or password' });
+    }
+
+    RateLimiterService.reset(rateLimitKey);
+
+    if (rejectIfSuspended(user, reply)) return;
+
+    if (user.mustChangePassword) {
+      return reply.status(403).send({
+        error: 'Mandatory step: Please set your permanent password using the setup link sent to your email before logging in.',
+        code: 'PASSWORD_SETUP_REQUIRED',
+      });
+    }
+
+    if (!isPlatformAdminRole(user.platformRole)) {
+      return reply.status(403).send({
+        error: 'Forbidden: Platform administrator privileges required.',
+        code: 'ADMIN_ROLE_REQUIRED',
+      });
+    }
+
+    const { rawToken, expiresAt } = await issueUserSession(user);
+    const isProdHost = target.kind === 'production' || currentEnv === 'production';
+    const allowedTargets = isProdHost
+      ? getConfiguredTargets().map((t) => t.id)
+      : [currentEnv];
+
+    return {
+      user: serializeAuthUser(user),
+      token: rawToken,
+      expiresAt,
+      sessionScope: isProdHost ? 'all' : 'scoped',
+      allowedTargets,
+      primaryTarget: currentEnv,
     };
   });
 
@@ -300,6 +532,14 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       description: 'Sign in or register with Google OAuth 2.0 credential',
     },
   }, async (request, reply) => {
+    const runtimeSettings = await ResilientStore.getAllSystemSettings();
+    if (!runtimeSettings.enable_google_oauth) {
+      return reply.status(403).send({
+        error: 'Google OAuth sign-in is temporarily disabled by platform administrators.',
+        code: 'GOOGLE_OAUTH_DISABLED',
+      });
+    }
+
     const GoogleAuthSchema = z.object({
       credential: z.string().min(1).optional(),
       idToken: z.string().min(1).optional(),
@@ -390,6 +630,18 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     let isNewUser = false;
 
     if (!user) {
+      if (await ResilientStore.isInternalReservedEmail(cleanEmail)) {
+        return reply.status(403).send({
+          error: 'Internal administrator accounts cannot be created via public signup. Use the password setup link sent to your email.',
+          code: 'INTERNAL_ACCOUNT_RESTRICTED',
+        });
+      }
+      if (!runtimeSettings.allow_public_signups) {
+        return reply.status(403).send({
+          error: 'Public registrations are currently invite-only.',
+          code: 'SIGNUPS_DISABLED',
+        });
+      }
       // Create new user automatically with Google verified email
       isNewUser = true;
       const randomPassword = crypto.randomUUID() + '-GoogleAuth-' + Date.now();
@@ -406,22 +658,28 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       }
     }
 
+    if (rejectIfSuspended(user, reply)) return;
+
+    if (user.mustChangePassword) {
+      return reply.status(403).send({
+        error: 'Mandatory step: Complete initial password setup via the link sent to your email before signing in.',
+        code: 'PASSWORD_SETUP_REQUIRED',
+      });
+    }
+
     // 3. Issue standard OpenScript session bearer token
     const rawToken = AuthService.generateSessionToken();
     const tokenHash = AuthService.hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
     await ResilientStore.createSession(user.id, tokenHash, expiresAt);
+    await ResilientStore.updateUserLastLogin(user.id);
 
     return reply.status(200).send({
       success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        role: user.role || 'owner',
+      user: serializeAuthUser(user, {
         picture: verifiedPicture,
-      },
+      }),
       token: rawToken,
       expiresAt,
       isNewUser,
@@ -468,14 +726,10 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     if (!user) {
       return reply.status(404).send({ error: 'User not found' });
     }
+    if (rejectIfSuspended(user, reply)) return;
 
     return {
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        role: user.role || 'owner',
-      },
+      user: serializeAuthUser(user),
     };
   });
 
@@ -503,6 +757,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     if (!user) {
       return reply.status(404).send({ error: 'User not found' });
     }
+    if (rejectIfSuspended(user, reply)) return;
 
     const parseResult = UpdateProfileSchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -516,12 +771,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     }
 
     return {
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: updatedDisplayName,
-        role: user.role || 'owner',
-      },
+      user: serializeAuthUser(user, { displayName: updatedDisplayName }),
     };
   });
 
@@ -549,6 +799,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     if (!user) {
       return reply.status(404).send({ error: 'Account not found' });
     }
+    if (rejectIfSuspended(user, reply)) return;
 
     const schema = z.object({
       currentPassword: z.string().min(1, 'Current password is required'),
@@ -597,6 +848,12 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     if (!session || new Date() > new Date(session.expiresAt)) {
       return reply.status(401).send({ error: 'Session expired or invalid' });
     }
+
+    const user = await ResilientStore.findUserById(session.userId);
+    if (!user) {
+      return reply.status(401).send({ error: 'Unauthorized: User not found' });
+    }
+    if (rejectIfSuspended(user, reply)) return;
 
     await ResilientStore.revokeAllUserSessions(session.userId, currentTokenHash);
     return {

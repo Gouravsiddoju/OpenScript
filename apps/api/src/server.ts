@@ -12,6 +12,7 @@ import { collaboratorRoutes } from './routes/collaborators.routes';
 import { noteRoutes } from './routes/notes.routes';
 import { collaborationRoutes } from './routes/collaboration.routes';
 import { storageRoutes } from './routes/storage.routes';
+import { adminRoutes } from './routes/admin.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 
 export function buildServer() {
@@ -148,6 +149,7 @@ export function buildServer() {
   server.register(noteRoutes);
   server.register(collaborationRoutes);
   server.register(storageRoutes);
+  server.register(adminRoutes);
 
   return server;
 }
