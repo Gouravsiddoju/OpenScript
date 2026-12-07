@@ -17,6 +17,26 @@ const SCREENPLAY_NODE_TYPES = new Set([
   'dualDialogue',
 ]);
 
+let activeCollabServer: Server | null = null;
+
+export function getCollabTelemetry() {
+  const srv = activeCollabServer as any;
+  const activeWsConnections =
+    srv && typeof srv.getConnectionsCount === 'function'
+      ? Number(srv.getConnectionsCount()) || 0
+      : 0;
+  const activeWsRooms =
+    srv && typeof srv.getDocumentsCount === 'function'
+      ? Number(srv.getDocumentsCount()) || 0
+      : srv && srv.documents && typeof srv.documents.size === 'number'
+        ? srv.documents.size
+        : 0;
+  return {
+    activeWsConnections,
+    activeWsRooms,
+  };
+}
+
 const COMMON_SCREENPLAY_ATTRIBUTES = ['revisionMark', 'revisionColor', 'pageBreak', 'actBreak'] as const;
 
 function applyCanonicalBlockAttributes(element: Y.XmlElement, rawBlock: any): void {
@@ -131,6 +151,12 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
       if (!user) {
         throw new Error('Unauthorized: User not found');
       }
+      if (user.status === 'suspended') {
+        throw new Error('Forbidden: Account suspended');
+      }
+      if (user.mustChangePassword) {
+        throw new Error('Forbidden: Initial password setup required');
+      }
 
       let resolvedRole = 'co-writer';
       if (documentName && documentName !== SANDBOX_DOC_ID) {
@@ -198,5 +224,6 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
     },
   });
 
+  activeCollabServer = collabServer;
   return collabServer;
 }

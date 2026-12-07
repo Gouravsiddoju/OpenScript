@@ -1,6 +1,37 @@
-import { db, projects, documents, documentRevisions, projectMembers, scriptNotes, scriptNoteReplies, users, sessions, passwordResets } from '@openscript/database';
-import { eq, and, ne, desc, asc } from 'drizzle-orm';
-import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
+import {
+  db,
+  queryClient,
+  projects,
+  documents,
+  documentRevisions,
+  projectMembers,
+  scriptNotes,
+  scriptNoteReplies,
+  users,
+  sessions,
+  passwordResets,
+  adminAuditLogs,
+  systemSettings,
+  emailDeliveryLogs,
+  aiUsageLogs,
+} from '@openscript/database';
+import { eq, and, ne, desc, asc, gt, gte, count } from 'drizzle-orm';
+import {
+  CanonicalScreenplayDocument,
+  PlatformRole,
+  UserAccountStatus,
+  PlatformRoleSchema,
+  UserAccountStatusSchema,
+  PlanTier,
+  PlanTierSchema,
+  SystemSettingsMap,
+  SystemSettingKey,
+  DEFAULT_SYSTEM_SETTINGS,
+  AdminUserSummary,
+  AdminProjectSummary,
+  AdminEmailLog,
+  AdminBillingSummary,
+} from '@openscript/screenplay-schema';
 
 export interface InMemUser {
   id: string;
@@ -8,7 +39,100 @@ export interface InMemUser {
   displayName: string;
   passwordHash: string;
   role: string;
+  platformRole: PlatformRole;
+  status: UserAccountStatus;
+  suspendedReason?: string | null;
+  planTier: PlanTier;
+  planExpiresAt?: Date | null;
+  bonusAiCredits: number;
+  mustChangePassword: boolean;
+  lastLoginAt?: Date | null;
   createdAt: Date;
+}
+
+export interface InMemEmailDeliveryLog {
+  id: string;
+  templateType: string;
+  recipientEmail: string;
+  provider: string;
+  status: string;
+  providerMessageId?: string | null;
+  errorMessage?: string | null;
+  createdAt: Date;
+}
+
+export interface InMemAiUsageLog {
+  id: string;
+  userId?: string | null;
+  projectId?: string | null;
+  feature: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  creditsUsed: number;
+  estimatedCostUsdMicros: number;
+  createdAt: Date;
+}
+
+export interface InMemAdminAuditLog {
+  id: string;
+  actorUserId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  reason?: string | null;
+  metadataJson?: Record<string, any> | null;
+  ipAddress?: string | null;
+  createdAt: Date;
+}
+
+export function getBootstrapAdminEmails(): Set<string> {
+  const raw = process.env.ADMIN_BOOTSTRAP_EMAILS || '';
+  return new Set(
+    raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+export function resolveEffectivePlatformRole(email: string, storedRole?: string | null): PlatformRole {
+  const cleanEmail = email.toLowerCase().trim();
+  if (cleanEmail && getBootstrapAdminEmails().has(cleanEmail)) {
+    return 'super_admin';
+  }
+  const parsed = PlatformRoleSchema.safeParse(storedRole);
+  return parsed.success ? parsed.data : 'user';
+}
+
+function normalizeAccountStatus(raw?: string | null): UserAccountStatus {
+  const parsed = UserAccountStatusSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'active';
+}
+
+function normalizePlanTier(raw?: string | null): PlanTier {
+  const parsed = PlanTierSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'free';
+}
+
+function mapUserRow(u: any): InMemUser {
+  return {
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    passwordHash: u.passwordHash,
+    role: 'owner',
+    platformRole: resolveEffectivePlatformRole(u.email, u.platformRole),
+    status: normalizeAccountStatus(u.status),
+    suspendedReason: u.suspendedReason ?? null,
+    planTier: normalizePlanTier(u.planTier),
+    planExpiresAt: u.planExpiresAt ? new Date(u.planExpiresAt) : null,
+    bonusAiCredits: typeof u.bonusAiCredits === 'number' ? u.bonusAiCredits : Number(u.bonusAiCredits || 0),
+    mustChangePassword: Boolean(u.mustChangePassword),
+    lastLoginAt: u.lastLoginAt ?? null,
+    createdAt: u.createdAt,
+  };
 }
 
 export interface InMemPasswordReset {
@@ -95,6 +219,10 @@ class MemoryStore {
   users = new Map<string, InMemUser>();
   sessions = new Map<string, InMemSession>();
   passwordResets = new Map<string, InMemPasswordReset>();
+  adminAuditLogs: InMemAdminAuditLog[] = [];
+  systemSettings = new Map<string, any>();
+  emailDeliveryLogs: InMemEmailDeliveryLog[] = [];
+  aiUsageLogs: InMemAiUsageLog[] = [];
 
   constructor() {
     // Clean production store: no dummy demo seed users or mock collaborators
@@ -113,8 +241,18 @@ function isDbActive(): boolean {
 }
 
 function handleDbErr(err: any) {
-  const msg = String(err?.message || err?.code || '');
-  if (err?.code === 'ECONNREFUSED' || msg.includes('ECONNREFUSED') || err?.name === 'AggregateError') {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || code);
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    msg.includes('ECONNREFUSED') ||
+    msg.includes('ENOTFOUND') ||
+    err?.name === 'AggregateError'
+  ) {
     dbAvailable = false;
     lastDbError = Date.now();
   }
@@ -243,7 +381,10 @@ export class ResilientStore {
     }
     memStore.projects.delete(id);
     for (const [docId, doc] of memStore.documents.entries()) {
-      if (doc.projectId === id) memStore.documents.delete(docId);
+      if (doc.projectId === id) {
+        memStore.documents.delete(docId);
+        memStore.documentRevisions.delete(docId);
+      }
     }
     for (const [key, mem] of memStore.members.entries()) {
       if (mem.projectId === id) memStore.members.delete(key);
@@ -821,6 +962,14 @@ export class ResilientStore {
         displayName,
         passwordHash: 'placeholder',
         role,
+        platformRole: resolveEffectivePlatformRole(cleanEmail),
+        status: 'active',
+        suspendedReason: null,
+        planTier: 'free',
+        planExpiresAt: null,
+        bonusAiCredits: 0,
+        mustChangePassword: false,
+        lastLoginAt: null,
         createdAt: now,
       });
     }
@@ -1062,6 +1211,85 @@ export class ResilientStore {
   }
 
   // ---- USERS & AUTH ----
+  static async ensureAdminSchema(): Promise<void> {
+    if (!isDbActive()) return;
+    try {
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "platform_role" text DEFAULT 'user' NOT NULL`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'active' NOT NULL`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "suspended_reason" text`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_login_at" timestamp`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan_tier" text DEFAULT 'free' NOT NULL`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan_expires_at" timestamp`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "bonus_ai_credits" integer DEFAULT 0 NOT NULL`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "must_change_password" boolean DEFAULT false NOT NULL`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "password_resets" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "user_id" uuid REFERENCES "users"("id") ON DELETE CASCADE NOT NULL,
+          "token_hash" text UNIQUE NOT NULL,
+          "expires_at" timestamp NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "admin_audit_logs" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "actor_user_id" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "actor_email" text,
+          "action" text NOT NULL,
+          "target_type" text NOT NULL,
+          "target_id" text,
+          "reason" text,
+          "metadata_json" jsonb,
+          "ip_address" text,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "system_settings" (
+          "key" text PRIMARY KEY NOT NULL,
+          "value_json" jsonb NOT NULL,
+          "updated_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "email_delivery_logs" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "template_type" text NOT NULL,
+          "recipient_email" text NOT NULL,
+          "provider" text NOT NULL,
+          "status" text NOT NULL,
+          "provider_message_id" text,
+          "error_message" text,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "ai_usage_logs" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "user_id" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "project_id" uuid REFERENCES "projects"("id") ON DELETE SET NULL,
+          "feature" text NOT NULL,
+          "model" text NOT NULL,
+          "input_tokens" integer DEFAULT 0 NOT NULL,
+          "output_tokens" integer DEFAULT 0 NOT NULL,
+          "credits_used" integer DEFAULT 0 NOT NULL,
+          "estimated_cost_usd_micros" integer DEFAULT 0 NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      console.log('[Database] PostgreSQL connected and admin/platform schema verified.');
+    } catch (err: any) {
+      handleDbErr(err);
+      console.warn('[Database] PostgreSQL unavailable, using In-Memory Store:', err?.message || err?.code || err);
+    }
+  }
+
+  static isDatabaseConnected(): boolean {
+    return isDbActive();
+  }
+
   static async findUserByEmail(email: string): Promise<InMemUser | null> {
     const cleanEmail = email.toLowerCase().trim();
     if (isDbActive()) try {
@@ -1069,20 +1297,16 @@ export class ResilientStore {
         where: eq(users.email, cleanEmail),
       });
       if (u) {
-        return {
-          id: u.id,
-          email: u.email,
-          displayName: u.displayName,
-          passwordHash: u.passwordHash,
-          role: 'owner',
-          createdAt: u.createdAt,
-        };
+        return mapUserRow(u);
       }
     } catch (err) { handleDbErr(err); }
 
     for (const u of memStore.users.values()) {
       if (u.email.toLowerCase().trim() === cleanEmail) {
-        return u;
+        return {
+          ...u,
+          platformRole: resolveEffectivePlatformRole(u.email, u.platformRole),
+        };
       }
     }
     return null;
@@ -1094,37 +1318,31 @@ export class ResilientStore {
         where: eq(users.id, id),
       });
       if (u) {
-        return {
-          id: u.id,
-          email: u.email,
-          displayName: u.displayName,
-          passwordHash: u.passwordHash,
-          role: 'owner',
-          createdAt: u.createdAt,
-        };
+        return mapUserRow(u);
       }
     } catch (err) { handleDbErr(err); }
 
-    return memStore.users.get(id) || null;
+    const memUser = memStore.users.get(id);
+    if (!memUser) return null;
+    return {
+      ...memUser,
+      platformRole: resolveEffectivePlatformRole(memUser.email, memUser.platformRole),
+    };
   }
 
   static async createUser(email: string, passwordHash: string, displayName: string): Promise<InMemUser> {
     const cleanEmail = email.toLowerCase().trim();
+    const initialRole = resolveEffectivePlatformRole(cleanEmail, 'user');
     if (isDbActive()) try {
       const [u] = await db.insert(users).values({
         email: cleanEmail,
         passwordHash,
         displayName,
+        platformRole: initialRole,
+        status: 'active',
       }).returning();
       if (u) {
-        const userObj: InMemUser = {
-          id: u.id,
-          email: u.email,
-          displayName: u.displayName,
-          passwordHash: u.passwordHash,
-          role: 'owner',
-          createdAt: u.createdAt,
-        };
+        const userObj = mapUserRow(u);
         memStore.users.set(u.id, userObj);
         return userObj;
       }
@@ -1137,6 +1355,14 @@ export class ResilientStore {
       displayName,
       passwordHash,
       role: 'owner',
+      platformRole: initialRole,
+      status: 'active',
+      suspendedReason: null,
+      planTier: 'free',
+      planExpiresAt: null,
+      bonusAiCredits: 0,
+      mustChangePassword: false,
+      lastLoginAt: null,
       createdAt: new Date(),
     };
     memStore.users.set(id, userObj);
@@ -1221,6 +1447,23 @@ export class ResilientStore {
     memStore.passwordResets.delete(tokenHash);
   }
 
+  static async hasActivePasswordReset(userId: string): Promise<boolean> {
+    const now = new Date();
+    if (isDbActive()) try {
+      const existing = await db.query.passwordResets.findFirst({
+        where: and(eq(passwordResets.userId, userId), gt(passwordResets.expiresAt, now)),
+      });
+      if (existing) return true;
+    } catch (err) { handleDbErr(err); }
+
+    for (const pr of memStore.passwordResets.values()) {
+      if (pr.userId === userId && new Date(pr.expiresAt) > now) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static async updateUserDisplayName(userId: string, displayName: string): Promise<InMemUser | null> {
     const cleanName = displayName.trim();
     if (isDbActive()) try {
@@ -1239,16 +1482,83 @@ export class ResilientStore {
 
   static async updateUserPassword(userId: string, newPasswordHash: string, keepTokenHash?: string): Promise<boolean> {
     if (isDbActive()) try {
-      await db.update(users).set({ passwordHash: newPasswordHash }).where(eq(users.id, userId));
+      await db.update(users)
+        .set({ passwordHash: newPasswordHash, mustChangePassword: false, updatedAt: new Date() })
+        .where(eq(users.id, userId));
     } catch (err) { handleDbErr(err); }
 
     const memUser = memStore.users.get(userId);
     if (memUser) {
       memUser.passwordHash = newPasswordHash;
+      memUser.mustChangePassword = false;
     }
     // Automatically revoke all prior sessions upon password reset/update for security
     await this.revokeAllUserSessions(userId, keepTokenHash);
     return true;
+  }
+
+  static async isInternalReservedEmail(email: string): Promise<boolean> {
+    const cleanEmail = email.toLowerCase().trim();
+    if (!cleanEmail) return false;
+    if (getBootstrapAdminEmails().has(cleanEmail)) return true;
+    const existing = await this.findUserByEmail(cleanEmail);
+    return Boolean(existing && existing.platformRole !== 'user');
+  }
+
+  static async provisionInternalAdminAccount(params: {
+    email: string;
+    displayName: string;
+    passwordHash: string;
+    platformRole?: PlatformRole;
+    mustChangePassword?: boolean;
+  }): Promise<{ user: InMemUser; created: boolean }> {
+    const cleanEmail = params.email.toLowerCase().trim();
+    const targetRole = params.platformRole || 'super_admin';
+    const existing = await this.findUserByEmail(cleanEmail);
+    if (existing) {
+      if (existing.platformRole !== targetRole && targetRole !== 'user') {
+        const updated = await this.setUserPlatformRole(existing.id, targetRole);
+        return { user: updated || existing, created: false };
+      }
+      return { user: existing, created: false };
+    }
+
+    const mustChangePassword = params.mustChangePassword ?? true;
+    if (isDbActive()) try {
+      const [u] = await db.insert(users).values({
+        email: cleanEmail,
+        passwordHash: params.passwordHash,
+        displayName: params.displayName,
+        platformRole: targetRole,
+        status: 'active',
+        mustChangePassword,
+      }).returning();
+      if (u) {
+        const userObj = mapUserRow(u);
+        memStore.users.set(u.id, userObj);
+        return { user: userObj, created: true };
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const id = crypto.randomUUID();
+    const userObj: InMemUser = {
+      id,
+      email: cleanEmail,
+      displayName: params.displayName,
+      passwordHash: params.passwordHash,
+      role: 'owner',
+      platformRole: targetRole,
+      status: 'active',
+      suspendedReason: null,
+      planTier: 'free',
+      planExpiresAt: null,
+      bonusAiCredits: 0,
+      mustChangePassword,
+      lastLoginAt: null,
+      createdAt: new Date(),
+    };
+    memStore.users.set(id, userObj);
+    return { user: userObj, created: true };
   }
 
   static async revokeAllUserSessions(userId: string, keepTokenHash?: string): Promise<boolean> {
@@ -1307,5 +1617,903 @@ export class ResilientStore {
     }
 
     return await this.findUserById(userId);
+  }
+
+  // ---- ADMIN GOVERNANCE, AUDIT LOGS & TELEMETRY ----
+  static async updateUserLastLogin(userId: string): Promise<void> {
+    const now = new Date();
+    if (isDbActive()) try {
+      await db.update(users).set({ lastLoginAt: now, updatedAt: now }).where(eq(users.id, userId));
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (memUser) {
+      memUser.lastLoginAt = now;
+    }
+  }
+
+  static async setUserAccountStatus(
+    userId: string,
+    status: UserAccountStatus,
+    reason?: string | null
+  ): Promise<InMemUser | null> {
+    const now = new Date();
+    const suspendedReason = status === 'suspended' ? (reason || 'Suspended by administrator') : null;
+    if (isDbActive()) try {
+      await db.update(users)
+        .set({ status, suspendedReason, updatedAt: now })
+        .where(eq(users.id, userId));
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (memUser) {
+      memUser.status = status;
+      memUser.suspendedReason = suspendedReason;
+    }
+
+    if (status === 'suspended') {
+      await this.revokeAllUserSessions(userId);
+    }
+
+    return await this.findUserById(userId);
+  }
+
+  static async setUserPlatformRole(userId: string, platformRole: PlatformRole): Promise<InMemUser | null> {
+    const now = new Date();
+    if (isDbActive()) try {
+      await db.update(users)
+        .set({ platformRole, updatedAt: now })
+        .where(eq(users.id, userId));
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (memUser) {
+      memUser.platformRole = platformRole;
+    }
+
+    return await this.findUserById(userId);
+  }
+
+  static async recordAdminAuditLog(entry: {
+    actorUserId?: string | null;
+    actorEmail?: string | null;
+    action: string;
+    targetType: string;
+    targetId?: string | null;
+    reason?: string | null;
+    metadataJson?: Record<string, any> | null;
+    ipAddress?: string | null;
+  }): Promise<InMemAdminAuditLog> {
+    const now = new Date();
+    if (isDbActive()) {
+      const insertAuditRow = async (actorId: string | null) => {
+        const [inserted] = await db.insert(adminAuditLogs).values({
+          actorUserId: actorId,
+          actorEmail: entry.actorEmail ?? null,
+          action: entry.action,
+          targetType: entry.targetType,
+          targetId: entry.targetId ?? null,
+          reason: entry.reason ?? null,
+          metadataJson: entry.metadataJson ?? null,
+          ipAddress: entry.ipAddress ?? null,
+        }).returning();
+        return inserted;
+      };
+      try {
+        let inserted = null as any;
+        try {
+          inserted = await insertAuditRow(entry.actorUserId ?? null);
+        } catch (err: any) {
+          if (err?.code === '23503' && entry.actorUserId) {
+            inserted = await insertAuditRow(null);
+          } else {
+            throw err;
+          }
+        }
+        if (inserted) {
+          return {
+            id: inserted.id,
+            actorUserId: inserted.actorUserId,
+            actorEmail: inserted.actorEmail,
+            action: inserted.action,
+            targetType: inserted.targetType,
+            targetId: inserted.targetId,
+            reason: inserted.reason,
+            metadataJson: (inserted.metadataJson as Record<string, any> | null) ?? null,
+            ipAddress: inserted.ipAddress,
+            createdAt: inserted.createdAt,
+          };
+        }
+      } catch (err) { handleDbErr(err); }
+    }
+
+    const record: InMemAdminAuditLog = {
+      id: crypto.randomUUID(),
+      actorUserId: entry.actorUserId ?? null,
+      actorEmail: entry.actorEmail ?? null,
+      action: entry.action,
+      targetType: entry.targetType,
+      targetId: entry.targetId ?? null,
+      reason: entry.reason ?? null,
+      metadataJson: entry.metadataJson ?? null,
+      ipAddress: entry.ipAddress ?? null,
+      createdAt: now,
+    };
+    memStore.adminAuditLogs.unshift(record);
+    return record;
+  }
+
+  static async listAdminAuditLogs(options?: {
+    limit?: number;
+    offset?: number;
+    action?: string;
+  }): Promise<{ logs: InMemAdminAuditLog[]; total: number }> {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const actionFilter = options?.action?.trim();
+
+    if (isDbActive()) try {
+      const whereClause = actionFilter ? eq(adminAuditLogs.action, actionFilter) : undefined;
+      const rows = whereClause
+        ? await db.select().from(adminAuditLogs).where(whereClause).orderBy(desc(adminAuditLogs.createdAt)).limit(limit).offset(offset)
+        : await db.select().from(adminAuditLogs).orderBy(desc(adminAuditLogs.createdAt)).limit(limit).offset(offset);
+      const [{ total }] = whereClause
+        ? await db.select({ total: count() }).from(adminAuditLogs).where(whereClause)
+        : await db.select({ total: count() }).from(adminAuditLogs);
+
+      return {
+        logs: rows.map((r) => ({
+          id: r.id,
+          actorUserId: r.actorUserId,
+          actorEmail: r.actorEmail,
+          action: r.action,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          reason: r.reason,
+          metadataJson: (r.metadataJson as Record<string, any> | null) ?? null,
+          ipAddress: r.ipAddress,
+          createdAt: r.createdAt,
+        })),
+        total: Number(total || 0),
+      };
+    } catch (err) { handleDbErr(err); }
+
+    const filtered = actionFilter
+      ? memStore.adminAuditLogs.filter((l) => l.action === actionFilter)
+      : memStore.adminAuditLogs;
+    return {
+      logs: filtered.slice(offset, offset + limit),
+      total: filtered.length,
+    };
+  }
+
+  static async getAdminOverviewCounts(): Promise<{
+    totalUsers: number;
+    activeUsers24h: number;
+    suspendedUsers: number;
+    adminUsers: number;
+    activeSessions: number;
+    totalProjects: number;
+    totalDocuments: number;
+    totalRevisions: number;
+  }> {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    if (isDbActive()) try {
+      const [allUsers, activeSessionsRes, projRes, docRes, revRes] = await Promise.all([
+        db.select({
+          email: users.email,
+          platformRole: users.platformRole,
+          status: users.status,
+          lastLoginAt: users.lastLoginAt,
+        }).from(users),
+        db.select({ total: count() }).from(sessions).where(gt(sessions.expiresAt, now)),
+        db.select({ total: count() }).from(projects),
+        db.select({ total: count() }).from(documents),
+        db.select({ total: count() }).from(documentRevisions),
+      ]);
+
+      let suspendedUsers = 0;
+      let adminUsers = 0;
+      let activeUsers24h = 0;
+      for (const u of allUsers) {
+        if (u.status === 'suspended') suspendedUsers++;
+        const effectiveRole = resolveEffectivePlatformRole(u.email, u.platformRole);
+        if (effectiveRole !== 'user') adminUsers++;
+        if (u.lastLoginAt && new Date(u.lastLoginAt) >= yesterday) activeUsers24h++;
+      }
+
+      return {
+        totalUsers: allUsers.length,
+        activeUsers24h,
+        suspendedUsers,
+        adminUsers,
+        activeSessions: Number(activeSessionsRes[0]?.total || 0),
+        totalProjects: Number(projRes[0]?.total || 0),
+        totalDocuments: Number(docRes[0]?.total || 0),
+        totalRevisions: Number(revRes[0]?.total || 0),
+      };
+    } catch (err) { handleDbErr(err); }
+
+    const allMemUsers = Array.from(memStore.users.values());
+    let suspendedUsers = 0;
+    let adminUsers = 0;
+    let activeUsers24h = 0;
+    for (const u of allMemUsers) {
+      if (u.status === 'suspended') suspendedUsers++;
+      if (resolveEffectivePlatformRole(u.email, u.platformRole) !== 'user') adminUsers++;
+      if (u.lastLoginAt && new Date(u.lastLoginAt) >= yesterday) activeUsers24h++;
+    }
+    let activeSessions = 0;
+    for (const s of memStore.sessions.values()) {
+      if (new Date(s.expiresAt) > now) activeSessions++;
+    }
+    let totalRevisions = 0;
+    for (const revs of memStore.documentRevisions.values()) {
+      totalRevisions += revs.length;
+    }
+
+    return {
+      totalUsers: allMemUsers.length,
+      activeUsers24h,
+      suspendedUsers,
+      adminUsers,
+      activeSessions,
+      totalProjects: memStore.projects.size,
+      totalDocuments: memStore.documents.size,
+      totalRevisions,
+    };
+  }
+
+  // ---- PHASE B & C: USERS, PROJECTS, OPS, SYSTEM SETTINGS & BILLING/AI ----
+  static async listAdminUsers(options?: {
+    search?: string;
+    status?: UserAccountStatus;
+    platformRole?: PlatformRole;
+    planTier?: PlanTier;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ users: AdminUserSummary[]; total: number }> {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const search = options?.search?.trim().toLowerCase() || '';
+    const now = new Date();
+
+    let baseUsers: InMemUser[] = [];
+    const projectCounts = new Map<string, number>();
+    const sessionCounts = new Map<string, number>();
+
+    if (isDbActive()) try {
+      const [dbUsers, dbProjects, dbActiveSessions] = await Promise.all([
+        db.select().from(users).orderBy(desc(users.createdAt)),
+        db.select({ ownerId: projects.ownerId }).from(projects),
+        db.select({ userId: sessions.userId }).from(sessions).where(gt(sessions.expiresAt, now)),
+      ]);
+      baseUsers = dbUsers.map(mapUserRow);
+      for (const p of dbProjects) {
+        projectCounts.set(p.ownerId, (projectCounts.get(p.ownerId) || 0) + 1);
+      }
+      for (const s of dbActiveSessions) {
+        sessionCounts.set(s.userId, (sessionCounts.get(s.userId) || 0) + 1);
+      }
+    } catch (err) {
+      handleDbErr(err);
+      baseUsers = [];
+    }
+
+    if (baseUsers.length === 0 && !isDbActive()) {
+      baseUsers = Array.from(memStore.users.values())
+        .map((u) => ({
+          ...u,
+          platformRole: resolveEffectivePlatformRole(u.email, u.platformRole),
+          planTier: normalizePlanTier(u.planTier),
+          bonusAiCredits: u.bonusAiCredits ?? 0,
+        }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      for (const p of memStore.projects.values()) {
+        projectCounts.set(p.ownerId, (projectCounts.get(p.ownerId) || 0) + 1);
+      }
+      for (const s of memStore.sessions.values()) {
+        if (new Date(s.expiresAt) > now) {
+          sessionCounts.set(s.userId, (sessionCounts.get(s.userId) || 0) + 1);
+        }
+      }
+    }
+
+    const filtered = baseUsers.filter((u) => {
+      if (options?.status && u.status !== options.status) return false;
+      if (options?.platformRole && u.platformRole !== options.platformRole) return false;
+      if (options?.planTier && u.planTier !== options.planTier) return false;
+      if (search) {
+        const hay = `${u.id} ${u.email} ${u.displayName}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const page = filtered.slice(offset, offset + limit).map<AdminUserSummary>((u) => ({
+      id: u.id,
+      email: u.email,
+      displayName: u.displayName,
+      platformRole: u.platformRole,
+      status: u.status,
+      suspendedReason: u.suspendedReason ?? null,
+      mustChangePassword: Boolean(u.mustChangePassword),
+      planTier: u.planTier || 'free',
+      planExpiresAt: u.planExpiresAt ? new Date(u.planExpiresAt).toISOString() : null,
+      bonusAiCredits: u.bonusAiCredits ?? 0,
+      lastLoginAt: u.lastLoginAt ? new Date(u.lastLoginAt).toISOString() : null,
+      createdAt: new Date(u.createdAt).toISOString(),
+      projectCount: projectCounts.get(u.id) || 0,
+      activeSessionCount: sessionCounts.get(u.id) || 0,
+    }));
+
+    return { users: page, total: filtered.length };
+  }
+
+  static async updateUserPlanAndCredits(
+    userId: string,
+    updates: {
+      planTier?: PlanTier;
+      planExpiresAt?: Date | null;
+      bonusAiCreditsDelta?: number;
+    }
+  ): Promise<InMemUser | null> {
+    const existing = await this.findUserById(userId);
+    if (!existing) return null;
+
+    const now = new Date();
+    const nextPlanTier = updates.planTier ?? existing.planTier ?? 'free';
+    const nextExpiresAt =
+      updates.planExpiresAt !== undefined ? updates.planExpiresAt : (existing.planExpiresAt ?? null);
+    const nextCredits = Math.max(0, (existing.bonusAiCredits || 0) + (updates.bonusAiCreditsDelta || 0));
+
+    if (isDbActive()) try {
+      await db.update(users)
+        .set({
+          planTier: nextPlanTier,
+          planExpiresAt: nextExpiresAt,
+          bonusAiCredits: nextCredits,
+          updatedAt: now,
+        })
+        .where(eq(users.id, userId));
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (memUser) {
+      memUser.planTier = nextPlanTier;
+      memUser.planExpiresAt = nextExpiresAt;
+      memUser.bonusAiCredits = nextCredits;
+    }
+
+    return await this.findUserById(userId);
+  }
+
+  static async listAllProjectIds(): Promise<Set<string>> {
+    if (isDbActive()) try {
+      const rows = await db.select({ id: projects.id }).from(projects);
+      return new Set(rows.map((r) => r.id));
+    } catch (err) { handleDbErr(err); }
+
+    return new Set(memStore.projects.keys());
+  }
+
+  static async listAdminProjects(options?: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+    storageStatsByProject?: Map<string, { objectCount: number; totalBytes: number }>;
+  }): Promise<{ projects: AdminProjectSummary[]; total: number }> {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const search = options?.search?.trim().toLowerCase() || '';
+
+    const userMap = new Map<string, { email: string; displayName: string }>();
+    const collabCountMap = new Map<string, number>();
+    const docCountMap = new Map<string, number>();
+    const revCountMap = new Map<string, number>();
+    let projectRows: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      ownerId: string;
+      createdAt: Date;
+      updatedAt: Date;
+    }> = [];
+
+    if (isDbActive()) try {
+      // Strictly select metadata columns only — never read documents.contentJson or documents.yjsState
+      const [dbProjects, dbUsers, dbMembers, dbDocs, dbRevs] = await Promise.all([
+        db.select({
+          id: projects.id,
+          name: projects.name,
+          description: projects.description,
+          ownerId: projects.ownerId,
+          createdAt: projects.createdAt,
+          updatedAt: projects.updatedAt,
+        }).from(projects).orderBy(desc(projects.updatedAt)),
+        db.select({ id: users.id, email: users.email, displayName: users.displayName }).from(users),
+        db.select({ projectId: projectMembers.projectId }).from(projectMembers),
+        db.select({ id: documents.id, projectId: documents.projectId }).from(documents),
+        db.select({ documentId: documentRevisions.documentId }).from(documentRevisions),
+      ]);
+
+      projectRows = dbProjects;
+      for (const u of dbUsers) userMap.set(u.id, { email: u.email, displayName: u.displayName });
+      for (const m of dbMembers) {
+        collabCountMap.set(m.projectId, (collabCountMap.get(m.projectId) || 0) + 1);
+      }
+      const docToProj = new Map<string, string>();
+      for (const d of dbDocs) {
+        docToProj.set(d.id, d.projectId);
+        docCountMap.set(d.projectId, (docCountMap.get(d.projectId) || 0) + 1);
+      }
+      for (const r of dbRevs) {
+        const pid = docToProj.get(r.documentId);
+        if (pid) revCountMap.set(pid, (revCountMap.get(pid) || 0) + 1);
+      }
+    } catch (err) {
+      handleDbErr(err);
+      projectRows = [];
+    }
+
+    if (projectRows.length === 0 && !isDbActive()) {
+      projectRows = Array.from(memStore.projects.values())
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description ?? null,
+          ownerId: p.ownerId,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        }))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+      for (const u of memStore.users.values()) {
+        userMap.set(u.id, { email: u.email, displayName: u.displayName });
+      }
+      for (const m of memStore.members.values()) {
+        collabCountMap.set(m.projectId, (collabCountMap.get(m.projectId) || 0) + 1);
+      }
+      for (const d of memStore.documents.values()) {
+        docCountMap.set(d.projectId, (docCountMap.get(d.projectId) || 0) + 1);
+        const revs = memStore.documentRevisions.get(d.id) || [];
+        revCountMap.set(d.projectId, (revCountMap.get(d.projectId) || 0) + revs.length);
+      }
+    }
+
+    const enriched: AdminProjectSummary[] = projectRows.map((p) => {
+      const ownerInfo = userMap.get(p.ownerId);
+      const storage = options?.storageStatsByProject?.get(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        description: p.description ?? null,
+        ownerId: p.ownerId,
+        ownerEmail: ownerInfo?.email ?? null,
+        ownerDisplayName: ownerInfo?.displayName ?? null,
+        collaboratorCount: collabCountMap.get(p.id) || 0,
+        documentCount: docCountMap.get(p.id) || 0,
+        revisionCount: revCountMap.get(p.id) || 0,
+        backupObjectCount: storage?.objectCount || 0,
+        backupTotalBytes: storage?.totalBytes || 0,
+        createdAt: new Date(p.createdAt).toISOString(),
+        updatedAt: new Date(p.updatedAt).toISOString(),
+      };
+    });
+
+    const filtered = search
+      ? enriched.filter((p) =>
+          `${p.id} ${p.name} ${p.ownerEmail || ''} ${p.ownerDisplayName || ''}`
+            .toLowerCase()
+            .includes(search)
+        )
+      : enriched;
+
+    return {
+      projects: filtered.slice(offset, offset + limit),
+      total: filtered.length,
+    };
+  }
+
+  static async transferProjectOwnership(
+    projectId: string,
+    newOwnerUserId: string
+  ): Promise<{ project: InMemProject; previousOwnerId: string; newOwner: InMemUser } | null> {
+    const project = await this.getProject(projectId);
+    const newOwner = await this.findUserById(newOwnerUserId);
+    if (!project || !newOwner) return null;
+
+    const previousOwnerId = project.ownerId;
+    const now = new Date();
+
+    if (isDbActive()) try {
+      await db.update(projects)
+        .set({ ownerId: newOwnerUserId, updatedAt: now })
+        .where(eq(projects.id, projectId));
+
+      if (previousOwnerId && previousOwnerId !== newOwnerUserId) {
+        await db.update(projectMembers)
+          .set({ role: 'co-writer' })
+          .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, previousOwnerId)));
+      }
+
+      const existingMember = await db.query.projectMembers.findFirst({
+        where: and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, newOwnerUserId)),
+      });
+      if (existingMember) {
+        await db.update(projectMembers)
+          .set({ role: 'owner' })
+          .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, newOwnerUserId)));
+      } else {
+        await db.insert(projectMembers).values({
+          projectId,
+          userId: newOwnerUserId,
+          role: 'owner',
+        });
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const memProj = memStore.projects.get(projectId);
+    if (memProj) {
+      memProj.ownerId = newOwnerUserId;
+      memProj.updatedAt = now;
+    }
+
+    if (previousOwnerId && previousOwnerId !== newOwnerUserId) {
+      const prevKey = `${projectId}_${previousOwnerId}`;
+      const prevMember = memStore.members.get(prevKey);
+      if (prevMember) prevMember.role = 'co-writer';
+    }
+
+    const newKey = `${projectId}_${newOwnerUserId}`;
+    const existingMemMember = memStore.members.get(newKey);
+    if (existingMemMember) {
+      existingMemMember.role = 'owner';
+    } else {
+      memStore.members.set(newKey, {
+        id: crypto.randomUUID(),
+        projectId,
+        userId: newOwnerUserId,
+        role: 'owner',
+        email: newOwner.email,
+        displayName: newOwner.displayName,
+        status: 'active',
+        createdAt: now,
+      });
+    }
+
+    const updatedProject = (await this.getProject(projectId)) || memProj!;
+    return {
+      project: updatedProject,
+      previousOwnerId,
+      newOwner,
+    };
+  }
+
+  static async recordEmailDeliveryLog(entry: {
+    templateType: string;
+    recipientEmail: string;
+    provider: string;
+    status: string;
+    providerMessageId?: string | null;
+    errorMessage?: string | null;
+  }): Promise<InMemEmailDeliveryLog> {
+    const now = new Date();
+    if (isDbActive()) try {
+      const [inserted] = await db.insert(emailDeliveryLogs).values({
+        templateType: entry.templateType,
+        recipientEmail: entry.recipientEmail,
+        provider: entry.provider,
+        status: entry.status,
+        providerMessageId: entry.providerMessageId ?? null,
+        errorMessage: entry.errorMessage ?? null,
+      }).returning();
+      if (inserted) {
+        return {
+          id: inserted.id,
+          templateType: inserted.templateType,
+          recipientEmail: inserted.recipientEmail,
+          provider: inserted.provider,
+          status: inserted.status,
+          providerMessageId: inserted.providerMessageId,
+          errorMessage: inserted.errorMessage,
+          createdAt: inserted.createdAt,
+        };
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const record: InMemEmailDeliveryLog = {
+      id: crypto.randomUUID(),
+      templateType: entry.templateType,
+      recipientEmail: entry.recipientEmail,
+      provider: entry.provider,
+      status: entry.status,
+      providerMessageId: entry.providerMessageId ?? null,
+      errorMessage: entry.errorMessage ?? null,
+      createdAt: now,
+    };
+    memStore.emailDeliveryLogs.unshift(record);
+    if (memStore.emailDeliveryLogs.length > 500) {
+      memStore.emailDeliveryLogs.length = 500;
+    }
+    return record;
+  }
+
+  static async listEmailDeliveryLogs(options?: {
+    limit?: number;
+    offset?: number;
+    templateType?: string;
+    status?: string;
+  }): Promise<{ logs: AdminEmailLog[]; total: number }> {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+
+    let allRows: InMemEmailDeliveryLog[] = [];
+    if (isDbActive()) try {
+      const rows = await db.select().from(emailDeliveryLogs).orderBy(desc(emailDeliveryLogs.createdAt));
+      allRows = rows.map((r) => ({
+        id: r.id,
+        templateType: r.templateType,
+        recipientEmail: r.recipientEmail,
+        provider: r.provider,
+        status: r.status,
+        providerMessageId: r.providerMessageId,
+        errorMessage: r.errorMessage,
+        createdAt: r.createdAt,
+      }));
+    } catch (err) {
+      handleDbErr(err);
+      allRows = [];
+    }
+
+    if (allRows.length === 0 && !isDbActive()) {
+      allRows = memStore.emailDeliveryLogs;
+    }
+
+    const filtered = allRows.filter((row) => {
+      if (options?.templateType && row.templateType !== options.templateType) return false;
+      if (options?.status && row.status !== options.status) return false;
+      return true;
+    });
+
+    return {
+      logs: filtered.slice(offset, offset + limit).map((row) => ({
+        id: row.id,
+        templateType: row.templateType,
+        recipientEmail: row.recipientEmail,
+        provider: row.provider,
+        status: row.status,
+        providerMessageId: row.providerMessageId ?? null,
+        errorMessage: row.errorMessage ?? null,
+        createdAt: new Date(row.createdAt).toISOString(),
+      })),
+      total: filtered.length,
+    };
+  }
+
+  static async getAllSystemSettings(): Promise<SystemSettingsMap> {
+    const merged: SystemSettingsMap = {
+      allow_public_signups: DEFAULT_SYSTEM_SETTINGS.allow_public_signups,
+      enable_google_oauth: DEFAULT_SYSTEM_SETTINGS.enable_google_oauth,
+      enable_ai_copilot: DEFAULT_SYSTEM_SETTINGS.enable_ai_copilot,
+      maintenance_banner: { ...DEFAULT_SYSTEM_SETTINGS.maintenance_banner },
+      ai_tier_limits: { ...DEFAULT_SYSTEM_SETTINGS.ai_tier_limits },
+    };
+
+    if (isDbActive()) try {
+      const rows = await db.select().from(systemSettings);
+      for (const row of rows) {
+        if (row.key in merged) {
+          (merged as any)[row.key] = row.valueJson;
+        }
+      }
+      return merged;
+    } catch (err) { handleDbErr(err); }
+
+    for (const [key, val] of memStore.systemSettings.entries()) {
+      if (key in merged) {
+        (merged as any)[key] = val;
+      }
+    }
+    return merged;
+  }
+
+  static async setSystemSetting<K extends SystemSettingKey>(
+    key: K,
+    valueJson: SystemSettingsMap[K],
+    updatedBy?: string | null
+  ): Promise<SystemSettingsMap> {
+    const now = new Date();
+    if (isDbActive()) {
+      const upsertSetting = async (actorId: string | null) => {
+        await db.insert(systemSettings)
+          .values({
+            key,
+            valueJson: valueJson as any,
+            updatedBy: actorId,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: systemSettings.key,
+            set: {
+              valueJson: valueJson as any,
+              updatedBy: actorId,
+              updatedAt: now,
+            },
+          });
+      };
+      try {
+        try {
+          await upsertSetting(updatedBy ?? null);
+        } catch (err: any) {
+          if (err?.code === '23503' && updatedBy) {
+            await upsertSetting(null);
+          } else {
+            throw err;
+          }
+        }
+      } catch (err) { handleDbErr(err); }
+    }
+
+    memStore.systemSettings.set(key, valueJson);
+    return await this.getAllSystemSettings();
+  }
+
+  static async recordAiUsageLog(entry: {
+    userId?: string | null;
+    projectId?: string | null;
+    feature: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    creditsUsed: number;
+    estimatedCostUsdMicros: number;
+  }): Promise<InMemAiUsageLog> {
+    const now = new Date();
+    if (isDbActive()) try {
+      const [inserted] = await db.insert(aiUsageLogs).values({
+        userId: entry.userId ?? null,
+        projectId: entry.projectId ?? null,
+        feature: entry.feature,
+        model: entry.model,
+        inputTokens: entry.inputTokens,
+        outputTokens: entry.outputTokens,
+        creditsUsed: entry.creditsUsed,
+        estimatedCostUsdMicros: entry.estimatedCostUsdMicros,
+      }).returning();
+      if (inserted) {
+        return {
+          id: inserted.id,
+          userId: inserted.userId,
+          projectId: inserted.projectId,
+          feature: inserted.feature,
+          model: inserted.model,
+          inputTokens: inserted.inputTokens,
+          outputTokens: inserted.outputTokens,
+          creditsUsed: inserted.creditsUsed,
+          estimatedCostUsdMicros: inserted.estimatedCostUsdMicros,
+          createdAt: inserted.createdAt,
+        };
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const record: InMemAiUsageLog = {
+      id: crypto.randomUUID(),
+      userId: entry.userId ?? null,
+      projectId: entry.projectId ?? null,
+      feature: entry.feature,
+      model: entry.model,
+      inputTokens: entry.inputTokens,
+      outputTokens: entry.outputTokens,
+      creditsUsed: entry.creditsUsed,
+      estimatedCostUsdMicros: entry.estimatedCostUsdMicros,
+      createdAt: now,
+    };
+    memStore.aiUsageLogs.unshift(record);
+    return record;
+  }
+
+  static async getAdminBillingAndAiSummary(): Promise<AdminBillingSummary> {
+    const settings = await this.getAllSystemSettings();
+    const { users: allUsers } = await this.listAdminUsers({ limit: 200, offset: 0 });
+    const now = Date.now();
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const monthAgo = now - 30 * 24 * 60 * 60 * 1000;
+
+    const tierCounts = { free: 0, pro: 0, studio: 0 };
+    let activePromoGrants = 0;
+    let totalBonusCredits = 0;
+    const recentGrants: AdminUserSummary[] = [];
+
+    for (const u of allUsers) {
+      tierCounts[u.planTier || 'free'] += 1;
+      totalBonusCredits += u.bonusAiCredits || 0;
+      const hasValidExpiry = u.planExpiresAt && new Date(u.planExpiresAt).getTime() > now;
+      if (hasValidExpiry || u.planTier !== 'free' || u.bonusAiCredits > 0) {
+        if (hasValidExpiry) activePromoGrants += 1;
+        if (recentGrants.length < 25) recentGrants.push(u);
+      }
+    }
+
+    let usageRows: InMemAiUsageLog[] = [];
+    if (isDbActive()) try {
+      const monthDate = new Date(monthAgo);
+      const rows = await db.select().from(aiUsageLogs).where(gte(aiUsageLogs.createdAt, monthDate));
+      usageRows = rows.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        projectId: r.projectId,
+        feature: r.feature,
+        model: r.model,
+        inputTokens: r.inputTokens,
+        outputTokens: r.outputTokens,
+        creditsUsed: r.creditsUsed,
+        estimatedCostUsdMicros: r.estimatedCostUsdMicros,
+        createdAt: r.createdAt,
+      }));
+    } catch (err) {
+      handleDbErr(err);
+      usageRows = [];
+    }
+
+    if (usageRows.length === 0 && !isDbActive()) {
+      usageRows = memStore.aiUsageLogs.filter((l) => new Date(l.createdAt).getTime() >= monthAgo);
+    }
+
+    const aiSpendLast24h = { requests: 0, creditsUsed: 0, estimatedCostUsdMicros: 0 };
+    const aiSpendLast30d = { requests: 0, creditsUsed: 0, estimatedCostUsdMicros: 0 };
+    const featureAgg = new Map<string, {
+      feature: string;
+      requests: number;
+      inputTokens: number;
+      outputTokens: number;
+      creditsUsed: number;
+      estimatedCostUsdMicros: number;
+    }>();
+
+    for (const row of usageRows) {
+      const ts = new Date(row.createdAt).getTime();
+      if (ts < monthAgo) continue;
+
+      aiSpendLast30d.requests += 1;
+      aiSpendLast30d.creditsUsed += row.creditsUsed;
+      aiSpendLast30d.estimatedCostUsdMicros += row.estimatedCostUsdMicros;
+
+      if (ts >= dayAgo) {
+        aiSpendLast24h.requests += 1;
+        aiSpendLast24h.creditsUsed += row.creditsUsed;
+        aiSpendLast24h.estimatedCostUsdMicros += row.estimatedCostUsdMicros;
+      }
+
+      const f = featureAgg.get(row.feature) || {
+        feature: row.feature,
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        creditsUsed: 0,
+        estimatedCostUsdMicros: 0,
+      };
+      f.requests += 1;
+      f.inputTokens += row.inputTokens;
+      f.outputTokens += row.outputTokens;
+      f.creditsUsed += row.creditsUsed;
+      f.estimatedCostUsdMicros += row.estimatedCostUsdMicros;
+      featureAgg.set(row.feature, f);
+    }
+
+    return {
+      tierCounts,
+      activePromoGrants,
+      totalBonusCredits,
+      aiTierLimits: settings.ai_tier_limits,
+      aiCopilotEnabled: settings.enable_ai_copilot,
+      aiSpendLast24h,
+      aiSpendLast30d,
+      byFeature: Array.from(featureAgg.values()).sort((a, b) => b.creditsUsed - a.creditsUsed),
+      recentGrants,
+    };
   }
 }

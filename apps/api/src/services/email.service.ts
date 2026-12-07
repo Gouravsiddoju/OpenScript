@@ -1,4 +1,5 @@
 import nodemailer, { Transporter } from 'nodemailer';
+import { ResilientStore } from './store.service';
 
 export class EmailService {
   private static transporter: Transporter | null = null;
@@ -43,13 +44,33 @@ export class EmailService {
     subject,
     html,
     text,
+    templateType = 'other',
   }: {
     to: string;
     subject: string;
     html: string;
     text?: string;
+    templateType?: string;
   }): Promise<boolean> {
+    const result = await this.dispatchEmailDetailed({ to, subject, html, text, templateType });
+    return result.sent;
+  }
+
+  private static async dispatchEmailDetailed({
+    to,
+    subject,
+    html,
+    text,
+    templateType = 'other',
+  }: {
+    to: string;
+    subject: string;
+    html: string;
+    text?: string;
+    templateType?: string;
+  }): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none'; messageId?: string; errorMessage?: string }> {
     const resendApiKey = this.getResendApiKey();
+    let lastErrorMessage: string | undefined;
 
     if (resendApiKey) {
       try {
@@ -79,34 +100,72 @@ export class EmailService {
 
         if (response.ok) {
           const result = await response.json();
-          console.log(`[EmailService] Email dispatched successfully via Resend to ${to} (id: ${result?.id})`);
-          return true;
+          const messageId = result?.id ? String(result.id) : undefined;
+          console.log(`[EmailService] Email dispatched successfully via Resend to ${to} (id: ${messageId})`);
+          await ResilientStore.recordEmailDeliveryLog({
+            templateType,
+            recipientEmail: to,
+            provider: 'resend',
+            status: 'sent',
+            providerMessageId: messageId ?? null,
+          });
+          return { sent: true, provider: 'resend', messageId };
         }
 
-        const errData = await response.json();
+        const errData = await response.json().catch(() => ({}));
+        lastErrorMessage = `Resend HTTP ${response.status}: ${JSON.stringify(errData)}`;
         console.warn(`[EmailService] Resend API error (${response.status}):`, errData);
-      } catch (err) {
+      } catch (err: any) {
+        lastErrorMessage = err?.message || 'Resend request error';
         console.error('[EmailService] Error dispatching email via Resend HTTPS API:', err);
       }
     }
 
     // Fallback to Nodemailer SMTP
     const transporter = this.getTransporter();
-    if (!transporter) return false;
+    if (!transporter) {
+      const status = lastErrorMessage ? 'failed' : 'skipped';
+      const provider = lastErrorMessage ? 'resend' : 'none';
+      const errorMessage = lastErrorMessage || 'No email transport configured (RESEND_API_KEY or SMTP_USER/SMTP_PASS missing)';
+      await ResilientStore.recordEmailDeliveryLog({
+        templateType,
+        recipientEmail: to,
+        provider,
+        status,
+        errorMessage,
+      });
+      return { sent: false, provider, errorMessage };
+    }
 
     try {
-      await transporter.sendMail({
+      const info = await transporter.sendMail({
         from: this.getSender(),
         to,
         subject,
         text,
         html,
       });
+      const messageId = info?.messageId ? String(info.messageId) : undefined;
       console.log(`[EmailService] Email dispatched successfully via SMTP to ${to}`);
-      return true;
-    } catch (err) {
+      await ResilientStore.recordEmailDeliveryLog({
+        templateType,
+        recipientEmail: to,
+        provider: 'smtp',
+        status: 'sent',
+        providerMessageId: messageId ?? null,
+      });
+      return { sent: true, provider: 'smtp', messageId };
+    } catch (err: any) {
+      const errorMessage = err?.message || 'SMTP send error';
       console.error('[EmailService] Failed to send email via SMTP:', err);
-      return false;
+      await ResilientStore.recordEmailDeliveryLog({
+        templateType,
+        recipientEmail: to,
+        provider: 'smtp',
+        status: 'failed',
+        errorMessage,
+      });
+      return { sent: false, provider: 'smtp', errorMessage };
     }
   }
 
@@ -267,7 +326,54 @@ export class EmailService {
         subject: '🔒 Reset your OpenScript password',
         text: `Hi ${recipientName},\n\nWe received a request to reset the password for your OpenScript account (${toEmail}).\n\nClick the link below to set your new password (valid for 60 minutes):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email. Your password remains secure.\n\n— SSN Pictures • OpenScript Studio`,
         html,
+        templateType: 'password_reset',
       });
+  }
+
+  /**
+   * Send Mandatory Initial Password Setup Link for Pre-Seeded Internal Admin Accounts
+   */
+  static async sendAdminAccountSetupEmail(
+    toEmail: string,
+    setupToken: string,
+    displayName?: string
+  ): Promise<{ sent: boolean; provider: string; errorMessage?: string }> {
+    const appUrl = this.getAppUrl();
+    const setupUrl = `${appUrl}/?setupToken=${encodeURIComponent(setupToken)}`;
+    const recipientName = displayName || toEmail.split('@')[0];
+
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 28px; background: #0a0b0e; color: #f8fafc;">
+        <h2 style="color: #f59e0b; margin-top: 0;">OpenScript Internal Admin Account Setup</h2>
+        <p style="color: #cbd5e1;">Hi ${recipientName},</p>
+        <p style="color: #e2e8f0; line-height: 1.6;">
+          Your internal OpenScript administrator account (<strong>${toEmail}</strong>) has been provisioned in the database.
+          Before you can sign in to <code>/admin</code>, you must set your permanent password using the secure link below (valid for 24 hours):
+        </p>
+        <p style="margin: 24px 0;">
+          <a href="${setupUrl}" style="display: inline-block; padding: 12px 24px; background: #f59e0b; color: #0a0b0e; font-weight: 700; border-radius: 8px; text-decoration: none;">
+            Set Admin Password &rarr;
+          </a>
+        </p>
+        <p style="color: #94a3b8; font-size: 12px;">
+          After setting your password, sign in manually with your email and new password to access the Admin Console.
+        </p>
+      </div>
+    `;
+
+    const dispatch = await this.dispatchEmailDetailed({
+      to: toEmail,
+      subject: '🔐 Mandatory Step: Set your OpenScript Admin password',
+      text: `Hi ${recipientName},\n\nYour internal OpenScript admin account (${toEmail}) is provisioned.\n\nSet your permanent password here (valid for 24 hours):\n${setupUrl}\n\nAfter setting your password, sign in manually to access /admin.\n\n— SSN Pictures • OpenScript Studio`,
+      html,
+      templateType: 'admin_account_setup',
+    });
+
+    if (!dispatch.sent && process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+      console.log(`[EmailService][DEV] Admin password setup link for ${toEmail}: ${setupUrl}`);
+    }
+
+    return dispatch;
   }
 
   /**
@@ -465,6 +571,7 @@ export class EmailService {
         subject: `🎬 Invitation: ${inviterName} invited you to "${projectName}" on OpenScript`,
         text: `Hi,\n\n${inviterName} has invited you to collaborate on the screenplay "${projectName}" as a ${cleanRole}.\n\nOpen the screenplay here:\n${targetUrl}\n\n— SSN Pictures • OpenScript Studio`,
         html,
+        templateType: 'collaborator_invite',
       });
   }
 
@@ -611,7 +718,45 @@ export class EmailService {
         subject: `📤 Invitation Sent: ${invitedEmail} invited to "${projectName}"`,
         text: `You invited ${invitedEmail} to collaborate on "${projectName}" as ${cleanRole}. A secure join link was delivered to their inbox.`,
         html,
+        templateType: 'collaborator_invite_confirmation',
       });
+  }
+
+  static async sendAdminTestEmail(toEmail: string, initiatedByEmail: string) {
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; background: #0a0b0e; color: #f8fafc;">
+        <h2 style="color: #f59e0b; margin-top: 0;">OpenScript Admin Transport Test</h2>
+        <p style="color: #cbd5e1;">This diagnostic email was triggered from the OpenScript Platform Admin Console by <strong>${initiatedByEmail}</strong>.</p>
+        <p style="color: #94a3b8; font-size: 12px;">Timestamp: ${new Date().toISOString()}</p>
+      </div>
+    `;
+    return this.dispatchEmailDetailed({
+      to: toEmail,
+      subject: '[OpenScript Admin] Email Transport Verification',
+      text: `OpenScript Admin transport test initiated by ${initiatedByEmail} at ${new Date().toISOString()}.`,
+      html,
+      templateType: 'admin_test',
+    });
+  }
+
+  static async sendAnnouncementEmail(toEmail: string, subject: string, message: string, displayName?: string) {
+    const cleanGreeting = displayName ? `Hi ${displayName},` : 'Hello,';
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; background: #0a0b0e; color: #f8fafc;">
+        <h2 style="color: #f59e0b; margin-top: 0;">${subject}</h2>
+        <p style="color: #cbd5e1;">${cleanGreeting}</p>
+        <p style="color: #e2e8f0; white-space: pre-line; line-height: 1.6;">${message}</p>
+        <hr style="border-color: #1e293b; margin: 24px 0;" />
+        <p style="color: #64748b; font-size: 12px;">SSN Pictures • OpenScript Studio</p>
+      </div>
+    `;
+    return this.dispatchEmailDetailed({
+      to: toEmail,
+      subject: `[OpenScript Studio] ${subject}`,
+      text: `${cleanGreeting}\n\n${message}\n\n— SSN Pictures • OpenScript Studio`,
+      html,
+      templateType: 'broadcast',
+    });
   }
 
 }

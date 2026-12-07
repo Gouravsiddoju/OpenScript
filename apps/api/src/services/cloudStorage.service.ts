@@ -1,4 +1,11 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, HeadBucketCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  HeadBucketCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
 import fs from 'fs';
 import path from 'path';
 
@@ -294,5 +301,120 @@ export class CloudStorageService {
       return fs.readFileSync(safeLocalPath);
     }
     return null;
+  }
+
+  /**
+   * Scans backup storage and aggregates object counts & byte sizes per projectId.
+   */
+  public static async getAllProjectStorageStats(): Promise<{
+    byProject: Map<string, { objectCount: number; totalBytes: number; keys: string[] }>;
+    totalObjects: number;
+    totalBytes: number;
+  }> {
+    const byProject = new Map<string, { objectCount: number; totalBytes: number; keys: string[] }>();
+    let totalObjects = 0;
+    let totalBytes = 0;
+
+    if (this.client && this.config) {
+      try {
+        let continuationToken: string | undefined;
+        do {
+          const res = await this.client.send(
+            new ListObjectsV2Command({
+              Bucket: this.config.bucket,
+              Prefix: 'projects/',
+              ContinuationToken: continuationToken,
+            })
+          );
+          for (const obj of res.Contents || []) {
+            const key = obj.Key || '';
+            const parts = key.split('/');
+            const projectId = parts[1];
+            if (!projectId) continue;
+            const size = obj.Size || 0;
+            const entry = byProject.get(projectId) || { objectCount: 0, totalBytes: 0, keys: [] };
+            entry.objectCount += 1;
+            entry.totalBytes += size;
+            entry.keys.push(key);
+            byProject.set(projectId, entry);
+            totalObjects += 1;
+            totalBytes += size;
+          }
+          continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+        } while (continuationToken);
+
+        return { byProject, totalObjects, totalBytes };
+      } catch (err) {
+        console.error('[CloudStorage] S3 global storage scan failed, falling back to local:', err);
+      }
+    }
+
+    if (!fs.existsSync(this.localBackupDir)) {
+      return { byProject, totalObjects, totalBytes };
+    }
+
+    const dirs = fs.readdirSync(this.localBackupDir, { withFileTypes: true });
+    for (const dir of dirs) {
+      if (!dir.isDirectory()) continue;
+      const projectId = dir.name;
+      const folderPath = path.join(this.localBackupDir, projectId);
+      const files = fs.readdirSync(folderPath, { withFileTypes: true });
+      const entry = { objectCount: 0, totalBytes: 0, keys: [] as string[] };
+      for (const file of files) {
+        if (!file.isFile()) continue;
+        const fullPath = path.join(folderPath, file.name);
+        const stat = fs.statSync(fullPath);
+        entry.objectCount += 1;
+        entry.totalBytes += stat.size;
+        entry.keys.push(`${projectId}/${file.name}`);
+        totalObjects += 1;
+        totalBytes += stat.size;
+      }
+      if (entry.objectCount > 0 || fs.existsSync(folderPath)) {
+        byProject.set(projectId, entry);
+      }
+    }
+
+    return { byProject, totalObjects, totalBytes };
+  }
+
+  /**
+   * Deletes backup objects belonging to projects that no longer exist in OpenScript.
+   */
+  public static async cleanupOrphanBackups(
+    validProjectIds: Set<string>
+  ): Promise<{ deletedObjects: number; freedBytes: number }> {
+    const stats = await this.getAllProjectStorageStats();
+    let deletedObjects = 0;
+    let freedBytes = 0;
+
+    for (const [projectId, entry] of stats.byProject.entries()) {
+      if (validProjectIds.has(projectId)) continue;
+
+      if (this.client && this.config) {
+        for (const key of entry.keys) {
+          try {
+            await this.client.send(
+              new DeleteObjectCommand({
+                Bucket: this.config.bucket,
+                Key: key,
+              })
+            );
+          } catch (err) {
+            console.error(`[CloudStorage] Failed to delete S3 orphan key ${key}:`, err);
+          }
+        }
+      }
+
+      const folderPath = path.resolve(this.localBackupDir, this.sanitizeSegment(projectId));
+      if (fs.existsSync(folderPath) && folderPath.startsWith(path.resolve(this.localBackupDir) + path.sep)) {
+        fs.rmSync(folderPath, { recursive: true, force: true });
+      }
+
+      deletedObjects += entry.objectCount;
+      freedBytes += entry.totalBytes;
+    }
+
+    return { deletedObjects, freedBytes };
   }
 }
