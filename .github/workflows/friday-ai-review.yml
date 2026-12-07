@@ -1,0 +1,73 @@
+name: Friday AI Review
+
+on:
+  pull_request_target:
+    branches: [dev, release]
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number to run Friday review on'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  issues: write
+
+# Queue and cancel superseded runs per PR so separate PRs never block one another.
+# Including `closed` auto-cancels in-flight reviews the moment a PR merges.
+concurrency:
+  group: friday-ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.state == 'open' }}
+    name: Friday AI Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # This checks out only the trusted base/branch workflow code. PR code is never checked out or executed.
+      - name: Checkout trusted base workflow code
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.ref }}
+          persist-credentials: false
+
+      - name: Run Friday review and post Discord result
+        id: friday-review
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          FRIDAY_PR_NUMBER: ${{ inputs.pr_number || '' }}
+          FRIDAY_BASE_URL: ${{ vars.FRIDAY_BASE_URL }}
+          FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          FRIDAY_MODEL: ${{ vars.FRIDAY_MODEL }}
+          FRIDAY_VERIFY_MODEL: ${{ vars.FRIDAY_VERIFY_MODEL }}
+          FRIDAY_FALLBACK_MODEL: ${{ vars.FRIDAY_FALLBACK_MODEL }}
+          DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: node .github/scripts/friday-pr-review.mjs
+
+      # The review is advisory. If the runner itself crashes before it can post
+      # its normal result, make that failure visible in Discord without blocking merge.
+      - name: Notify Discord if Friday runner failed
+        if: ${{ steps.friday-review.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          DISCORD_PRS_WEBHOOK: ${{ secrets.DISCORD_PRS_WEBHOOK }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .github/scripts/friday-discord-failure.mjs
+

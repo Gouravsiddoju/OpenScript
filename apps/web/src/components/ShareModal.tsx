@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BottomSheetModal } from './BottomSheetModal';
 import { 
   X, 
   Users, 
@@ -162,8 +163,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-[#121419] border border-[#232732] rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <BottomSheetModal onClose={onClose} sheetClassName="max-w-xl bg-[#12141a] sm:bg-[#121419] sm:border-[#232732]">
         {/* Header */}
         <div className="p-5 border-b border-[#212530] flex items-center justify-between bg-[#161921]">
           <div className="flex items-center gap-2.5">
@@ -175,7 +175,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#20242e] transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#20242e] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -396,12 +396,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         <div className="p-4 border-t border-[#212530] bg-[#161921] flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-lg transition-colors cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-5 sm:px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-lg transition-colors cursor-pointer"
           >
             Done
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheetModal>
   );
 };

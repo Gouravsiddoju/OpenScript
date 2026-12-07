@@ -48,6 +48,11 @@ describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
       expect(data.provider).toBeDefined();
       expect(['s3', 'r2', 'minio', 'local']).toContain(data.provider);
       expect(typeof data.configured).toBe('boolean');
+      expect(Object.keys(data).sort()).toEqual(['configured', 'provider']);
+      expect(data).not.toHaveProperty('localPath');
+      expect(data).not.toHaveProperty('bucket');
+      expect(data).not.toHaveProperty('endpoint');
+      expect(res.body).not.toMatch(/localPath|bucket|endpoint/i);
     });
 
     it('2. POST /api/v1/storage/backup saves a screenplay snapshot backup', async () => {

@@ -255,6 +255,12 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     });
     expect(readyPr?.shouldPingMaintainers).toBe(true);
     expect(readyPr?.embed.title).toContain('Ready for Review #151');
+    expect(readyPr?.components?.[0].components.map((c) => c.custom_id || c.url)).toEqual([
+      'pr_approve:151',
+      'pr_merge:151:merge',
+      'pr_merge:151:squash',
+      'https://github.com/Gouravsiddoju/OpenScript/pull/151',
+    ]);
 
     const emptyComment = buildCuratedPrEventEmbed({
       eventName: 'pull_request_review',
@@ -392,5 +398,56 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
     const result = await main(['--mode', 'digest', '--dry-run']);
     expect(result.dryRun).toBe(true);
     expect(result.prEmbed?.title).toContain('Open Pull Requests');
+  });
+
+  it('suppresses automated Friday inline pull_request_review echoes while keeping human reviews', async () => {
+    const { buildCuratedPrEventEmbed } = await import('../scripts/discord-digest.mjs');
+    const fridayEcho = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: { number: 194, title: 'Fix Friday', base: { ref: 'dev' } },
+      review: { state: 'commented', body: 'Friday AI review findings', user: { login: 'github-actions[bot]' } },
+    });
+    expect(fridayEcho).toBeNull();
+
+    const humanReview = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: {
+        number: 194,
+        title: 'Fix Friday',
+        state: 'open',
+        base: { ref: 'dev' },
+        head: { ref: 'fix/friday' },
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/194',
+        user: { login: 'poshalanavateja' },
+      },
+      review: {
+        state: 'approved',
+        body: 'Looks solid!',
+        user: { login: 'Gouravsiddoju', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      },
+    });
+    expect(humanReview?.embed.title).toContain('Approved');
+    expect(humanReview?.embed.author?.name).toBe('@Gouravsiddoju');
+    expect(humanReview?.components?.[0].components.map((c) => c.custom_id || c.label)).toEqual([
+      'pr_merge:194:merge',
+      'pr_merge:194:squash',
+      'View PR',
+    ]);
+
+    const changesRequested = buildCuratedPrEventEmbed({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      pr: {
+        number: 194,
+        title: 'Fix Friday',
+        state: 'open',
+        base: { ref: 'dev' },
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/194',
+      },
+      review: { state: 'changes_requested', body: 'Fix null check', user: { login: 'Gouravsiddoju' } },
+    });
+    expect(changesRequested?.components?.[0].components.map((c) => c.label)).toEqual(['View PR']);
   });
 });

@@ -52,3 +52,21 @@ export function canApplyRestContentToEditor(params: CanApplyRestContentParams): 
   if (params.hasAuthToken || params.ydoc || params.collabProvider) return false;
   return true;
 }
+
+export interface ApplyCollaborativeContentParams {
+  editor: { isDestroyed?: boolean; commands: { setContent: (html: string) => unknown } } | null;
+  collabProvider: { isSynced?: boolean } | null | undefined;
+  content?: string;
+  revision: number;
+  lastAppliedRevision: { current: number };
+}
+
+/** Apply an explicit content replacement only after the collaborative document has synced. */
+export function applyCollaborativeContentIfReady(params: ApplyCollaborativeContentParams): boolean {
+  const { editor, collabProvider, content, revision, lastAppliedRevision } = params;
+  if (!editor || editor.isDestroyed || !collabProvider?.isSynced || !content) return false;
+  if (revision <= lastAppliedRevision.current) return false;
+  editor.commands.setContent(content);
+  lastAppliedRevision.current = revision;
+  return true;
+}

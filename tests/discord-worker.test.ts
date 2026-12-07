@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import worker, {
   verifyDiscordSignature,
   handleSlashCommand,
+  handleComponentInteraction,
   runHealthSweepAndNotify,
   runDailyWorkerDigest,
 } from '../workers/discord-ops/src/index.mjs';
@@ -231,6 +232,125 @@ describe('Cloudflare Worker Discord Ops (workers/discord-ops/src/index.mjs)', ()
       expect(posted.get('https://discord.example/prs')?.embeds[0].description).toContain('<@481463729888690179>');
       expect(posted.get('https://discord.example/issues')?.embeds[0].fields[0].name).toBe('@Gouravsiddoju (1)');
       expect(posted.get('https://discord.example/standup')?.embeds[0].fields[0].value).toContain('#140');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('rejects PR merge clicks from non-maintainers and blocks failing CI checks', async () => {
+    const kv = createMemoryKv();
+    const unauth = await handleComponentInteraction(
+      {
+        data: { custom_id: 'pr_merge:150:squash' },
+        member: { user: { id: '777', username: 'randomdev' }, roles: [] },
+      },
+      { OPS_KV: kv, DISCORD_ROLE_MAINTAINERS: '1577996876475535410', GITHUB_TOKEN: 'ghp_x' },
+      { waitUntil() {} }
+    );
+    expect(unauth.data.content).toContain('@Maintainers');
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/pulls/150')) {
+        return new Response(
+          JSON.stringify({
+            number: 150,
+            state: 'open',
+            draft: false,
+            mergeable: true,
+            head: { ref: 'feat/test', sha: 'sha150', repo: { full_name: 'Gouravsiddoju/OpenScript' } },
+            base: { ref: 'dev' },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.includes('/check-runs')) {
+        return new Response(
+          JSON.stringify({ check_runs: [{ name: 'Build & Verify Monorepo', status: 'completed', conclusion: 'failure' }] }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    try {
+      const failedCi = await handleComponentInteraction(
+        {
+          data: { custom_id: 'pr_merge:150:merge' },
+          member: { user: { id: '481463729888690179', username: 'whipslasher' }, roles: ['1577996876475535410'] },
+        },
+        { OPS_KV: kv, DISCORD_ROLE_MAINTAINERS: '1577996876475535410', GITHUB_TOKEN: 'ghp_x', GITHUB_REPO: 'Gouravsiddoju/OpenScript' },
+        { waitUntil() {} }
+      );
+      expect(failedCi.data.content).toContain('Build & Verify Monorepo');
+      expect(failedCi.data.content).toContain('failure');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('merges clean PR on button click, disables buttons via UPDATE_MESSAGE, and cleans up branch', async () => {
+    const kv = createMemoryKv();
+    const calls = [];
+    const bgPromises = [];
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      calls.push({ method: init?.method || 'GET', url: u });
+      if (u.endsWith('/pulls/152')) {
+        return new Response(
+          JSON.stringify({
+            number: 152,
+            title: 'Add export buttons',
+            html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/152',
+            state: 'open',
+            draft: false,
+            mergeable: true,
+            head: { ref: 'feat/btn-152', sha: 'sha152', repo: { full_name: 'Gouravsiddoju/OpenScript' } },
+            base: { ref: 'dev' },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.includes('/check-runs')) {
+        return new Response(
+          JSON.stringify({
+            check_runs: [
+              { name: 'Build & Verify Monorepo', status: 'completed', conclusion: 'success' },
+              { name: 'Friday AI Review', status: 'in_progress', conclusion: null },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith('/pulls/152/merge')) {
+        return new Response(JSON.stringify({ merged: true, sha: 'mergedsha123' }), { status: 200 });
+      }
+      if (u.includes('/git/refs/heads/')) {
+        return new Response(null, { status: 204 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    try {
+      const res = await handleComponentInteraction(
+        {
+          data: { custom_id: 'pr_merge:152:squash' },
+          member: { user: { id: '481463729888690179', username: 'whipslasher' }, roles: ['1577996876475535410'] },
+          message: { embeds: [{ title: 'PR #152 · Add export buttons', fields: [] }], components: [{ type: 1 }] },
+        },
+        { OPS_KV: kv, DISCORD_ROLE_MAINTAINERS: '1577996876475535410', GITHUB_TOKEN: 'ghp_x', GITHUB_REPO: 'Gouravsiddoju/OpenScript' },
+        { waitUntil: (p) => bgPromises.push(p) }
+      );
+      await Promise.all(bgPromises);
+
+      expect(res.type).toBe(7); // RESPONSE_TYPE_UPDATE_MESSAGE
+      expect(res.data.embeds[0].fields[0].value).toContain('Merged (`squash`)');
+      expect(res.data.components[0].components[0].disabled).toBe(true);
+      expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/pulls/152/merge'))).toBe(true);
+      expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('feat%2Fbtn-152'))).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
     }

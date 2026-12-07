@@ -117,7 +117,7 @@ export const AdminAuditLogSchema = z.object({
   targetType: z.string(),
   targetId: z.string().nullable().optional(),
   reason: z.string().nullable().optional(),
-  metadataJson: z.record(z.any()).nullable().optional(),
+  metadataJson: z.record(z.string(), z.any()).nullable().optional(),
   ipAddress: z.string().nullable().optional(),
   createdAt: z.string(),
 });

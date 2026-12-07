@@ -39,8 +39,8 @@ export type CanonicalDocumentMetadata = z.infer<typeof CanonicalDocumentMetadata
 
 export const CanonicalScreenplayDocumentSchema = z.object({
   schemaVersion: z.literal(2),
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
+  id: z.string().guid(),
+  projectId: z.string().guid(),
   revisionNumber: z.number().int().min(1),
   metadata: CanonicalDocumentMetadataSchema,
   content: z.array(ScreenplayBlockSchema),

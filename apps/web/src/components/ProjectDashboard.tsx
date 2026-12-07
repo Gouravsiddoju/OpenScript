@@ -22,8 +22,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ScreenplayProject, ScreenplayProjectTemplate, listProjects, deleteProject, duplicateProject, createProject, getProject, saveProject, isProjectDeleted } from '../utils/projectStore';
+import { provisionProjectAndDocumentOnServer } from '../utils/projectSync';
 import { CollaboratorProfile, CollaboratorRole, PlatformRole, StructureTemplateType, isPlatformAdminRole } from '@openscript/screenplay-schema';
-import { parseFountain } from '@openscript/fountain';
 
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string) => void;
@@ -126,62 +126,20 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setSelectedTemplate('blank');
     setSelectedStructure('blank');
 
-    // Register the project & initial template document on the server before entering the editor
+    // Register both the project row and its initial document content on the backend before entering the editor
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
       try {
-        const projRes = await fetch('/api/v1/projects', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            id: created.id,
-            name: title,
-            description: `Screenplay by ${author} (${selectedTemplate})`,
-          }),
-          ...(controller ? { signal: controller.signal } : {}),
-        });
-        if (projRes.ok) {
-          const initialBlocks = parseFountain(created.fountainText || '');
-          await fetch(`/api/v1/documents/${created.id}`, {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              revisionNumber: 0,
-              title,
-              content: {
-                schemaVersion: 2,
-                id: created.id,
-                projectId: created.id,
-                revisionNumber: 1,
-                metadata: {
-                  title,
-                  credit: 'written by',
-                  authors: [author],
-                  draftLabel: created.draftLabel || 'First Draft',
-                  draftColor: created.draftColor || 'White',
-                  isLocked: false,
-                  isImported: false,
-                  writersRoom: created.metadata?.writersRoom,
-                  beatSummaries: created.metadata?.beatSummaries,
-                  createdAt: created.createdAt,
-                  updatedAt: created.updatedAt,
-                },
-                content: initialBlocks,
-              },
-            }),
-            ...(controller ? { signal: controller.signal } : {}),
-          }).catch(() => null);
-        }
+        await provisionProjectAndDocumentOnServer(
+          created,
+          token,
+          `Screenplay by ${author} (${selectedTemplate})`,
+          controller?.signal
+        );
       } catch (err) {
-        console.warn('Server project registration skipped/offline:', err);
+        console.warn('Server project/document registration skipped/offline:', err);
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
@@ -197,18 +155,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
     const token = localStorage.getItem('openscript_auth_token');
     if (token) {
-      fetch('/api/v1/projects', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id: copy.id,
-          name: copy.title,
-          description: copy.author || 'Screenplay Copy',
-        }),
-      }).catch((err) => console.warn('Server project duplicate registration:', err));
+      provisionProjectAndDocumentOnServer(
+        copy,
+        token,
+        copy.author || 'Screenplay Copy'
+      ).catch((err) => console.warn('Server project duplicate registration:', err));
     }
   };
 

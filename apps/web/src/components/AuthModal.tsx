@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBottomSheetSwipe, MobileSheetHandle } from './BottomSheetModal';
 import { 
   X, 
   LogIn, 
@@ -16,6 +17,11 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { UserProfileData, evaluatePasswordStrength } from './UserProfileModal';
+import {
+  authenticateWithApi,
+  isLocalDemoModeEnabled,
+  LOCAL_TOKEN_PREFIX,
+} from '../utils/authSession';
 
 export type AuthMode = 'login' | 'register' | 'forgot-password' | 'reset-password';
 
@@ -53,7 +59,7 @@ function handleLocalStudioAuth(
     };
     existingUsers[cleanEmail] = newUser;
     localStorage.setItem('openscript_local_users', JSON.stringify(existingUsers));
-    return { user: newUser, token: `local-token-${Date.now()}` };
+    return { user: newUser, token: `${LOCAL_TOKEN_PREFIX}${Date.now()}` };
   } else {
     let found = existingUsers[cleanEmail];
     if (!found) {
@@ -69,8 +75,22 @@ function handleLocalStudioAuth(
       existingUsers[cleanEmail] = found;
       localStorage.setItem('openscript_local_users', JSON.stringify(existingUsers));
     }
-    return { user: found, token: `local-token-${Date.now()}` };
+    return { user: found, token: `${LOCAL_TOKEN_PREFIX}${Date.now()}` };
   }
+}
+
+function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
+  const resolvedEmail = user?.email || fallbackEmail;
+  const displayName = user?.displayName || resolvedEmail.split('@')[0] || 'Screenwriter';
+  const role = user?.role || 'owner';
+  return {
+    id: user.id,
+    email: resolvedEmail,
+    displayName,
+    role,
+    studio: user?.studio || `${displayName}'s Studio`,
+    color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
+  };
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -142,17 +162,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
-      const data = await res.json();
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || data.user.email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
-        color: '#f59e0b',
-      };
+      const data = await res.json().catch(() => null);
+      if (!data?.user || !data?.token) {
+        throw new Error('Google sign-in returned an incomplete session response. Please try again.');
+      }
 
-      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onAuthSuccess(buildUserProfile(data.user), data.token, data.isNewUser);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Google sign-in failed');
@@ -179,17 +194,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
-      const data = await res.json();
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || data.user.email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: `${data.user.displayName || 'Screenwriter'}'s Studio`,
-        color: '#f59e0b',
-      };
+      const data = await res.json().catch(() => null);
+      if (!data?.user || !data?.token) {
+        throw new Error('Google sign-in returned an incomplete session response. Please try again.');
+      }
 
-      onAuthSuccess(userProfile, data.token, data.isNewUser);
+      onAuthSuccess(buildUserProfile(data.user), data.token, data.isNewUser);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Google sign-in failed');
@@ -274,8 +284,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setMode(defaultMode);
     }
   }, [defaultMode, initialResetToken]);
-
-  if (!isOpen) return null;
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -383,66 +391,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsLoading(true);
 
     try {
-      let data: any;
-      try {
-        const endpoint = mode === 'login' ? '/api/v1/auth/login' : '/api/v1/auth/register';
-        const payload = mode === 'login' 
-          ? { email: email.trim(), password }
-          : { displayName: displayName.trim(), email: email.trim(), password };
+      const data = await authenticateWithApi({
+        mode,
+        email,
+        password,
+        displayName,
+      });
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        if (res.ok) {
-          data = await res.json();
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          if (errData?.error && res.status >= 400 && res.status < 500) {
-            let errorMsg = errData.error;
-            if (errData.details?.fieldErrors) {
-              const details = Object.entries(errData.details.fieldErrors)
-                .map(([field, msgs]: any) => `${field}: ${(msgs as string[]).join(', ')}`)
-                .join('; ');
-              if (details) errorMsg = `${errorMsg} (${details})`;
-            }
-            if (res.status === 409 || errorMsg.includes('already exists')) {
-              errorMsg = 'An account with this email already exists. Please switch to "Sign In" to continue.';
-            }
-            const err = new Error(errorMsg) as Error & { isHttpClientError?: boolean; code?: string };
-            err.isHttpClientError = true;
-            err.code = errData.code;
-            throw err;
-          }
-          data = handleLocalStudioAuth(mode, email, password, displayName);
-        }
-      } catch (fetchErr: any) {
-        const msg = String(fetchErr?.message || '');
-        if (
-          fetchErr?.isHttpClientError ||
-          msg.includes('already exists') ||
-          msg.includes('Invalid email') ||
-          msg.includes('Password must') ||
-          msg.includes('invited') ||
-          msg.includes('collaborator')
-        ) {
-          throw fetchErr;
-        }
-        data = handleLocalStudioAuth(mode, email, password, displayName);
-      }
-
-      const userProfile: UserProfileData = {
-        id: data.user.id,
-        email: data.user.email,
-        displayName: data.user.displayName || email.split('@')[0],
-        role: data.user.role || 'owner',
-        studio: data.user.studio || 'SSN Pictures Studio',
-        color: data.user.color || (data.user.role === 'co-writer' ? '#3b82f6' : data.user.role === 'commenter' ? '#ec4899' : '#f59e0b'),
-      };
-
-      onAuthSuccess(userProfile, data.token || `token-${Date.now()}`, mode === 'register');
+      const userProfile = buildUserProfile(data.user, email.trim());
+      onAuthSuccess(userProfile, data.token, mode === 'register');
       onClose();
     } catch (err: any) {
       setError(err.message || 'An unexpected authentication error occurred.');
@@ -451,8 +408,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const localDemoMode = isLocalDemoModeEnabled();
+
+  const handleLocalDemoSignIn = () => {
+    setError(null);
+    const demoEmail = email.trim() || 'demo@openscript.local';
+    const data = handleLocalStudioAuth(
+      mode === 'register' ? 'register' : 'login',
+      demoEmail,
+      password,
+      displayName || 'Demo Writer'
+    );
+    onAuthSuccess(buildUserProfile(data.user, demoEmail), data.token, false);
+    onClose();
+  };
+
+  const {
+    sheetRef,
+    handleTouchHandlers,
+    sheetTouchHandlers,
+    sheetStyle,
+  } = useBottomSheetSwipe({
+    enabled: !isCompulsory,
+    onClose,
+  });
+
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-hidden select-none bg-[#07080a]">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden select-none bg-[#07080a]"
+      onClick={!isCompulsory ? onClose : undefined}
+    >
       {/* 1. React Bits Ambient Aurora Gradients */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-32 -left-32 w-[650px] h-[650px] rounded-full bg-gradient-to-tr from-amber-500/35 via-orange-500/20 to-transparent blur-[100px] animate-aurora-1" />
@@ -496,13 +483,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       {/* 4. Spotlight Glow Card Container */}
       <div 
-        className="relative w-full max-w-md animate-fadeIn transition-all duration-300"
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        data-testid="responsive-bottom-sheet"
+        style={sheetStyle}
+        className="fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border-t sm:border-t-0 border-[#2b2f3a] bg-[#12141a] sm:bg-transparent animate-fadeIn transition-all duration-300"
         onClick={(e) => e.stopPropagation()}
+        {...sheetTouchHandlers}
       >
-        <div className="absolute -inset-0.5 rounded-3xl bg-gradient-to-b from-amber-500/40 via-purple-500/20 to-transparent blur-sm opacity-80" />
+        <div className="hidden sm:block absolute -inset-0.5 rounded-3xl bg-gradient-to-b from-amber-500/40 via-purple-500/20 to-transparent blur-sm opacity-80" />
 
-        <div className="relative w-full bg-[#0d0f15]/90 backdrop-blur-2xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-          <div className="absolute top-0 left-0 right-0 h-[1.5px] overflow-hidden">
+        <div className="relative w-full bg-[#12141a] sm:bg-[#0d0f15]/90 backdrop-blur-2xl sm:border sm:border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
+          <MobileSheetHandle touchHandlers={!isCompulsory ? handleTouchHandlers : undefined} />
+          <div className="hidden sm:block absolute top-0 left-0 right-0 h-[1.5px] overflow-hidden">
             <div className="w-1/2 h-full bg-gradient-to-r from-transparent via-amber-400 to-transparent animate-shimmer-sweep" />
           </div>
 
@@ -534,7 +528,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
                 title="Close"
               >
                 <X className="w-4 h-4" />
@@ -940,6 +934,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </>
                   )}
                 </button>
+
+                {localDemoMode && (
+                  <button
+                    type="button"
+                    data-testid="local-demo-auth-button"
+                    onClick={handleLocalDemoSignIn}
+                    disabled={isLoading || isGoogleLoading}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    Continue in Local Demo Mode
+                  </button>
+                )}
               </>
             )}
 

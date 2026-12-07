@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BottomSheetModal } from './BottomSheetModal';
 import { 
   X, 
   User, 
@@ -232,11 +233,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const avatarColor = user.color || '#f59e0b';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div 
-        className="w-full max-w-lg bg-[#12141a] border border-[#2b2f3a] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <BottomSheetModal onClose={onClose} sheetClassName="max-w-lg bg-[#12141a]">
         {/* Modal Header */}
         <div className="relative p-6 pb-4 bg-gradient-to-b from-[#181c24] to-[#12141a] border-b border-[#242733] flex items-start justify-between">
           <div className="flex items-center gap-4">
@@ -273,7 +270,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#222632] transition-colors"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#222632] transition-colors"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -591,13 +588,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           )}
 
           {/* Action Buttons */}
-          <div className="pt-2 border-t border-[#22252f] flex items-center justify-between">
+          <div className="pt-2 border-t border-[#22252f] flex items-center justify-between gap-3">
             <button
               onClick={() => {
                 onClose();
                 onOpenLogin();
               }}
-              className="px-3.5 py-1.5 rounded-lg bg-[#1a1d26] hover:bg-[#222634] text-xs font-mono text-amber-400 border border-[#2a2e3d] transition-colors cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#1a1d26] hover:bg-[#222634] text-xs font-mono text-amber-400 border border-[#2a2e3d] transition-colors cursor-pointer"
             >
               Switch Account
             </button>
@@ -607,14 +604,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 onLogout();
                 onClose();
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-xs font-mono text-red-400 border border-red-500/30 transition-colors cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-xs font-mono text-red-400 border border-red-500/30 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Log Out</span>
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </BottomSheetModal>
   );
 };

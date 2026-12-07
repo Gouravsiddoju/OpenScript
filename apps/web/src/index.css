@@ -406,3 +406,31 @@
   -webkit-box-decoration-break: clone;
   pointer-events: none;
 }
+
+/* Scale the paper's layout box as well as its contents. Fixed editor UI stays in viewport coordinates. */
+@media screen {
+  .screenplay-stack[data-show-revision-marks="false"] .revision-marker::after {
+    content: none !important;
+  }
+  .screenplay-stack > .screenplay-page {
+    zoom: var(--paper-scale, 1);
+    align-self: flex-start;
+    margin-inline: auto !important;
+  }
+  .screenplay-stack[data-paper-fit="true"] { padding-top: var(--paper-top, 0px); }
+  .screenplay-stack[data-paper-fit="true"] > .screenplay-page { margin-block: 0 12px !important; }
+}
+@media screen and (max-width: 768px) {
+  .screenplay-stack > .screenplay-page {
+    width: var(--paper-width, 100%) !important;
+    max-width: none !important;
+  }
+}
+.paper-zoom-controls { display: flex; align-items: center; gap: 2px; }
+.paper-zoom-controls button {
+  display: grid; place-items: center; height: 26px; min-width: 26px; padding: 0 5px;
+  border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.paper-zoom-controls button:hover, .paper-zoom-controls button:focus-visible { background: #242630; color: white; }
+.paper-zoom-controls button[aria-pressed="true"] { background: #332814; color: #fbbf24; }
+.paper-zoom-controls button:disabled { opacity: .35; }

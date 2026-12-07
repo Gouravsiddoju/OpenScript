@@ -34,6 +34,8 @@ import {
 import { isNonCharacterCue, isSceneHeadingCandidate } from '@openscript/screenplay-schema';
 import { InteractiveTour } from './components/InteractiveTour';
 import { ScreenplayEditor } from './components/ScreenplayEditor';
+import { ShowRevisionMarksToggle } from './components/ShowRevisionMarksToggle';
+import { shouldMountScreenplayEditor } from './utils/screenplayEditorMount';
 import { FountainView } from './components/FountainView';
 import { ProductionReports } from './components/ProductionReports';
 import { SceneNavigator, SceneItem, SceneFolder } from './components/SceneNavigator';
@@ -41,7 +43,10 @@ import { BeatBoard, updateBeatSummaryMap } from './components/BeatBoard';
 import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersRoom';
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
+import { useDismissibleMenu } from './hooks/useDismissibleMenu';
 import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { resolveProjectRevision } from './utils/projectOpenRevision';
+import { readRevisionMarksVisibility, writeRevisionMarksVisibility } from './utils/revisionMarksVisibility';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
 import { ConflictModal } from './components/ConflictModal';
 import { SprintWidget } from './components/SprintWidget';
@@ -54,6 +59,7 @@ import { CollaborationBar } from './components/CollaborationBar';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
+import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
@@ -68,7 +74,15 @@ const LazyAdminAuthScreen = React.lazy(() =>
   import('./components/admin/AdminAuthScreen').then((m) => ({ default: m.AdminAuthScreen }))
 );
 import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearSessionWorkspaceCache, getActiveProjectId, setActiveProjectId, isProjectDeleted } from './utils/projectStore';
+import {
+  CURRENT_VIEW_STORAGE_KEY,
+  isDashboardLocation,
+  resolveInitialView,
+  buildDashboardUrl,
+  buildEditorUrl,
+} from './utils/viewNavigation';
 import { htmlToBlocks, saveScreenplayToLocalDisk } from './utils/exporter';
+import { persistImportedProjectBeforeActivation } from './utils/importedProjectActivation';
 import { ImportedScreenplayResult } from './utils/importer';
 import { fountainToHtml, parseFountain, blocksToHtml, serializeFountain } from '@openscript/fountain';
 import { createSafetyBackup, isFountainContentIdentical, smartMergeFountain, stripConflictMarkers } from './utils/conflictResolver';
@@ -252,23 +266,94 @@ export default function App() {
     typeof window !== 'undefined' && isAdminPathname(window.location.pathname)
   );
 
-  // Keep the active document ID in the browser URL address bar so anyone who copies the URL joins the exact same room
-  useEffect(() => {
-    if (!documentId || isAdminRoute) return;
+  const [isDashboardOpen, setIsDashboardOpen] = useState<boolean>(() => {
     try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('doc') !== documentId) {
-        url.searchParams.set('doc', documentId);
-        window.history.replaceState(null, '', url.toString());
+      const initialView = resolveInitialView({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        storedView: localStorage.getItem(CURRENT_VIEW_STORAGE_KEY),
+      });
+      return initialView === 'dashboard';
+    } catch {
+      return false;
+    }
+  });
+
+  const openDashboardView = () => {
+    setIsDashboardOpen(true);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+      const nextUrl = buildDashboardUrl(window.location.href);
+      if (window.location.href !== nextUrl) {
+        window.history.pushState({ view: 'dashboard' }, '', nextUrl);
       }
     } catch {}
-  }, [documentId, isAdminRoute]);
+  };
+
+  const openEditorView = (targetDocId: string, usePushState = true) => {
+    setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+      const nextUrl = buildEditorUrl(window.location.href, targetDocId);
+      if (window.location.href !== nextUrl) {
+        if (usePushState) {
+          window.history.pushState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        } else {
+          window.history.replaceState({ view: 'editor', doc: targetDocId }, '', nextUrl);
+        }
+      }
+    } catch {}
+  };
+
+  // Keep the active view / document ID reflected in the browser URL address bar
+  useEffect(() => {
+    if (isAdminRoute) return;
+    try {
+      if (isDashboardOpen) {
+        localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        if (!isDashboardLocation(window.location.pathname, window.location.search)) {
+          window.history.replaceState({ view: 'dashboard' }, '', buildDashboardUrl(window.location.href));
+        }
+        return;
+      }
+      if (!documentId) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('doc') !== documentId || url.searchParams.get('view') === 'dashboard') {
+        window.history.replaceState({ view: 'editor', doc: documentId }, '', buildEditorUrl(window.location.href, documentId));
+      }
+    } catch {}
+  }, [documentId, isDashboardOpen, isAdminRoute]);
+
+  // Support browser back/forward navigation seamlessly between Dashboard, Editor, and Admin
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsAdminRoute(isAdminPathname(window.location.pathname));
+      if (isAdminPathname(window.location.pathname)) return;
+      try {
+        const nextView = resolveInitialView({
+          pathname: window.location.pathname,
+          search: window.location.search,
+          storedView: null,
+        });
+        if (nextView === 'dashboard') {
+          setIsDashboardOpen(true);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        } else {
+          setIsDashboardOpen(false);
+          localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+        }
+      } catch {}
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [isInitialDocLoading, setIsInitialDocLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'local-only'>('synced');
   const [localSaveNotification, setLocalSaveNotification] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room'>('screenplay');
   const [writersRoomTab, setWritersRoomTab] = useState<WritersRoomTabId>('pitch');
+  const [zoomHost, setZoomHost] = useState<HTMLDivElement | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
@@ -291,6 +376,24 @@ export default function App() {
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
+  const revisionMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
+
+  useDismissibleMenu(
+    isRevisionMenuOpen,
+    () => setIsRevisionMenuOpen(false),
+    [revisionMenuRef, mobileMenuRef]
+  );
+
+  useDismissibleMenu(
+    isMobileMenuOpen,
+    () => {
+      setIsMobileMenuOpen(false);
+      setIsRevisionMenuOpen(false);
+    },
+    [mobileMenuRef, mobileMenuToggleRef]
+  );
 
   const toggleFocusMode = (next?: boolean) => {
     const nextState = typeof next === 'boolean' ? next : !focusModeRef.current;
@@ -367,7 +470,12 @@ export default function App() {
   const [adminSetupToken, setAdminSetupToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() => {
-    return localStorage.getItem('openscript_auth_token');
+    const stored = localStorage.getItem('openscript_auth_token');
+    const resolved = getInitialAuthToken(stored);
+    if (stored && !resolved) {
+      localStorage.removeItem('openscript_auth_token');
+    }
+    return resolved;
   });
   const [currentUser, setCurrentUser] = useState<UserProfileData>(() => {
     const saved = localStorage.getItem('openscript_current_user');
@@ -561,7 +669,6 @@ export default function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isCloudStorageModalOpen, setIsCloudStorageModalOpen] = useState(false);
-  const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [maintenanceBanner, setMaintenanceBanner] = useState<{
     enabled: boolean;
     message: string;
@@ -578,14 +685,6 @@ export default function App() {
       })
       .catch(() => {});
   }, [isAdminRoute]);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      setIsAdminRoute(isAdminPathname(window.location.pathname));
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
 
   const navigateToAdmin = () => {
     try {
@@ -908,6 +1007,13 @@ export default function App() {
 
       const res = await patchDocumentWithRetry(targetDocId, curRev, docPayload, titleMetadata.title);
       if (res.ok) {
+        try {
+          const data = await res.json();
+          const newRev = typeof data?.newRevisionNumber === 'number' ? data.newRevisionNumber : curRev + 1;
+          setRevisionNumber(newRev);
+          revisionNumberRef.current = newRev;
+          localStorage.setItem(`openscript_rev_${targetDocId}`, String(newRev));
+        } catch {}
         lastSavedFountainRef.current = cleanFountain;
         isDirtyRef.current = false;
         setIsSaved(true);
@@ -917,30 +1023,18 @@ export default function App() {
   };
 
   const handleOpenProject = async (projectId: string) => {
+    const requestId = ++openProjectRequestRef.current;
     const outgoingDocId = documentIdRef.current || documentId;
-    if (outgoingDocId && outgoingDocId !== projectId) {
-      saveCurrentProject(outgoingDocId);
-      if (isDirtyRef.current) {
-        flushDocumentToServer(outgoingDocId);
-      }
+    saveCurrentProject(outgoingDocId);
+    if (isDirtyRef.current && outgoingDocId) {
+      flushDocumentToServer(outgoingDocId);
     }
     const proj = getProject(projectId);
     if (!proj) return;
 
-    // Teardown previous collaborative provider & Y.Doc so no stale state leaks into the new project
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      collabProviderRef.current = null;
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      ydocRef.current = null;
-      setYdoc(null);
-    }
-
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
+    let serverRevision: number | null = null;
 
     // If local project record has empty content (e.g. pulled from server list), fetch document from server
     // BEFORE switching documentId so React never renders an intermediate frame with old titleMetadata under new documentId
@@ -949,6 +1043,10 @@ export default function App() {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
           const { document: serverDoc } = await res.json();
+          if (requestId !== openProjectRequestRef.current) return;
+          if (Number.isSafeInteger(serverDoc?.revisionNumber) && serverDoc.revisionNumber > 0) {
+            serverRevision = serverDoc.revisionNumber;
+          }
           if (serverDoc?.contentJson) {
             currentFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
             currentHtml = fountainToHtml(currentFountain);
@@ -965,7 +1063,66 @@ export default function App() {
 
     const resolvedHtml = currentHtml || INITIAL_SCRIPT_HTML;
     const resolvedFountain = currentFountain || '';
-    const nextTitleMetadata: TitlePageMetadata = {
+
+    if (requestId !== openProjectRequestRef.current) return;
+
+    // Clear the outgoing collaboration refs before the new document id is committed.
+    // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
+    collabProviderRef.current = null;
+    ydocRef.current = null;
+    setCollabProvider(null);
+    setYdoc(null);
+    setActiveProjectId(projectId);
+    documentIdRef.current = proj.id;
+    setDocumentId(proj.id);
+    localStorage.setItem('openscript_doc_id', proj.id);
+
+    // Update URL query parameter without page reload so refreshing maintains the active project
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', proj.id);
+      window.history.pushState({}, '', url.toString());
+    } catch {}
+
+    // Immediately persist scoped cache for this project
+    try {
+      localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
+      localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
+      localStorage.setItem(('openscript_title_metadata_' + proj.id), JSON.stringify({
+        title: proj.title || 'Untitled Screenplay',
+        author: proj.author || 'Screenwriter',
+        credit: proj.credit || 'written by',
+        draftLabel: proj.draftLabel || 'First Draft',
+        draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        showTitlePage: true,
+        contact: proj.contact || '',
+        basedOn: '',
+        showWatermark: false,
+        watermarkText: '',
+      }));
+    } catch {}
+
+    setScriptHtml(resolvedHtml);
+    setFountainText(resolvedFountain);
+    fountainTextRef.current = resolvedFountain;
+    lastSavedFountainRef.current = resolvedFountain;
+    isDirtyRef.current = false;
+    try {
+      localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
+    } catch {}
+
+    const savedRev = resolveProjectRevision(
+      serverRevision,
+      localStorage.getItem(`openscript_rev_${proj.id}`)
+    );
+    setRevisionNumber(savedRev);
+    revisionNumberRef.current = savedRev;
+    localStorage.setItem(`openscript_rev_${proj.id}`, String(savedRev));
+    setConflictModalOpen(false);
+    // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
+    setEditorInstance(null);
+
+    setTitleMetadata({
       title: proj.title || 'Untitled Screenplay',
       author: proj.author || 'Screenwriter',
       credit: proj.credit || 'written by',
@@ -976,42 +1133,7 @@ export default function App() {
       basedOn: '',
       showWatermark: false,
       watermarkText: '',
-    };
-
-    // Immediately persist scoped cache for this project
-    try {
-      localStorage.setItem('openscript_doc_id', proj.id);
-      localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
-      localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
-      localStorage.setItem('openscript_title_metadata_' + proj.id, JSON.stringify(nextTitleMetadata));
-      localStorage.setItem(`openscript_loaded_doc_${proj.id}`, 'true');
-    } catch {}
-
-    setActiveProjectId(proj.id);
-    documentIdRef.current = proj.id;
-    setDocumentId(proj.id);
-
-    // Update URL query parameter without page reload so refreshing maintains the active project
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', proj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
-
-    setScriptHtml(resolvedHtml);
-    setFountainText(resolvedFountain);
-    fountainTextRef.current = resolvedFountain;
-    lastSavedFountainRef.current = resolvedFountain;
-    isDirtyRef.current = false;
-
-    const savedRev = Number(localStorage.getItem(`openscript_rev_${proj.id}`)) || 1;
-    setRevisionNumber(savedRev);
-    revisionNumberRef.current = savedRev;
-    setConflictModalOpen(false);
-    // Do not call editorInstance.commands.setContent on the outgoing document's editor before documentId remounts ScreenplayEditor
-    setEditorInstance(null);
-
-    setTitleMetadata(nextTitleMetadata);
+    });
     if (proj.draftColor) {
       setActiveRevisionColor(proj.draftColor);
     }
@@ -1135,26 +1257,16 @@ export default function App() {
     setIsSaved(true);
     setSyncStatus(authToken ? 'synced' : 'local-only');
     setIsDashboardOpen(false);
+    try {
+      localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'editor');
+    } catch {}
   };
 
 
   const handleApplyImportedScreenplay = async (result: ImportedScreenplayResult) => {
-    // 0. Flush outgoing document & tear down previous Yjs doc/provider cleanly
     saveCurrentProject();
-    if (isDirtyRef.current && documentId) {
-      flushDocumentToServer(documentId);
-    }
-    if (collabProvider) {
-      try { collabProvider.destroy(); } catch {}
-      setCollabProvider(null);
-    }
-    if (ydoc) {
-      try { ydoc.destroy(); } catch {}
-      setYdoc(null);
-    }
-    setEditorInstance(null);
+    if (isDirtyRef.current && documentId) flushDocumentToServer(documentId);
 
-    // 1. Create and persist project into projectStore
     const resolvedTitle = result.title || 'Imported Screenplay';
     const resolvedAuthor = result.author || currentUser.displayName || 'Author';
     const newProj = createProject(resolvedTitle, resolvedAuthor, 'blank', 'blank');
@@ -1197,6 +1309,108 @@ export default function App() {
       beatGraphPositions: importedGraphPos,
       beatGraphEdges: importedGraphEdges,
     };
+    saveProject(newProj);
+
+    const nextTitleMetadata = {
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      credit: result.fullMetadata?.credit || 'written by',
+      draftLabel: result.fullMetadata?.draftLabel || 'First Draft',
+      draftColor: (result.fullMetadata?.draftColor || 'white') as RevisionColor,
+      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? true),
+      contact: result.fullMetadata?.contact || '',
+      basedOn: result.fullMetadata?.basedOn || '',
+      showWatermark: Boolean(result.fullMetadata?.showWatermark),
+      watermarkText: result.fullMetadata?.watermarkText || '',
+    };
+
+    const token = authToken || localStorage.getItem('openscript_auth_token');
+    try {
+      await persistImportedProjectBeforeActivation({
+        isAuthenticated: Boolean(token),
+        registerProject: async () => {
+          if (!token) return;
+          const response = await fetch('/api/v1/projects', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              id: newProj.id,
+              name: resolvedTitle,
+              description: `Imported screenplay (${result.sourceApp || 'file'})`,
+            }),
+          });
+          if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
+        },
+        saveInitialDocument: async () => {
+          if (!token) return;
+          const now = new Date().toISOString();
+          const content = {
+            schemaVersion: 2,
+            id: newProj.id,
+            projectId: newProj.id,
+            revisionNumber: 1,
+            metadata: {
+              title: resolvedTitle,
+              credit: nextTitleMetadata.credit,
+              authors: [resolvedAuthor],
+              source: result.sourceApp,
+              draftLabel: nextTitleMetadata.draftLabel,
+              draftColor: nextTitleMetadata.draftColor,
+              contactInfo: nextTitleMetadata.contact || undefined,
+              isLocked: false,
+              isImported: true,
+              createdAt: now,
+              updatedAt: now,
+              writersRoom: importedRoom,
+              beatSummaries: importedBeatSummaries,
+              beatGraphPositions: importedGraphPos,
+              beatGraphEdges: importedGraphEdges,
+            },
+            content: htmlToBlocks(result.scriptHtml),
+          };
+          const response = await fetch(`/api/v1/documents/${newProj.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ revisionNumber: 1, content, title: resolvedTitle }),
+          });
+          if (!response.ok) throw new Error(`Imported document save failed (${response.status})`);
+        },
+        activate: () => {
+          if (collabProvider) {
+            try { collabProvider.destroy(); } catch {}
+            setCollabProvider(null);
+          }
+          if (ydoc) {
+            try { ydoc.destroy(); } catch {}
+            setYdoc(null);
+          }
+          setEditorInstance(null);
+          setActiveProjectId(newProj.id);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('doc', newProj.id);
+            window.history.pushState({}, '', url.toString());
+          } catch {}
+
+          setRevisionNumber(1);
+          revisionNumberRef.current = 1;
+          setConflictModalOpen(false);
+          lastSavedFountainRef.current = '';
+          isDirtyRef.current = true;
+          setDocumentId(newProj.id);
+          setScriptHtml(result.scriptHtml);
+          setFountainText(result.fountainText);
+          setTitleMetadata(nextTitleMetadata);
+        },
+      });
+    } catch (error) {
+      console.warn('Imported screenplay remains local because server registration failed:', error);
+      setIsSaved(true);
+      setSyncStatus('local-only');
+      setLocalSaveNotification('Imported screenplay saved locally. Server sync failed; reconnect and import again to collaborate.');
+      return;
+    }
 
     setWritersRoom(importedRoom);
     writersRoomRef.current = importedRoom;
@@ -1209,42 +1423,8 @@ export default function App() {
     setBeatGraphPositions(importedGraphPos);
     beatGraphPositionsRef.current = importedGraphPos;
     setBeatGraphEdges(importedGraphEdges);
-    beatGraphEdgesRef.current = importedGraphEdges;
     setIsImportedProject(true);
     isImportedProjectRef.current = true;
-    saveProject(newProj);
-    setActiveProjectId(newProj.id);
-
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('doc', newProj.id);
-      window.history.pushState({}, '', url.toString());
-    } catch {}
-
-    // 2. Reset revision & load into fresh editor state
-    setRevisionNumber(1);
-    revisionNumberRef.current = 1;
-    setConflictModalOpen(false);
-    lastSavedFountainRef.current = '';
-    isDirtyRef.current = true;
-    setDocumentId(newProj.id);
-    setScriptHtml(result.scriptHtml);
-    setFountainText(result.fountainText);
-
-    const nextTitleMetadata = {
-      title: result.title || newProj.title,
-      author: result.author || resolvedAuthor,
-      credit: result.fullMetadata?.credit || 'written by',
-      draftLabel: result.fullMetadata?.draftLabel || 'First Draft',
-      draftColor: (result.fullMetadata?.draftColor || 'white') as RevisionColor,
-      draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-      showTitlePage: result.hasTitlePage !== undefined ? result.hasTitlePage : (result.fullMetadata?.showTitlePage ?? true),
-      contact: result.fullMetadata?.contact || '',
-      basedOn: result.fullMetadata?.basedOn || '',
-      showWatermark: Boolean(result.fullMetadata?.showWatermark),
-      watermarkText: result.fullMetadata?.watermarkText || '',
-    };
-    setTitleMetadata(nextTitleMetadata);
 
     if (result.sceneTakes && Array.isArray(result.sceneTakes)) {
       setSceneTakes(result.sceneTakes);
@@ -1273,26 +1453,8 @@ export default function App() {
     } catch {}
 
     setIsSaved(false);
-    setSyncStatus(authToken ? 'saving' : 'local-only');
+    setSyncStatus(token ? 'saving' : 'local-only');
     setIsDashboardOpen(false);
-
-    // 3. Register imported project row on the backend so initial autosave owns and persists it cleanly
-    const token = authToken || localStorage.getItem('openscript_auth_token');
-    if (token) {
-      try {
-        await fetch('/api/v1/projects', {
-          method: 'POST',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-            id: newProj.id,
-            name: resolvedTitle,
-            description: `Imported screenplay (${result.sourceApp || 'file'})`,
-          }),
-        });
-      } catch (err) {
-        console.warn('Imported project registration deferred to autosave retry:', err);
-      }
-    }
   };
 
   const [currentUserRole, setCurrentUserRole] = useState<CollaboratorRole>(() => {
@@ -1503,38 +1665,44 @@ export default function App() {
 
   // 0. Auto-sync authenticated profile from backend
   useEffect(() => {
-    if (authToken) {
-      fetch('/api/v1/auth/me', {
-        headers: { 'Authorization': `Bearer ${authToken}` },
+    if (!authToken || !shouldVerifySessionWithServer(authToken)) return;
+
+    let isCancelled = false;
+    fetch('/api/v1/auth/me', {
+      headers: { 'Authorization': `Bearer ${authToken}` },
+    })
+      .then((r) => {
+        if (isCancelled) return null;
+        if (r.status === 401) {
+          localStorage.removeItem('openscript_auth_token');
+          setAuthToken(null);
+          setIsAuthModalOpen(false);
+          setSyncStatus('local-only');
+          return null;
+        }
+        return r.ok ? r.json() : null;
       })
-        .then((r) => {
-          if (r.status === 401 || r.status === 403) {
-            localStorage.removeItem('openscript_auth_token');
-            setAuthToken(null);
-            setSyncStatus('local-only');
-            return null;
-          }
-          return r.ok ? r.json() : null;
-        })
-        .then((data) => {
-          if (data?.user) {
-            setCurrentUser((prev) => ({
-              ...prev,
-              id: data.user.id,
-              email: data.user.email,
-              displayName: data.user.displayName,
-              role: data.user.role || prev.role,
-              platformRole: data.user.platformRole || prev.platformRole || 'user',
-              status: data.user.status || prev.status || 'active',
-            }));
-            setCurrentUserRole(data.user.role || 'owner');
-            if (data.user.id) {
-              localStorage.setItem('openscript_session_user_id', data.user.id);
-            }
-          }
-        })
-        .catch(() => {});
-    }
+      .then((data) => {
+        if (isCancelled || !data?.user) return;
+        setCurrentUser((prev) => ({
+          ...prev,
+          id: data.user.id,
+          email: data.user.email,
+          displayName: data.user.displayName,
+          role: data.user.role || prev.role,
+          platformRole: data.user.platformRole || prev.platformRole || 'user',
+          status: data.user.status || prev.status || 'active',
+        }));
+        setCurrentUserRole(data.user.role || 'owner');
+        if (data.user.id) {
+          localStorage.setItem('openscript_session_user_id', data.user.id);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
   }, [authToken]);
 
   const handleUpdateDisplayName = async (newName: string) => {
@@ -1580,6 +1748,8 @@ export default function App() {
     localStorage.removeItem('openscript_current_user');
     localStorage.removeItem('openscript_user_role');
     localStorage.removeItem('openscript_session_user_id');
+    localStorage.removeItem(CURRENT_VIEW_STORAGE_KEY);
+    setIsDashboardOpen(false);
     clearSessionWorkspaceCache();
 
     try {
@@ -1624,9 +1794,10 @@ export default function App() {
     });
     setCurrentUserRole('owner');
     setAuthToken(null);
+    setAuthResetToken(null);
+    setIsAuthModalOpen(false);
     setIsSaved(true);
     setSyncStatus('local-only');
-    setIsAuthModalOpen(true);
   };
 
   const handleAuthSuccess = (user: UserProfileData, token: string, isNewUser?: boolean) => {
@@ -1676,11 +1847,14 @@ export default function App() {
       writersRoomRef.current = freshRoom;
       setIsImportedProject(false);
       isImportedProjectRef.current = false;
-      setIsDashboardOpen(true);
+      openDashboardView();
     }
 
     setCurrentUser(user);
     setAuthToken(token);
+    setAuthResetToken(null);
+    setAuthModalMode('login');
+    setIsAuthModalOpen(false);
     setCurrentUserRole(user.role);
     localStorage.setItem('openscript_current_user', JSON.stringify(user));
     localStorage.setItem('openscript_auth_token', token);
@@ -1862,6 +2036,7 @@ export default function App() {
   const [isTrackingRevisions, setIsTrackingRevisions] = useState<boolean>(() => {
     return localStorage.getItem('openscript_tracking_revisions') === 'true';
   });
+  const [showRevisionMarks, setShowRevisionMarks] = useState(() => readRevisionMarksVisibility(localStorage));
   const [activeRevisionColor, setActiveRevisionColor] = useState<RevisionColor>(() => {
     return (localStorage.getItem('openscript_active_rev_color') as RevisionColor) || 'white';
   });
@@ -1953,6 +2128,7 @@ export default function App() {
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);
+  const [collaborativeContentRevision, setCollaborativeContentRevision] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [activeCursorHeading, setActiveCursorHeading] = useState<string>('');
@@ -1960,6 +2136,7 @@ export default function App() {
 
   const revisionNumberRef = useRef(revisionNumber);
   revisionNumberRef.current = revisionNumber;
+  const openProjectRequestRef = useRef(0);
   const isSavedRef = useRef(isSaved);
   isSavedRef.current = isSaved;
   const fountainTextRef = useRef(fountainText);
@@ -2075,6 +2252,10 @@ export default function App() {
     localStorage.setItem('openscript_active_rev_color', activeRevisionColor);
     localStorage.setItem('openscript_revision_number', String(revisionNumber));
   }, [documentId, scriptHtml, fountainText, titleMetadata, isScriptLocked, isTrackingRevisions, activeRevisionColor, revisionNumber]);
+
+  useEffect(() => {
+    writeRevisionMarksVisibility(localStorage, showRevisionMarks);
+  }, [showRevisionMarks]);
 
   // Sync document revision with server when documentId changes
   useEffect(() => {
@@ -2297,6 +2478,12 @@ export default function App() {
                 localStorage.setItem(`openscript_rev_${documentId}`, String(serverRev));
               }
             }
+          }
+        } else if (res.status === 404 && authToken && isMounted) {
+          // If the project was created locally/offline or only the parent row exists, provision the initial document
+          const currentText = stripConflictMarkers(fountainTextRef.current || '');
+          if (currentText.trim().length > 0) {
+            await flushDocumentToServer(documentId);
           }
         }
       } catch (err) {
@@ -2695,7 +2882,9 @@ export default function App() {
     if (activeMode === 'fountain' && newMode !== 'fountain') {
       const generatedHtml = fountainToHtml(fountainText);
       setScriptHtml(generatedHtml);
-      if (editorInstance) {
+      if (ydoc && collabProvider) {
+        setCollaborativeContentRevision((revision) => revision + 1);
+      } else if (editorInstance && !editorInstance.isDestroyed) {
         editorInstance.commands.setContent(generatedHtml);
       }
     }
@@ -3229,18 +3418,26 @@ export default function App() {
   }, []);
 
   const scrollToScene = (index: number) => {
+    if (index < 0) return;
     if (activeMode !== 'screenplay') {
       setActiveMode('screenplay');
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
-    setTimeout(() => {
+    let attempts = 0;
+    const tryScroll = () => {
       const elements = document.querySelectorAll('.script-scene-heading');
       if (elements[index]) {
         elements[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
       }
-    }, 100);
+      if (attempts < 10) {
+        attempts++;
+        setTimeout(tryScroll, 60);
+      }
+    };
+    setTimeout(tryScroll, 80);
   };
 
   const currentRevDraft = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === activeRevisionColor) || PRODUCTION_REVISION_SEQUENCE[0];
@@ -3321,7 +3518,7 @@ export default function App() {
           <AuthModal
             isOpen={true}
             isCompulsory={true}
-            onClose={() => {}}
+            onClose={() => setIsAuthModalOpen(false)}
             onAuthSuccess={handleAuthSuccess}
             defaultMode={authModalMode}
             initialResetToken={authResetToken}
@@ -3436,6 +3633,14 @@ export default function App() {
     );
   }
 
+  const shouldMountEditor = shouldMountScreenplayEditor({
+    isScreenplayMode: activeMode === 'screenplay',
+    isAuthenticated: Boolean(authToken),
+    hasDocumentId: Boolean(documentId),
+    hasYdoc: Boolean(ydoc),
+    hasCollabProvider: Boolean(collabProvider),
+  });
+
   return (
     <div className="flex flex-col h-screen bg-[#0c0d0e] text-[#e5e5e5] overflow-hidden font-sans">
       {maintenanceNoticeBar}
@@ -3541,14 +3746,6 @@ export default function App() {
             />
           </div>
 
-          {/* Sidebar Footer Scene & Word Stats */}
-          <div className="p-3 border-t border-[#1c1e24] text-[11px] text-gray-400 flex items-center justify-between font-mono">
-            <span className="text-gray-300 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-              <span>{scenes.length} {scenes.length === 1 ? 'Scene' : 'Scenes'}</span>
-            </span>
-            <span className="text-gray-500">{metrics.words} words</span>
-          </div>
         </div>
       </aside>
 
@@ -3559,9 +3756,11 @@ export default function App() {
         className="flex-1 flex flex-col bg-[#111215] overflow-hidden"
       >
         {/* Top Header Bar */}
-        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out z-40 shrink-0 overflow-hidden w-full max-w-full ${
+        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out shrink-0 w-full max-w-full ${
+          isRevisionMenuOpen || isMobileMenuOpen ? 'z-50' : 'z-40'
+        } ${
           !focusMode && isHeaderVisible
-            ? 'h-14 translate-y-0 opacity-100 shadow-xl'
+            ? 'h-14 translate-y-0 opacity-100 shadow-xl overflow-visible'
             : 'h-0 -translate-y-full opacity-0 pointer-events-none border-transparent overflow-hidden'
         }`}>
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
@@ -3578,7 +3777,7 @@ export default function App() {
             <button
               onClick={() => {
                 saveCurrentProject();
-                setIsDashboardOpen(true);
+                openDashboardView();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
               title="Open Project Dashboard (switch or create scripts)"
@@ -3655,9 +3854,16 @@ export default function App() {
               {/* 2. Production Revision & Lock Cluster */}
               <div className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
                 {/* Revision Draft Dropdown */}
-                <div className="relative">
+                <div className="relative" ref={revisionMenuRef}>
                   <button
-                    onClick={() => setIsRevisionMenuOpen(!isRevisionMenuOpen)}
+                    type="button"
+                    data-testid="revision-menu-trigger"
+                    aria-haspopup="menu"
+                    aria-expanded={isRevisionMenuOpen}
+                    onClick={() => {
+                      setIsRevisionMenuOpen((prev) => !prev);
+                      setIsMobileMenuOpen(false);
+                    }}
                     className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono transition-colors"
                     title="Select Revision Draft Color"
                   >
@@ -3670,13 +3876,25 @@ export default function App() {
                   </button>
 
                   {isRevisionMenuOpen && (
-                    <div className="absolute right-0 mt-1 w-56 bg-[#16181f] border border-[#2b2f3a] rounded-xl shadow-2xl p-1.5 z-50">
+                    <div
+                      role="menu"
+                      data-testid="revision-draft-menu"
+                      className="absolute right-0 top-full mt-2 w-56 bg-[#16181f] border border-[#2b2f3a] rounded-xl shadow-2xl p-1.5 z-[60]"
+                    >
                       <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
                         Production Revision Sequence
                       </div>
+                      <ShowRevisionMarksToggle
+                        menuItem
+                        visible={showRevisionMarks}
+                        onChange={setShowRevisionMarks}
+                      />
+                      <div className="h-px bg-[#242835] my-1" />
                       {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
                         <button
                           key={rev.color}
+                          type="button"
+                          role="menuitem"
                           onClick={() => handleSelectRevision(rev)}
                           className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-left transition-colors ${
                             activeRevisionColor === rev.color
@@ -3798,7 +4016,16 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                ref={mobileMenuToggleRef}
+                type="button"
+                aria-expanded={isMobileMenuOpen}
+                onClick={() => {
+                  setIsMobileMenuOpen((prev) => {
+                    const next = !prev;
+                    if (!next) setIsRevisionMenuOpen(false);
+                    return next;
+                  });
+                }}
                 className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
                   isMobileMenuOpen 
                     ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' 
@@ -3845,11 +4072,19 @@ export default function App() {
 
         {/* Mobile Studio Tools Drawer (Slide-down from header on phones/tablets) */}
         {isMobileMenuOpen && !focusMode && (
-          <div className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-30 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl">
+          <div
+            ref={mobileMenuRef}
+            data-testid="mobile-studio-drawer"
+            className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-50 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl"
+          >
             <div className="flex items-center justify-between text-xs font-mono text-gray-300">
               <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Studio Tools</span>
               <button
-                onClick={() => setIsMobileMenuOpen(false)}
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsRevisionMenuOpen(false);
+                }}
                 className="text-gray-500 hover:text-white p-0.5"
               >
                 <X className="w-4 h-4" />
@@ -3897,6 +4132,11 @@ export default function App() {
                 <span>Track Edits</span>
               </button>
 
+              <ShowRevisionMarksToggle
+                visible={showRevisionMarks}
+                onChange={setShowRevisionMarks}
+              />
+
               {/* Typewriter Scrolling */}
               <button
                 onClick={() => setIsTypewriterMode(!isTypewriterMode)}
@@ -3918,6 +4158,32 @@ export default function App() {
                 <span>Distraction-Free Fullscreen</span>
               </button>
             </div>
+
+            {isRevisionMenuOpen && (
+              <div className="bg-[#16181f] border border-[#2b2f3a] rounded-xl p-1.5 space-y-1">
+                <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
+                  Production Revision Sequence
+                </div>
+                {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
+                  <button
+                    key={rev.color}
+                    type="button"
+                    onClick={() => handleSelectRevision(rev)}
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-mono text-left transition-colors ${
+                      activeRevisionColor === rev.color
+                        ? 'bg-amber-500/20 text-amber-300 font-semibold'
+                        : 'text-gray-300 hover:bg-[#21242d]'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
+                      style={{ backgroundColor: rev.hex }}
+                    />
+                    <span className="truncate">{rev.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Quick Actions Row */}
             <div className="grid grid-cols-4 gap-2 pt-1 border-t border-[#1f2330]">
@@ -4003,11 +4269,20 @@ export default function App() {
             </button>
           )}
 
-          {activeMode === 'screenplay' && (
+          {activeMode === 'screenplay' && !shouldMountEditor && authToken && documentId && (
+            <div role="status" className="w-full max-w-[8.5in] min-h-[50vh] flex flex-col items-center justify-center gap-3 text-sm font-mono text-gray-400">
+              <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+              <span>Preparing collaborative screenplay…</span>
+            </div>
+          )}
+
+          {activeMode === 'screenplay' && shouldMountEditor && (
             <ScreenplayEditor
+              zoomHost={zoomHost}
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
+              collaborativeContentRevision={collaborativeContentRevision}
               ydoc={ydoc}
               collabProvider={collabProvider}
               currentUser={{
@@ -4020,6 +4295,7 @@ export default function App() {
               onEditorReady={(editor) => setEditorInstance(editor)}
               metadata={titleMetadata}
               isTrackingRevisions={isTrackingRevisions}
+              showRevisionMarks={showRevisionMarks}
               activeRevisionColor={activeRevisionColor}
               isScriptLocked={isScriptLocked}
               isTypewriterMode={isTypewriterMode}
@@ -4084,7 +4360,14 @@ export default function App() {
           )}
 
           {activeMode === 'reports' && (
-            <ProductionReports contentHtml={scriptHtml} />
+            <ProductionReports
+              contentHtml={scriptHtml}
+              onNavigateToScene={(sceneNum) => {
+                if (sceneNum > 0) {
+                  scrollToScene(sceneNum - 1);
+                }
+              }}
+            />
           )}
 
           {activeMode === 'writers-room' && (
@@ -4112,6 +4395,7 @@ export default function App() {
         {/* Studio Status Bar (Lovable-calibrated metrics footer) */}
         {!focusMode && (
           <footer className="no-print h-8 shrink-0 border-t border-[#1c1e24] bg-[#0c0d0f] px-3 sm:px-4 flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-gray-400 select-none overflow-x-auto scrollbar-none">
+          {activeMode === 'screenplay' && <div className="shrink-0 mr-3" ref={setZoomHost} />}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="text-gray-200 font-semibold whitespace-nowrap">Page {currentPage} of {documentTotalPages || metrics.estimatedPages}</span>
             <span className="text-gray-600">·</span>

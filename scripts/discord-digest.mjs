@@ -49,7 +49,24 @@ export function formatIstTimestamp(isoString = new Date().toISOString()) {
     minute: '2-digit',
     hour12: true,
   });
-  return `${istFormatter.format(date)} IST (${date.toISOString()})`;
+  return `${istFormatter.format(date)} IST`;
+}
+
+function formatPersonLink(user, userMap = new Map()) {
+  const login = typeof user === 'string' ? user : user?.login;
+  if (!login) return 'unknown';
+  const discordId = userMap.get(String(login).toLowerCase());
+  const profileUrl = `https://github.com/${encodeURIComponent(login)}`;
+  return discordId ? `<@${discordId}> ([@${login}](${profileUrl}))` : `[@${login}](${profileUrl})`;
+}
+
+function buildAuthorHeader(user) {
+  if (!user?.login) return undefined;
+  return {
+    name: `@${user.login}`,
+    url: user.html_url || `https://github.com/${encodeURIComponent(user.login)}`,
+    ...(user.avatar_url ? { icon_url: user.avatar_url } : {}),
+  };
 }
 
 function truncateText(text, maxLen) {
@@ -307,6 +324,45 @@ export function buildDevOpsFailureEmbed({
   };
 }
 
+export function buildPrActionComponents(pr = {}, { disabled = false, includeApprove = true } = {}) {
+  if (!pr?.number || (!disabled && ((pr.state || 'open') !== 'open' || pr.draft))) return [];
+  const prNum = pr.number;
+  const isRelease = String(pr.base?.ref || '').toLowerCase() === 'release';
+  const buttons = [];
+  if (includeApprove) {
+    buttons.push({
+      type: 2,
+      style: 2,
+      label: 'Approve',
+      emoji: { name: '✅' },
+      custom_id: `pr_approve:${prNum}`,
+      ...(disabled ? { disabled: true } : {}),
+    });
+  }
+  buttons.push(
+    {
+      type: 2,
+      style: isRelease ? 4 : 3,
+      label: isRelease ? 'Merge to release' : 'Merge',
+      emoji: { name: isRelease ? '⚠️' : '🚀' },
+      custom_id: `pr_merge:${prNum}:merge`,
+      ...(disabled ? { disabled: true } : {}),
+    },
+    {
+      type: 2,
+      style: 1,
+      label: 'Squash & Merge',
+      emoji: { name: '🧹' },
+      custom_id: `pr_merge:${prNum}:squash`,
+      ...(disabled ? { disabled: true } : {}),
+    }
+  );
+  if (pr.html_url) {
+    buttons.push({ type: 2, style: 5, label: 'View PR', url: pr.html_url });
+  }
+  return [{ type: 1, components: buttons }];
+}
+
 export function buildCuratedPrEventEmbed({
   repo = 'Gouravsiddoju/OpenScript',
   eventName = 'pull_request',
@@ -320,13 +376,14 @@ export function buildCuratedPrEventEmbed({
 
   const headRef = pr.head?.ref || '?';
   const baseRef = pr.base?.ref || 'dev';
-  const author = formatGithubPerson(pr.user?.login, userMap);
+  const author = formatPersonLink(pr.user, userMap);
+  const prAuthorHeader = buildAuthorHeader(pr.user);
   const diffStats =
     pr.changed_files !== undefined
       ? `${pr.changed_files} files (+${pr.additions || 0} / -${pr.deletions || 0})`
       : 'n/a';
   const reviewers = (pr.requested_reviewers || [])
-    .map((r) => formatGithubPerson(r.login, userMap))
+    .map((r) => formatPersonLink(r, userMap))
     .join(', ');
 
   if (eventName === 'pull_request') {
@@ -334,18 +391,28 @@ export function buildCuratedPrEventEmbed({
       return null; // Suppress noisy draft PR alerts until ready_for_review
     }
     if (action === 'closed' && pr.merged) {
+      const mergedBy =
+        pr.merged_by?.login && pr.merged_by.login.toLowerCase() !== pr.user?.login?.toLowerCase()
+          ? formatPersonLink(pr.merged_by, userMap)
+          : null;
+      const fields = [
+        { name: 'Branch', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
+        { name: 'Author', value: author, inline: true },
+        { name: 'Diff', value: diffStats, inline: true },
+      ];
+      if (mergedBy) {
+        fields.push({ name: 'Merged By', value: mergedBy, inline: true });
+      }
       return {
         shouldPingMaintainers: false,
         embed: {
+          ...(prAuthorHeader ? { author: prAuthorHeader } : {}),
           title: `✅ [${repo}] PR #${pr.number} Merged into \`${baseRef}\``,
           description: `**${pr.title}**`,
           url: pr.html_url,
           color: EMBED_COLOR_GREEN,
-          fields: [
-            { name: 'Branch', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
-            { name: 'Author', value: author, inline: true },
-            { name: 'Diff', value: diffStats, inline: true },
-          ],
+          fields,
+          timestamp,
           footer: { text: `Merged · ${formatIstTimestamp(timestamp)}` },
         },
       };
@@ -362,11 +429,14 @@ export function buildCuratedPrEventEmbed({
       }
       return {
         shouldPingMaintainers: true,
+        components: buildPrActionComponents(pr),
         embed: {
+          ...(prAuthorHeader ? { author: prAuthorHeader } : {}),
           title: `🔀 [${repo}] ${label} #${pr.number}: ${pr.title}`,
           url: pr.html_url,
           color: EMBED_COLOR_AMBER,
           fields,
+          timestamp,
           footer: { text: `PR Review · ${formatIstTimestamp(timestamp)}` },
         },
       };
@@ -376,25 +446,50 @@ export function buildCuratedPrEventEmbed({
 
   if (eventName === 'pull_request_review' && action === 'submitted' && review) {
     const state = String(review.state || '').toLowerCase();
-    if (state === 'commented' && !String(review.body || '').trim()) {
+    const reviewerLogin = String(review.user?.login || '').toLowerCase();
+    const reviewBody = String(review.body || '');
+    // Friday posts its own consolidated verdict + inline findings directly to #openscript-prs.
+    if (reviewerLogin === 'github-actions[bot]' && reviewBody.includes('Friday AI review findings')) {
       return null;
     }
-    const reviewer = formatGithubPerson(review.user?.login, userMap);
-    const stateBadge =
-      state === 'approved' ? '✅ Approved' : state === 'changes_requested' ? '🔴 Changes Requested' : '💬 Review Comment';
-    const color =
-      state === 'approved' ? EMBED_COLOR_GREEN : state === 'changes_requested' ? EMBED_COLOR_RED : EMBED_COLOR_INFO;
+    if (state === 'commented' && !reviewBody.trim()) {
+      return null;
+    }
+    const reviewer = formatPersonLink(review.user, userMap);
+    const reviewAuthorHeader = buildAuthorHeader(review.user) || prAuthorHeader;
+    const isApproved = state === 'approved';
+    const isOpen = (pr.state || 'open') === 'open';
+    const stateTitle = isApproved
+      ? `✅ Ready to Merge · PR #${pr.number} Approved`
+      : state === 'changes_requested'
+        ? `🔴 Changes Requested · PR #${pr.number}`
+        : `💬 Review Comment · PR #${pr.number}`;
+    const color = isApproved ? EMBED_COLOR_GREEN : state === 'changes_requested' ? EMBED_COLOR_RED : EMBED_COLOR_INFO;
+    const components = !isOpen
+      ? []
+      : isApproved
+        ? buildPrActionComponents({ ...pr, state: 'open' }, { includeApprove: false })
+        : pr.html_url
+          ? [{ type: 1, components: [{ type: 2, style: 5, label: 'View PR', url: pr.html_url }] }]
+          : [];
+    const descriptionParts = [`**${pr.title || 'Pull Request'}**`];
+    if (reviewBody.trim()) descriptionParts.push(truncateText(reviewBody.trim(), 500));
+
     return {
       shouldPingMaintainers: false,
+      components,
       embed: {
-        title: `${stateBadge} on PR #${pr.number}: ${pr.title}`,
-        description: review.body ? truncateText(review.body, 500) : undefined,
+        ...(reviewAuthorHeader ? { author: reviewAuthorHeader } : {}),
+        title: stateTitle,
+        description: descriptionParts.join('\n\n'),
         url: review.html_url || pr.html_url,
         color,
         fields: [
           { name: 'Reviewer', value: reviewer, inline: true },
-          { name: 'Target', value: `\`${baseRef}\``, inline: true },
+          { name: 'Author', value: author, inline: true },
+          { name: 'Target', value: `\`${headRef}\` → \`${baseRef}\``, inline: true },
         ],
+        timestamp,
         footer: { text: `Review · ${formatIstTimestamp(timestamp)}` },
       },
     };
@@ -708,11 +803,17 @@ async function fetchFailedStepLogSnippet(repo, jobId, token) {
   }
 }
 
-async function postDiscordWebhook(webhookUrl, embeds, { content, threadName } = {}) {
+async function postDiscordWebhook(webhookUrl, embeds, { content, threadName, components } = {}) {
   if (!webhookUrl) return { skipped: true };
-  const targetUrl = threadName && process.env.DISCORD_BOT_TOKEN ? `${webhookUrl}?wait=true` : webhookUrl;
+  const params = [];
+  if (threadName && process.env.DISCORD_BOT_TOKEN) params.push('wait=true');
+  if (components?.length) params.push('with_components=true');
+  const targetUrl = params.length
+    ? `${webhookUrl}${webhookUrl.includes('?') ? '&' : '?'}${params.join('&')}`
+    : webhookUrl;
   const body = { embeds };
   if (content) body.content = content;
+  if (components?.length) body.components = components;
 
   const res = await fetch(targetUrl, {
     method: 'POST',
@@ -995,7 +1096,11 @@ export async function main(argv = process.argv.slice(2)) {
       payload.action === 'opened' || payload.action === 'ready_for_review'
         ? `PR #${payload.pull_request?.number} · ${payload.pull_request?.title}`
         : undefined;
-    await postDiscordWebhook(prsWebhook, [built.embed], { content, threadName });
+    await postDiscordWebhook(prsWebhook, [built.embed], {
+      content,
+      threadName,
+      components: built.components,
+    });
     console.log(`[discord-digest] Sent curated PR notification for #${payload.pull_request?.number}.`);
     return { dryRun: false };
   }

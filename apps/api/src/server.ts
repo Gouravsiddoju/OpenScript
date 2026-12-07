@@ -123,19 +123,29 @@ export function buildServer() {
       response: {
         200: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             status: { type: 'string' },
             service: { type: 'string' },
+            storage: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                status: { type: 'string', enum: ['connected', 'local'] },
+              },
+              required: ['status'],
+            },
             timestamp: { type: 'string' },
           },
         },
       },
     },
   }, async () => {
+    const storageStatus = CloudStorageService.getStatus();
     return {
       status: 'ok',
       service: 'openscript-api',
-      storage: CloudStorageService.getStatus(),
+      storage: { status: storageStatus.configured ? 'connected' : 'local' },
       timestamp: new Date().toISOString(),
     };
   });

@@ -14,6 +14,7 @@ const SCREENPLAY_NODE_TYPES = new Set([
   'parenthetical',
   'transition',
   'shot',
+  'dualDialogue',
 ]);
 
 let activeCollabServer: Server | null = null;
@@ -36,9 +37,34 @@ export function getCollabTelemetry() {
   };
 }
 
+const COMMON_SCREENPLAY_ATTRIBUTES = ['revisionMark', 'revisionColor', 'pageBreak', 'actBreak'] as const;
+
+function applyCanonicalBlockAttributes(element: Y.XmlElement, rawBlock: any): void {
+  const attrs = rawBlock?.attrs || {};
+  for (const name of COMMON_SCREENPLAY_ATTRIBUTES) {
+    const value = attrs[name] ?? rawBlock?.[name];
+    if (value !== undefined && value !== null) element.setAttribute(name, value);
+  }
+  const sceneNumber = attrs.sceneNumber ?? rawBlock?.sceneNumber;
+  if (sceneNumber !== undefined && sceneNumber !== null) {
+    element.setAttribute('sceneNumber', String(sceneNumber));
+  }
+}
+
+function createTextBlockElement(type: string, text: unknown, rawBlock: any): Y.XmlElement {
+  const element = new Y.XmlElement(type);
+  applyCanonicalBlockAttributes(element, rawBlock);
+  if (typeof text === 'string' && text.length > 0) {
+    const textNode = new Y.XmlText();
+    textNode.insert(0, text);
+    element.insert(0, [textNode]);
+  }
+  return element;
+}
+
 /**
- * Populates an empty server Y.Doc `default` XmlFragment deterministically from
- * canonical REST `contentJson.content` blocks when `yjsState` does not exist yet,
+ * Populates an empty server Y.Doc default XmlFragment deterministically from
+ * canonical REST contentJson.content blocks when yjsState does not exist yet,
  * preventing concurrent clients from racing to seed the initial script.
  */
 export function seedYdocFromCanonicalContent(ydoc: Y.Doc, content: unknown[]): boolean {
@@ -48,21 +74,44 @@ export function seedYdocFromCanonicalContent(ydoc: Y.Doc, content: unknown[]): b
 
   ydoc.transact(() => {
     const elements = content.map((rawBlock: any) => {
+      const dualDialogue = rawBlock?.dualDialogue;
+      const hasDualDialogue =
+        dualDialogue &&
+        typeof dualDialogue === 'object' &&
+        typeof dualDialogue.leftCharacter === 'string' &&
+        typeof dualDialogue.leftDialogue === 'string' &&
+        typeof dualDialogue.rightCharacter === 'string' &&
+        typeof dualDialogue.rightDialogue === 'string';
+      const requestedType = typeof rawBlock?.type === 'string' ? rawBlock.type : '';
       const nodeType =
-        typeof rawBlock?.type === 'string' && SCREENPLAY_NODE_TYPES.has(rawBlock.type)
-          ? rawBlock.type
-          : 'action';
-      const el = new Y.XmlElement(nodeType);
-      if (rawBlock?.attrs?.sceneNumber != null) {
-        el.setAttribute('sceneNumber', String(rawBlock.attrs.sceneNumber));
+        requestedType === 'dualDialogue'
+          ? (hasDualDialogue ? 'dualDialogue' : 'action')
+          : SCREENPLAY_NODE_TYPES.has(requestedType)
+            ? requestedType
+            : 'action';
+
+      const element = new Y.XmlElement(nodeType);
+      applyCanonicalBlockAttributes(element, rawBlock);
+
+      if (nodeType === 'dualDialogue') {
+        const nestedBlocks = [
+          ['character', dualDialogue.leftCharacter],
+          ['dialogue', dualDialogue.leftDialogue],
+          ['character', dualDialogue.rightCharacter],
+          ['dialogue', dualDialogue.rightDialogue],
+        ] as const;
+        nestedBlocks.forEach(([type, text], index) => {
+          element.insert(index, [createTextBlockElement(type, text, {})]);
+        });
+      } else {
+        const textContent = typeof rawBlock?.text === 'string' ? rawBlock.text : '';
+        if (textContent.length > 0) {
+          const textNode = new Y.XmlText();
+          textNode.insert(0, textContent);
+          element.insert(0, [textNode]);
+        }
       }
-      const textContent = typeof rawBlock?.text === 'string' ? rawBlock.text : '';
-      if (textContent.length > 0) {
-        const textNode = new Y.XmlText();
-        textNode.insert(0, textContent);
-        el.insert(0, [textNode]);
-      }
-      return el;
+      return element;
     });
     fragment.insert(0, elements);
   });

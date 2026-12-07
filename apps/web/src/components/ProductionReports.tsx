@@ -4,6 +4,7 @@ import { Users, MapPin, Film, Clock, BarChart3, Calendar, PieChart, Download, La
 
 interface ProductionReportsProps {
   contentHtml: string;
+  onNavigateToScene?: (sceneNumber: number) => void;
 }
 
 export interface SceneHeadingReportItem {
@@ -339,7 +340,7 @@ export function computeProductionReportData(contentHtml: string): ProductionRepo
   };
 }
 
-export const ProductionReports: React.FC<ProductionReportsProps> = ({ contentHtml }) => {
+export const ProductionReports: React.FC<ProductionReportsProps> = ({ contentHtml, onNavigateToScene }) => {
   const [activeReportTab, setActiveReportTab] = useState<'cast' | 'locations' | 'dood' | 'pacing'>('cast');
   const [doodGrouping, setDoodGrouping] = useState<DoodGroupingMode>('scenes');
   const [inspectedColumnKey, setInspectedColumnKey] = useState<string | null>(null);
@@ -491,18 +492,22 @@ export const ProductionReports: React.FC<ProductionReportsProps> = ({ contentHtm
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {scenes.map((s) => (
-                      <span
+                      <button
                         key={s.id}
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                        type="button"
+                        onClick={() => onNavigateToScene?.(s.id)}
+                        title={s.text}
+                        aria-label={`Navigate to Scene ${s.id}: ${s.text}`}
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded border cursor-pointer transition-all hover:brightness-125 hover:scale-105 active:scale-95 ${
                           s.setting === 'INT'
-                            ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            ? 'bg-blue-500/10 text-blue-400 border-blue-500/20 hover:bg-blue-500/20 hover:border-blue-400/40'
                             : s.setting === 'EXT'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-400/40'
+                            : 'bg-purple-500/10 text-purple-400 border-purple-500/20 hover:bg-purple-500/20 hover:border-purple-400/40'
                         }`}
                       >
                         #{s.id} {s.setting}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>
