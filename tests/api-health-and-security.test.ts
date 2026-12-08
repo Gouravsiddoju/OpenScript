@@ -156,6 +156,43 @@ describe('Backend API: Health Checks, Discovery & Security Headers', () => {
     });
   });
 
+  describe('Content Security Policy Headers (NODE_ENV=test)', () => {
+    beforeEach(async () => {
+      server = await createServer({ NODE_ENV: 'test' });
+    });
+
+    it('enforces restrictive CSP on JSON API responses', async () => {
+      const res = await server.inject({
+        method: 'GET',
+        url: '/api/v1/health',
+      });
+
+      expect(res.statusCode).toBe(200);
+      const csp = res.headers['content-security-policy'];
+      expect(csp).toBeDefined();
+      expect(csp).toContain("default-src 'none'");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).toContain("base-uri 'none'");
+      expect(csp).toContain("form-action 'none'");
+    });
+
+    it('allows Swagger UI to function with appropriate CSP', async () => {
+      const res = await server.inject({
+        method: 'GET',
+        url: '/docs/',
+      });
+
+      expect(res.statusCode).toBe(200);
+      const csp = res.headers['content-security-policy'];
+      expect(csp).toBeDefined();
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("script-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
+      expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
+      expect(csp).toContain("frame-ancestors 'none'");
+    });
+  });
+
   describe('Documentation enablement: NODE_ENV=development', () => {
     beforeEach(async () => {
       server = await createServer({ NODE_ENV: 'development' });
