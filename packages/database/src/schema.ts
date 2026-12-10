@@ -237,3 +237,17 @@ export const collaborationAuditLogs = pgTable('collaboration_audit_logs', {
 }, (table) => ({
   docCreatedIdx: index('collab_audit_doc_created_idx').on(table.documentId, table.createdAt),
 }));
+
+export const sceneLeases = pgTable('scene_leases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  documentId: uuid('document_id').references(() => documents.id, { onDelete: 'cascade' }).notNull(),
+  sceneId: uuid('scene_id').notNull(),
+  holderUserId: uuid('holder_user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  holderDisplayName: text('holder_display_name'),
+  leaseTokenHash: text('lease_token_hash').notNull(),
+  acquiredAt: timestamp('acquired_at').defaultNow().notNull(),
+  lastRenewedAt: timestamp('last_renewed_at').defaultNow().notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+}, (table) => ({
+  docSceneUnique: uniqueIndex('scene_lease_doc_scene_unique_idx').on(table.documentId, table.sceneId),
+}));

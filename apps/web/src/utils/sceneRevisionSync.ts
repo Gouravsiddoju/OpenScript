@@ -177,6 +177,9 @@ export function applySceneBlocksAtomically(
 
   const nodes = canonicalBlocksToProseMirrorNodes(editor.state.schema, sceneId, replacementBlocks);
   const tr = editor.state.tr.replaceWith(range.from, range.to, nodes);
+  if (typeof tr.setMeta === 'function') {
+    tr.setMeta('scene-revision-sync', true);
+  }
   editor.view.dispatch(tr);
   return true;
 }

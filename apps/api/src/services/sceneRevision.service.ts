@@ -19,6 +19,7 @@ import {
   isValidSceneUuid,
 } from '@openscript/screenplay-schema';
 import { ResilientStore, memStore } from './store.service';
+import { SceneLeaseService } from './sceneLease.service';
 
 export class ServiceError extends Error {
   constructor(
@@ -131,6 +132,9 @@ export class SceneRevisionService {
           memDoc.collabModeVersion = nextVersion;
           memDoc.updatedAt = now;
         }
+        if (mode === 'revisions') {
+          await SceneLeaseService.revokeAllLeases(documentId);
+        }
         return {
           documentId,
           mode: updated.collabMode as CollabMode,
@@ -161,6 +165,9 @@ export class SceneRevisionService {
       metadataJson: { from: prevMode, to: mode, modeVersion: memDoc.collabModeVersion },
       createdAt: now,
     });
+    if (mode === 'revisions') {
+      await SceneLeaseService.revokeAllLeases(documentId);
+    }
     return {
       documentId,
       mode: memDoc.collabMode,

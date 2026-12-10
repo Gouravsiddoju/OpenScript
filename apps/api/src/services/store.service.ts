@@ -19,6 +19,7 @@ import {
   sceneVersions,
   scenePromotionOperations,
   collaborationAuditLogs,
+  sceneLeases,
 } from '@openscript/database';
 import { eq, and, ne, desc, asc, gt, gte, count } from 'drizzle-orm';
 import {
@@ -237,6 +238,7 @@ class MemoryStore {
   sceneVersions = new Map<string, any>();
   scenePromotionOperations = new Map<string, any>();
   collaborationAuditLogs: any[] = [];
+  sceneLeases = new Map<string, any>();
 
   constructor() {
     // Clean production store: no dummy demo seed users or mock collaborators
@@ -1393,6 +1395,20 @@ export class ResilientStore {
         )
       `;
       await queryClient`CREATE INDEX IF NOT EXISTS "collab_audit_doc_created_idx" ON "collaboration_audit_logs" ("document_id", "created_at")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "scene_leases" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid NOT NULL,
+          "holder_user_id" uuid REFERENCES "users"("id") ON DELETE CASCADE NOT NULL,
+          "holder_display_name" text,
+          "lease_token_hash" text NOT NULL,
+          "acquired_at" timestamp DEFAULT now() NOT NULL,
+          "last_renewed_at" timestamp DEFAULT now() NOT NULL,
+          "expires_at" timestamp NOT NULL
+        )
+      `;
+      await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "scene_lease_doc_scene_unique_idx" ON "scene_leases" ("document_id", "scene_id")`;
       console.log('[Database] PostgreSQL connected and admin/platform schema verified.');
     } catch (err: any) {
       handleDbErr(err);

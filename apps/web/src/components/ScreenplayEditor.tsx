@@ -6,8 +6,9 @@ import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, ScreenplaySceneLeaseGuard, ActiveSceneLockInfo, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
+import { findSceneIdAtPos } from '../utils/sceneRevisionSync';
 import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock, GitBranch } from 'lucide-react';
@@ -560,6 +561,40 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       ScreenplayKeymap,
       ScreenplayUppercase,
       ScreenplaySceneIdentity,
+      ScreenplaySceneLeaseGuard.configure({
+        isEnabled: () => collabModeRef.current === 'live',
+        getCurrentUserId: () => currentUserIdRef.current,
+        getLockForScene: (sceneId: string) => {
+          const provider = collabProviderForLeaseRef.current;
+          if (!provider?.awareness) return null;
+          const now = Date.now();
+          const states = provider.awareness.getStates();
+          const localClientId = provider.awareness.clientID;
+          let found: ActiveSceneLockInfo | null = null;
+          states.forEach((state: any, clientId: number) => {
+            if (found || clientId === localClientId) return;
+            const active = state?.activeScene;
+            if (
+              active &&
+              active.sceneId === sceneId &&
+              active.userId &&
+              active.userId !== currentUserIdRef.current &&
+              typeof active.lastTypedAt === 'number' &&
+              now - active.lastTypedAt < 3000
+            ) {
+              found = {
+                sceneId,
+                holderUserId: active.userId,
+                holderDisplayName: active.displayName || 'Collaborator',
+              };
+            }
+          });
+          return found;
+        },
+        onBlockedEdit: (lock: ActiveSceneLockInfo) => {
+          setBlockedSceneLock(lock);
+        },
+      }),
       ScreenplayVoiceIsolator.configure({ isolatedCharacter }),
     ];
 
@@ -627,6 +662,13 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
   const isRevisionsModeReadOnly = collabMode === 'revisions' && currentUserRole === 'co-writer';
+  const collabModeRef = useRef(collabMode);
+  collabModeRef.current = collabMode;
+  const currentUserIdRef = useRef(currentUser?.id);
+  currentUserIdRef.current = currentUser?.id;
+  const collabProviderForLeaseRef = useRef(collabProvider);
+  collabProviderForLeaseRef.current = collabProvider;
+  const [blockedSceneLock, setBlockedSceneLock] = useState<ActiveSceneLockInfo | null>(null);
   const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole) && !isRevisionsModeReadOnly;
   const offlinePreviewBlocks = useMemo(() => {
     if (!initialContent || typeof DOMParser === 'undefined') return [];
@@ -687,6 +729,17 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             ...awarenessUser,
             isTyping: true,
           });
+          if (collabModeRef.current === 'live' && view?.state?.doc) {
+            const activeSceneId = findSceneIdAtPos(view.state.doc as any, view.state.selection.from);
+            if (activeSceneId) {
+              collabProvider.setAwarenessField('activeScene', {
+                sceneId: activeSceneId,
+                userId: activeUser?.id,
+                displayName: awarenessUser.name,
+                lastTypedAt: Date.now(),
+              });
+            }
+          }
           if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
           typingTimeoutRef.current = setTimeout(() => {
             if (collabProvider?.awareness) {
@@ -1885,6 +1938,40 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               Write / View Takes
             </button>
           )}
+        </div>
+      )}
+
+      {!isFocusMode && blockedSceneLock && collabMode === 'live' && (
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Scene is currently locked by <strong>{blockedSceneLock.holderDisplayName}</strong>.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenCollaborativeTakes && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sid = blockedSceneLock.sceneId;
+                  setBlockedSceneLock(null);
+                  onOpenCollaborativeTakes(sid);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold transition-colors"
+              >
+                Write Separate Take
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBlockedSceneLock(null)}
+              className="p-1 text-gray-400 hover:text-white"
+              aria-label="Dismiss lock notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
