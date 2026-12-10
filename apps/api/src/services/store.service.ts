@@ -14,10 +14,16 @@ import {
   systemSettings,
   emailDeliveryLogs,
   aiUsageLogs,
+  sceneRevisions,
+  sceneSnapshots,
+  sceneVersions,
+  scenePromotionOperations,
+  collaborationAuditLogs,
 } from '@openscript/database';
 import { eq, and, ne, desc, asc, gt, gte, count } from 'drizzle-orm';
 import {
   CanonicalScreenplayDocument,
+  ensureSceneIds,
   PlatformRole,
   UserAccountStatus,
   PlatformRoleSchema,
@@ -164,6 +170,9 @@ export interface InMemDocument {
   contentJson: any;
   yjsState?: string | null;
   revisionNumber: number;
+  canonicalVersion?: number;
+  collabMode?: 'revisions' | 'live';
+  collabModeVersion?: number;
   isLocked: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -223,6 +232,11 @@ class MemoryStore {
   systemSettings = new Map<string, any>();
   emailDeliveryLogs: InMemEmailDeliveryLog[] = [];
   aiUsageLogs: InMemAiUsageLog[] = [];
+  sceneRevisions = new Map<string, any>();
+  sceneSnapshots = new Map<string, any>();
+  sceneVersions = new Map<string, any>();
+  scenePromotionOperations = new Map<string, any>();
+  collaborationAuditLogs: any[] = [];
 
   constructor() {
     // Clean production store: no dummy demo seed users or mock collaborators
@@ -582,6 +596,9 @@ export class ResilientStore {
   ) {
     const now = new Date();
     const resolvedOwnerId = requesterUserId || contentJson?.metadata?.ownerId;
+    const normalizedContentJson = Array.isArray(contentJson?.content)
+      ? { ...contentJson, content: ensureSceneIds(contentJson.content).blocks }
+      : contentJson;
     if (isDbActive()) {
       try {
         // 1. Ensure parent project row exists in PostgreSQL to guarantee foreign key integrity
@@ -619,8 +636,11 @@ export class ResilientStore {
             projectId,
             title,
             schemaVersion: 2,
-            contentJson,
+            contentJson: normalizedContentJson,
             revisionNumber: 1,
+            canonicalVersion: 1,
+            collabMode: 'revisions',
+            collabModeVersion: 1,
             isLocked: false,
           }).returning();
           if (doc) {
@@ -645,7 +665,7 @@ export class ResilientStore {
         const targetRevision = Math.max(existing.revisionNumber || 1, revisionNumber || 1) + 1;
 
         const updateFields: any = {
-          contentJson,
+          contentJson: normalizedContentJson,
           revisionNumber: targetRevision,
           title,
           updatedAt: now,
@@ -704,8 +724,11 @@ export class ResilientStore {
         projectId,
         title,
         schemaVersion: 2,
-        contentJson,
+        contentJson: normalizedContentJson,
         revisionNumber: 1,
+        canonicalVersion: 1,
+        collabMode: 'revisions',
+        collabModeVersion: 1,
         isLocked: false,
         createdAt: now,
         updatedAt: now,
@@ -715,7 +738,7 @@ export class ResilientStore {
     }
 
     const targetRevision = Math.max(existing.revisionNumber || 1, revisionNumber || 1) + 1;
-    existing.contentJson = contentJson;
+    existing.contentJson = normalizedContentJson;
     existing.revisionNumber = targetRevision;
     existing.title = title;
     if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
@@ -1279,6 +1302,97 @@ export class ResilientStore {
           "created_at" timestamp DEFAULT now() NOT NULL
         )
       `;
+      await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "canonical_version" integer DEFAULT 1 NOT NULL`;
+      await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode" text DEFAULT 'revisions' NOT NULL`;
+      await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode_version" integer DEFAULT 1 NOT NULL`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "scene_revisions" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid NOT NULL,
+          "scene_heading" text NOT NULL,
+          "author_id" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "author_display_name" text,
+          "label" text NOT NULL,
+          "description" text,
+          "blocks_json" jsonb NOT NULL,
+          "status" text DEFAULT 'draft' NOT NULL,
+          "base_scene_version" integer NOT NULL,
+          "base_scene_hash" text NOT NULL,
+          "idempotency_key" text,
+          "reviewed_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "review_comment" text,
+          "submitted_at" timestamp,
+          "reviewed_at" timestamp,
+          "promoted_at" timestamp,
+          "created_at" timestamp DEFAULT now() NOT NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE INDEX IF NOT EXISTS "scene_rev_doc_scene_created_idx" ON "scene_revisions" ("document_id", "scene_id", "created_at")`;
+      await queryClient`CREATE INDEX IF NOT EXISTS "scene_rev_doc_status_created_idx" ON "scene_revisions" ("document_id", "status", "created_at")`;
+      await queryClient`CREATE INDEX IF NOT EXISTS "scene_rev_author_created_idx" ON "scene_revisions" ("author_id", "created_at")`;
+      await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "scene_rev_doc_idempotency_idx" ON "scene_revisions" ("document_id", "idempotency_key")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "scene_snapshots" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid NOT NULL,
+          "source_type" text NOT NULL,
+          "source_revision_id" uuid,
+          "canonical_version" integer NOT NULL,
+          "scene_version" integer NOT NULL,
+          "blocks_json" jsonb NOT NULL,
+          "content_hash" text NOT NULL,
+          "created_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE INDEX IF NOT EXISTS "scene_snap_doc_scene_created_idx" ON "scene_snapshots" ("document_id", "scene_id", "created_at")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "scene_versions" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid NOT NULL,
+          "version" integer DEFAULT 1 NOT NULL,
+          "content_hash" text NOT NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "scene_ver_doc_scene_unique_idx" ON "scene_versions" ("document_id", "scene_id")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "scene_promotion_operations" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid NOT NULL,
+          "take_id" uuid,
+          "snapshot_id" uuid,
+          "operation_type" text NOT NULL,
+          "status" text NOT NULL,
+          "expected_scene_version" integer NOT NULL,
+          "result_scene_version" integer,
+          "sync_status" text DEFAULT 'pending' NOT NULL,
+          "idempotency_key" text NOT NULL,
+          "created_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "error_code" text,
+          "created_at" timestamp DEFAULT now() NOT NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "scene_promo_doc_idempotency_idx" ON "scene_promotion_operations" ("document_id", "idempotency_key")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "collaboration_audit_logs" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "scene_id" uuid,
+          "actor_user_id" uuid REFERENCES "users"("id") ON DELETE SET NULL,
+          "action" text NOT NULL,
+          "target_id" uuid,
+          "metadata_json" jsonb,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE INDEX IF NOT EXISTS "collab_audit_doc_created_idx" ON "collaboration_audit_logs" ("document_id", "created_at")`;
       console.log('[Database] PostgreSQL connected and admin/platform schema verified.');
     } catch (err: any) {
       handleDbErr(err);
