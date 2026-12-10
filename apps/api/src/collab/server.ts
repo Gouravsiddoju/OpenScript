@@ -66,6 +66,47 @@ function createTextBlockElement(type: string, text: unknown, rawBlock: any): Y.X
   return element;
 }
 
+function canonicalBlockToYXmlElement(rawBlock: any): Y.XmlElement {
+  const dualDialogue = rawBlock?.dualDialogue;
+  const hasDualDialogue =
+    dualDialogue &&
+    typeof dualDialogue === 'object' &&
+    typeof dualDialogue.leftCharacter === 'string' &&
+    typeof dualDialogue.leftDialogue === 'string' &&
+    typeof dualDialogue.rightCharacter === 'string' &&
+    typeof dualDialogue.rightDialogue === 'string';
+  const requestedType = typeof rawBlock?.type === 'string' ? rawBlock.type : '';
+  const nodeType =
+    requestedType === 'dualDialogue'
+      ? (hasDualDialogue ? 'dualDialogue' : 'action')
+      : SCREENPLAY_NODE_TYPES.has(requestedType)
+        ? requestedType
+        : 'action';
+
+  const element = new Y.XmlElement(nodeType);
+  applyCanonicalBlockAttributes(element, rawBlock);
+
+  if (nodeType === 'dualDialogue') {
+    const nestedBlocks = [
+      ['character', dualDialogue.leftCharacter],
+      ['dialogue', dualDialogue.leftDialogue],
+      ['character', dualDialogue.rightCharacter],
+      ['dialogue', dualDialogue.rightDialogue],
+    ] as const;
+    nestedBlocks.forEach(([type, text], index) => {
+      element.insert(index, [createTextBlockElement(type, text, {})]);
+    });
+  } else {
+    const textContent = typeof rawBlock?.text === 'string' ? rawBlock.text : '';
+    if (textContent.length > 0) {
+      const textNode = new Y.XmlText();
+      textNode.insert(0, textContent);
+      element.insert(0, [textNode]);
+    }
+  }
+  return element;
+}
+
 /**
  * Populates an empty server Y.Doc default XmlFragment deterministically from
  * canonical REST contentJson.content blocks when yjsState does not exist yet,
@@ -77,49 +118,55 @@ export function seedYdocFromCanonicalContent(ydoc: Y.Doc, content: unknown[]): b
   if (fragment.length > 0) return false;
 
   ydoc.transact(() => {
-    const elements = content.map((rawBlock: any) => {
-      const dualDialogue = rawBlock?.dualDialogue;
-      const hasDualDialogue =
-        dualDialogue &&
-        typeof dualDialogue === 'object' &&
-        typeof dualDialogue.leftCharacter === 'string' &&
-        typeof dualDialogue.leftDialogue === 'string' &&
-        typeof dualDialogue.rightCharacter === 'string' &&
-        typeof dualDialogue.rightDialogue === 'string';
-      const requestedType = typeof rawBlock?.type === 'string' ? rawBlock.type : '';
-      const nodeType =
-        requestedType === 'dualDialogue'
-          ? (hasDualDialogue ? 'dualDialogue' : 'action')
-          : SCREENPLAY_NODE_TYPES.has(requestedType)
-            ? requestedType
-            : 'action';
-
-      const element = new Y.XmlElement(nodeType);
-      applyCanonicalBlockAttributes(element, rawBlock);
-
-      if (nodeType === 'dualDialogue') {
-        const nestedBlocks = [
-          ['character', dualDialogue.leftCharacter],
-          ['dialogue', dualDialogue.leftDialogue],
-          ['character', dualDialogue.rightCharacter],
-          ['dialogue', dualDialogue.rightDialogue],
-        ] as const;
-        nestedBlocks.forEach(([type, text], index) => {
-          element.insert(index, [createTextBlockElement(type, text, {})]);
-        });
-      } else {
-        const textContent = typeof rawBlock?.text === 'string' ? rawBlock.text : '';
-        if (textContent.length > 0) {
-          const textNode = new Y.XmlText();
-          textNode.insert(0, textContent);
-          element.insert(0, [textNode]);
-        }
-      }
-      return element;
-    });
+    const elements = content.map((rawBlock: any) => canonicalBlockToYXmlElement(rawBlock));
     fragment.insert(0, elements);
   });
 
+  return true;
+}
+
+/**
+ * Applies a promoted or rolled-back single-scene replacement directly into an active
+ * Hocuspocus Y.Doc room (if loaded) so connected collaborators stay synchronized immediately.
+ */
+export async function syncSceneBlocksInActiveCollabRoom(
+  documentId: string,
+  sceneId: string,
+  sceneBlocks: unknown[]
+): Promise<boolean> {
+  const srv: any = activeCollabServer;
+  const activeDoc: Y.Doc | undefined = srv?.documents?.get?.(documentId);
+  if (!activeDoc || !Array.isArray(sceneBlocks) || sceneBlocks.length === 0) return false;
+
+  const fragment = activeDoc.getXmlFragment('default');
+  let startIndex = -1;
+  let endIndex = fragment.length;
+
+  for (let i = 0; i < fragment.length; i++) {
+    const item = fragment.get(i);
+    if (item instanceof Y.XmlElement && item.nodeName === 'sceneHeading') {
+      if (startIndex !== -1) {
+        endIndex = i;
+        break;
+      }
+      if (item.getAttribute('sceneId') === sceneId) {
+        startIndex = i;
+      }
+    }
+  }
+
+  if (startIndex === -1) return false;
+
+  activeDoc.transact(() => {
+    fragment.delete(startIndex, endIndex - startIndex);
+    fragment.insert(
+      startIndex,
+      sceneBlocks.map((rawBlock) => canonicalBlockToYXmlElement(rawBlock))
+    );
+  });
+
+  const state = Y.encodeStateAsUpdate(activeDoc);
+  await ResilientStore.saveYjsState(documentId, Buffer.from(state).toString('base64'));
   return true;
 }
 

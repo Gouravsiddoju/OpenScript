@@ -20,6 +20,7 @@ import {
 } from '@openscript/screenplay-schema';
 import { ResilientStore, memStore } from './store.service';
 import { SceneLeaseService } from './sceneLease.service';
+import { syncSceneBlocksInActiveCollabRoom } from '../collab/server';
 
 export class ServiceError extends Error {
   constructor(
@@ -802,6 +803,9 @@ export class SceneRevisionService {
       syncStatus: 'synced',
     };
     memStore.scenePromotionOperations.set(opKey, result);
+    try {
+      await syncSceneBlocksInActiveCollabRoom(take.documentId, take.sceneId, validatedTakeBlocks);
+    } catch {}
     return { ...result, blocks: validatedTakeBlocks };
   }
 
@@ -1041,6 +1045,9 @@ export class SceneRevisionService {
       syncStatus: 'synced',
     };
     memStore.scenePromotionOperations.set(opKey, result);
+    try {
+      await syncSceneBlocksInActiveCollabRoom(documentId, sceneId, restoredBlocks);
+    } catch {}
     return { ...result, blocks: restoredBlocks };
   }
 }
