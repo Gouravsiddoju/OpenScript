@@ -44,6 +44,8 @@ interface WordShareSidebarProps {
   currentUserRole: CollaboratorRole;
   documentTitle: string;
   documentId?: string;
+  collabMode?: 'revisions' | 'live';
+  onChangeCollabMode?: (nextMode: 'revisions' | 'live') => Promise<void> | void;
 }
 
 const ROLE_OPTIONS: { role: CollaboratorRole; label: string; desc: string }[] = [
@@ -64,6 +66,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   currentUserRole,
   documentTitle,
   documentId,
+  collabMode = 'revisions',
+  onChangeCollabMode,
 }) => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<CollaboratorRole>('co-writer');
@@ -277,13 +281,54 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
             </div>
           )}
 
-          {/* Real-time Collaboration Mode Indicator */}
-          <div className="flex items-center justify-between text-xs text-gray-400 py-1 border-b border-[#272b38]/60">
-            <span>Automatically share changes</span>
-            <span className="font-semibold text-emerald-400 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Always
-            </span>
+          {/* Collaboration Mode Selector (Owner-controlled) */}
+          <div className="space-y-1.5 py-2 border-b border-[#272b38]/60">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-300 font-medium">Collaboration Mode</span>
+              <span
+                className={`font-semibold flex items-center gap-1.5 ${
+                  collabMode === 'live' ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    collabMode === 'live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                {collabMode === 'live' ? 'Live Co-Writing' : 'Revisions (Takes)'}
+              </span>
+            </div>
+            <p className="text-[11px] text-gray-500 leading-snug">
+              {collabMode === 'live'
+                ? 'Co-writers can edit unlocked scenes live on the main paper.'
+                : 'Co-writers submit Scene Takes for Owner approval; main script stays protected.'}
+            </p>
+            {isOwner && onChangeCollabMode && (
+              <div className="flex items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => collabMode !== 'revisions' && onChangeCollabMode('revisions')}
+                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
+                    collabMode === 'revisions'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                      : 'bg-[#181a1f] text-gray-400 border-[#272b38] hover:text-white'
+                  }`}
+                >
+                  Revisions (Safe)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => collabMode !== 'live' && onChangeCollabMode('live')}
+                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
+                    collabMode === 'live'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                      : 'bg-[#181a1f] text-gray-400 border-[#272b38] hover:text-white'
+                  }`}
+                >
+                  Live Co-Writing
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Collaborators List (Word-Style Real-Time Presence) */}

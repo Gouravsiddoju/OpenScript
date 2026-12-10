@@ -10,7 +10,7 @@ import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoice
 import { htmlToBlocks } from '../utils/exporter';
 import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
-import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
+import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock, GitBranch } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 // Soft haptic feedback helper for mobile touch interaction (Issue #33)
@@ -82,6 +82,8 @@ interface ScreenplayEditorProps {
   isTypewriterMode?: boolean;
   isolatedCharacter?: string | null;
   currentUserRole?: CollaboratorRole;
+  collabMode?: 'revisions' | 'live';
+  onOpenCollaborativeTakes?: (sceneId?: string) => void;
   notes?: ScriptNote[];
   presencePeers?: LivePresence[];
   onCursorPositionChange?: (info: {
@@ -149,6 +151,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   isTypewriterMode = false,
   isolatedCharacter = null,
   currentUserRole = 'owner',
+  collabMode = 'revisions',
+  onOpenCollaborativeTakes,
   notes = [],
   presencePeers = [],
   onCursorPositionChange,
@@ -622,7 +626,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     return exts;
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
-  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole);
+  const isRevisionsModeReadOnly = collabMode === 'revisions' && currentUserRole === 'co-writer';
+  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole) && !isRevisionsModeReadOnly;
   const offlinePreviewBlocks = useMemo(() => {
     if (!initialContent || typeof DOMParser === 'undefined') return [];
     try {
@@ -1862,6 +1867,24 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       {showOfflinePreview && (
         <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-mono">
           Collaboration is not synced. This cached screenplay preview is read-only and will not modify the shared document.
+        </div>
+      )}
+
+      {!isFocusMode && isRevisionsModeReadOnly && (
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Revisions Mode — Main script is Owner-controlled. Submit edits as Scene Takes for review.</span>
+          </div>
+          {onOpenCollaborativeTakes && (
+            <button
+              type="button"
+              onClick={() => onOpenCollaborativeTakes()}
+              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold shrink-0 transition-colors"
+            >
+              Write / View Takes
+            </button>
+          )}
         </div>
       )}
 
