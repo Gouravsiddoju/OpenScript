@@ -186,6 +186,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       allowPublicSignups: settings.allow_public_signups,
       enableGoogleOauth: settings.enable_google_oauth,
       enableAiCopilot: settings.enable_ai_copilot,
+      comingSoonMode: settings.coming_soon_mode,
       maintenanceBanner: settings.maintenance_banner,
       adminTargets,
     };
@@ -947,6 +948,114 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
   });
 
   // ---- MODULE 4 & 5 (PHASE C): RUNTIME FLAGS, MAINTENANCE & BILLING / AI CONTROLS ----
+  server.get('/api/v1/admin/ops/release-status', {
+    preHandler: [requireAdmin()],
+    schema: {
+      tags: ['Admin'],
+      description: 'Inspect Production release control status and last manual deploy audit record',
+    },
+  }, async () => {
+    const currentEnv = getCurrentEnvName();
+    const isProduction = currentEnv === 'production';
+    const renderHookConfigured = Boolean(process.env.PROD_RENDER_DEPLOY_HOOK_URL?.trim());
+    const cfPagesHookConfigured = Boolean(process.env.PROD_CF_PAGES_DEPLOY_HOOK_URL?.trim());
+    const { logs } = await ResilientStore.listAdminAuditLogs({
+      action: 'admin.ops.deploy_production',
+      limit: 1,
+      offset: 0,
+    });
+    const lastLog = logs[0] || null;
+    return {
+      environment: currentEnv,
+      isProduction,
+      renderHookConfigured,
+      cfPagesHookConfigured,
+      ready: isProduction && (renderHookConfigured || cfPagesHookConfigured),
+      lastDeploy: lastLog
+        ? {
+            timestamp: lastLog.createdAt,
+            actorEmail: lastLog.actorEmail || null,
+            metadata: lastLog.metadataJson || null,
+          }
+        : null,
+    };
+  });
+
+  server.post('/api/v1/admin/ops/deploy-production', {
+    preHandler: [requireAdmin(['super_admin'])],
+    schema: {
+      tags: ['Admin'],
+      description: 'Manually trigger Production Render and Cloudflare Pages deploy hooks (Production Admin only)',
+    },
+  }, async (request, reply) => {
+    const currentEnv = getCurrentEnvName();
+    if (currentEnv !== 'production') {
+      return reply.status(403).send({
+        error: `Production release button is restricted to Production Admin (current env: '${currentEnv}').`,
+        code: 'PRODUCTION_ENV_REQUIRED',
+      });
+    }
+
+    const renderHookUrl = process.env.PROD_RENDER_DEPLOY_HOOK_URL?.trim() || '';
+    const cfPagesHookUrl = process.env.PROD_CF_PAGES_DEPLOY_HOOK_URL?.trim() || '';
+
+    if (!renderHookUrl && !cfPagesHookUrl) {
+      return reply.status(400).send({
+        error: 'No Production deploy hooks configured (set PROD_RENDER_DEPLOY_HOOK_URL and/or PROD_CF_PAGES_DEPLOY_HOOK_URL).',
+        code: 'DEPLOY_HOOKS_NOT_CONFIGURED',
+      });
+    }
+
+    const triggerHook = async (name: string, url: string) => {
+      if (!url) return { configured: false, ok: false, status: null as number | null };
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(url, { method: 'POST', signal: controller.signal });
+        return { configured: true, ok: res.ok, status: res.status };
+      } catch (err: any) {
+        return { configured: true, ok: false, status: null as number | null, error: err?.message || `${name} hook failed` };
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const [renderResult, cfPagesResult] = await Promise.all([
+      triggerHook('render', renderHookUrl),
+      triggerHook('cloudflare_pages', cfPagesHookUrl),
+    ]);
+
+    const anySucceeded = renderResult.ok || cfPagesResult.ok;
+    const timestamp = new Date().toISOString();
+
+    await ResilientStore.recordAdminAuditLog({
+      actorUserId: request.user!.id,
+      actorEmail: request.user!.email,
+      action: 'admin.ops.deploy_production',
+      targetType: 'release',
+      targetId: 'production',
+      reason: 'Manual one-button Production release triggered from Admin Console',
+      metadataJson: { render: renderResult, cloudflarePages: cfPagesResult, timestamp },
+      ipAddress: request.ip || null,
+    });
+
+    if (!anySucceeded) {
+      return reply.status(502).send({
+        error: 'Failed to trigger Production deploy hooks. Check hook URLs and try again.',
+        triggered: { render: renderResult, cloudflarePages: cfPagesResult },
+      });
+    }
+
+    return {
+      success: true,
+      timestamp,
+      triggered: {
+        render: renderResult,
+        cloudflarePages: cfPagesResult,
+      },
+    };
+  });
+
   server.get('/api/v1/admin/settings', {
     preHandler: [requireAdmin()],
     schema: {
@@ -981,7 +1090,10 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
 
     // Critical platform settings require super_admin
     if (
-      (key === 'maintenance_banner' || key === 'ai_tier_limits') &&
+      (key === 'maintenance_banner' ||
+        key === 'ai_tier_limits' ||
+        key === 'coming_soon_mode' ||
+        key === 'early_access_emails') &&
       request.user!.platformRole !== 'super_admin'
     ) {
       return reply.status(403).send({
@@ -990,10 +1102,19 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     }
 
     let validatedValue: any;
-    if (key === 'allow_public_signups' || key === 'enable_google_oauth' || key === 'enable_ai_copilot') {
+    if (
+      key === 'allow_public_signups' ||
+      key === 'enable_google_oauth' ||
+      key === 'enable_ai_copilot' ||
+      key === 'coming_soon_mode'
+    ) {
       const p = z.boolean().safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: `'${key}' must be a boolean` });
       validatedValue = p.data;
+    } else if (key === 'early_access_emails') {
+      const p = z.array(z.string().trim().email()).max(500).safeParse(parsedBody.data.value);
+      if (!p.success) return reply.status(400).send({ error: 'early_access_emails must be an array of valid emails' });
+      validatedValue = Array.from(new Set(p.data.map((e) => e.toLowerCase().trim())));
     } else if (key === 'maintenance_banner') {
       const p = MaintenanceBannerSchema.safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: 'Invalid maintenance_banner payload' });

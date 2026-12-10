@@ -2295,10 +2295,13 @@ export class ResilientStore {
   }
 
   static async getAllSystemSettings(): Promise<SystemSettingsMap> {
+    const defaultComingSoon = process.env.DEFAULT_COMING_SOON_MODE === 'true';
     const merged: SystemSettingsMap = {
       allow_public_signups: DEFAULT_SYSTEM_SETTINGS.allow_public_signups,
       enable_google_oauth: DEFAULT_SYSTEM_SETTINGS.enable_google_oauth,
       enable_ai_copilot: DEFAULT_SYSTEM_SETTINGS.enable_ai_copilot,
+      coming_soon_mode: defaultComingSoon,
+      early_access_emails: [...DEFAULT_SYSTEM_SETTINGS.early_access_emails],
       maintenance_banner: { ...DEFAULT_SYSTEM_SETTINGS.maintenance_banner },
       ai_tier_limits: { ...DEFAULT_SYSTEM_SETTINGS.ai_tier_limits },
     };

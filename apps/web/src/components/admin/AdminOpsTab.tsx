@@ -4,7 +4,11 @@ import {
   Loader2,
   LockOpen,
   Megaphone,
+  Plus,
+  Rocket,
   Send,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import {
   AdminEmailLog,
@@ -36,6 +40,16 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const [emailLogs, setEmailLogs] = useState<AdminEmailLog[]>([]);
   const [rateLimits, setRateLimits] = useState<AdminRateLimitEntry[]>([]);
   const [testEmailTo, setTestEmailTo] = useState('');
+  const [earlyAccessInput, setEarlyAccessInput] = useState('');
+  const [releaseStatus, setReleaseStatus] = useState<{
+    environment: string;
+    isProduction: boolean;
+    renderHookConfigured: boolean;
+    cfPagesHookConfigured: boolean;
+    ready: boolean;
+    lastDeploy: { timestamp: string; actorEmail: string | null } | null;
+  } | null>(null);
+  const [confirmDeployProd, setConfirmDeployProd] = useState(false);
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -48,10 +62,11 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const loadOpsState = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [settingsRes, emailsRes, rlRes] = await Promise.all([
+      const [settingsRes, emailsRes, rlRes, releaseRes] = await Promise.all([
         adminFetch('/api/v1/admin/settings', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/emails?limit=50', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/rate-limits', authToken, targetEnv),
+        adminFetch('/api/v1/admin/ops/release-status', authToken, targetEnv),
       ]);
 
       if (settingsRes.ok) {
@@ -74,6 +89,12 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
         setRateLimits(Array.isArray(rData.entries) ? rData.entries : []);
       } else {
         setRateLimits([]);
+      }
+      if (releaseRes.ok) {
+        const relData = await releaseRes.json();
+        setReleaseStatus(relData);
+      } else {
+        setReleaseStatus(null);
       }
     } finally {
       setIsLoading(false);
@@ -154,6 +175,52 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
         return;
       }
       setFeedback({ kind: 'ok', text: `Unlocked rate-limit key '${key}'.` });
+      await loadOpsState();
+      onActionSuccess?.();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddEarlyAccessEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = earlyAccessInput.trim().toLowerCase();
+    if (!email) return;
+    const currentList = Array.isArray(settings.early_access_emails) ? settings.early_access_emails : [];
+    if (currentList.includes(email)) {
+      setEarlyAccessInput('');
+      return;
+    }
+    await updateSetting('early_access_emails', [...currentList, email], `Granted early access to ${email}`);
+    setEarlyAccessInput('');
+  };
+
+  const handleRemoveEarlyAccessEmail = async (email: string) => {
+    const currentList = Array.isArray(settings.early_access_emails) ? settings.early_access_emails : [];
+    await updateSetting(
+      'early_access_emails',
+      currentList.filter((item) => item !== email),
+      `Revoked early access for ${email}`
+    );
+  };
+
+  const handleDeployProduction = async () => {
+    setBusyKey('deploy-production');
+    setFeedback(null);
+    try {
+      const res = await adminFetch('/api/v1/admin/ops/deploy-production', authToken, targetEnv, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ kind: 'err', text: data.error || 'Production deployment trigger failed' });
+        return;
+      }
+      setConfirmDeployProd(false);
+      setFeedback({
+        kind: 'ok',
+        text: `Production release triggered (${new Date(data.timestamp || Date.now()).toLocaleTimeString()}). Render & Cloudflare Pages are building the latest release branch.`,
+      });
       await loadOpsState();
       onActionSuccess?.();
     } finally {
@@ -252,9 +319,17 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                 key: 'enable_ai_copilot' as const,
                 label: 'Enable AI Copilot',
                 desc: 'Kill-switch for AI scene completion, review, and shot suggestions.',
+                superAdminOnly: false,
+              },
+              {
+                key: 'coming_soon_mode' as const,
+                label: 'Coming Soon / Early Access Gate',
+                desc: 'Shows "OpenScript is Coming Soon" and restricts Studio login to approved emails + admins.',
+                superAdminOnly: true,
               },
             ].map((flag) => {
               const active = Boolean(settings[flag.key]);
+              const allowed = flag.superAdminOnly ? isSuperAdmin : canToggleFlags;
               return (
                 <div key={flag.key} className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4">
                   <div>
@@ -263,7 +338,7 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={!canToggleFlags || busyKey === flag.key}
+                    disabled={!allowed || busyKey === flag.key}
                     onClick={() => updateSetting(flag.key, !active, `Toggled ${flag.key} to ${!active}`)}
                     className={`px-3 py-1 rounded-full font-mono text-[11px] border shrink-0 transition-colors disabled:opacity-40 ${
                       active
@@ -354,6 +429,164 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Early Access Allowlist + One-Button Production Release Control */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <article className="rounded-xl bg-light-surface-container-lowest border border-admin-border p-5 sm:p-6 flex flex-col gap-4">
+          <div className="flex items-center justify-between border-b border-admin-border pb-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-warning" />
+              <h2 className="text-[16px] font-semibold text-admin-ink">Early Access Allowlist</h2>
+            </div>
+            <span className="font-mono text-[11px] text-admin-muted">
+              {(settings.early_access_emails || []).length} approved
+            </span>
+          </div>
+
+          <p className="text-[12px] text-admin-muted">
+            When <strong>Coming Soon Mode</strong> is enabled on this environment, only these emails (plus platform admins) can sign in or register.
+          </p>
+
+          <form onSubmit={handleAddEarlyAccessEmail} className="flex gap-2">
+            <input
+              type="email"
+              required
+              disabled={!isSuperAdmin}
+              value={earlyAccessInput}
+              onChange={(e) => setEarlyAccessInput(e.target.value)}
+              placeholder="writer@gmail.com"
+              className="flex-1 px-3 py-2 rounded-lg bg-admin-bg border border-admin-border text-[13px] text-admin-ink focus:outline-none focus:ring-2 focus:ring-admin-ink"
+            />
+            <button
+              type="submit"
+              disabled={!isSuperAdmin || busyKey === 'early_access_emails'}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-admin-ink text-light-on-primary text-[13px] font-medium hover:bg-light-primary-container disabled:opacity-40 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Approve</span>
+            </button>
+          </form>
+
+          {(settings.early_access_emails || []).length === 0 ? (
+            <div className="rounded-lg bg-admin-panel border border-admin-border p-4 text-center text-[12px] text-admin-muted">
+              No writer emails added yet. Only platform admins can sign in while Coming Soon Mode is active.
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {(settings.early_access_emails || []).map((email) => (
+                <span
+                  key={email}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-admin-panel border border-admin-border font-mono text-[11px] text-admin-ink"
+                >
+                  <span>{email}</span>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      disabled={busyKey === 'early_access_emails'}
+                      onClick={() => handleRemoveEarlyAccessEmail(email)}
+                      title={`Revoke ${email}`}
+                      className="text-admin-muted hover:text-admin-danger transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </article>
+
+        <article className="rounded-xl bg-light-surface-container-lowest border border-admin-border p-5 sm:p-6 flex flex-col gap-4">
+          <div className="flex items-center justify-between border-b border-admin-border pb-3">
+            <div className="flex items-center gap-2">
+              <Rocket className="w-4 h-4 text-admin-ink" />
+              <h2 className="text-[16px] font-semibold text-admin-ink">Production Release Control</h2>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-lg font-mono text-[11px] border ${
+                releaseStatus?.isProduction
+                  ? 'bg-warning-container text-warning border-warning/25'
+                  : 'bg-admin-panel text-admin-muted border-admin-border'
+              }`}
+            >
+              {releaseStatus?.isProduction ? 'PRODUCTION' : `${(releaseStatus?.environment || 'DEV').toUpperCase()} (LOCKED)`}
+            </span>
+          </div>
+
+          {!releaseStatus?.isProduction ? (
+            <div className="rounded-lg bg-admin-panel border border-admin-border p-4 text-[13px] text-admin-muted leading-relaxed">
+              One-button Production release is only active inside the <strong>Production Admin Console</strong> (`ADMIN_ENV_NAME=production`). Dev Admin cannot trigger Production deployments.
+            </div>
+          ) : (
+            <>
+              <p className="text-[12px] text-admin-muted leading-relaxed">
+                With auto-deploy turned off on Render &amp; Cloudflare Pages, merges to <code className="font-mono text-admin-ink">release</code> stay staged until you press deploy below.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                <span
+                  className={`px-2.5 py-1 rounded-full border ${
+                    releaseStatus.renderHookConfigured
+                      ? 'bg-success-container text-success border-success/25'
+                      : 'bg-admin-danger-container text-admin-danger border-admin-danger/25'
+                  }`}
+                >
+                  Render API Hook: {releaseStatus.renderHookConfigured ? 'READY' : 'MISSING'}
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-full border ${
+                    releaseStatus.cfPagesHookConfigured
+                      ? 'bg-success-container text-success border-success/25'
+                      : 'bg-admin-danger-container text-admin-danger border-admin-danger/25'
+                  }`}
+                >
+                  Cloudflare Pages Hook: {releaseStatus.cfPagesHookConfigured ? 'READY' : 'MISSING'}
+                </span>
+              </div>
+
+              {releaseStatus.lastDeploy && (
+                <div className="text-[12px] text-admin-muted font-mono">
+                  Last release: {new Date(releaseStatus.lastDeploy.timestamp).toLocaleString()}
+                  {releaseStatus.lastDeploy.actorEmail ? ` by ${releaseStatus.lastDeploy.actorEmail}` : ''}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {!confirmDeployProd ? (
+                  <button
+                    type="button"
+                    disabled={!isSuperAdmin || !releaseStatus.ready || busyKey === 'deploy-production'}
+                    onClick={() => setConfirmDeployProd(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-admin-ink text-light-on-primary text-[13px] font-semibold hover:bg-light-primary-container disabled:opacity-40 transition-colors"
+                  >
+                    <Rocket className="w-4 h-4" />
+                    <span>Deploy Release to Production</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeployProd(false)}
+                      className="px-3 py-2 rounded-lg bg-admin-panel border border-admin-border text-[12px] font-medium text-admin-ink"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === 'deploy-production'}
+                      onClick={handleDeployProduction}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-admin-danger text-white text-[13px] font-semibold hover:opacity-90 disabled:opacity-40 transition-colors"
+                    >
+                      {busyKey === 'deploy-production' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Confirm Live Production Deploy</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </article>
       </div>
 
       {/* Middle Card: Rate Limit Lockouts */}

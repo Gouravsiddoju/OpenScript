@@ -46,6 +46,8 @@ export const SystemSettingsMapSchema = z.object({
   allow_public_signups: z.boolean().default(true),
   enable_google_oauth: z.boolean().default(true),
   enable_ai_copilot: z.boolean().default(true),
+  coming_soon_mode: z.boolean().default(false),
+  early_access_emails: z.array(z.string().email()).default([]),
   maintenance_banner: MaintenanceBannerSchema.default({
     enabled: false,
     message: '',
@@ -63,6 +65,8 @@ export const SYSTEM_SETTING_KEYS = [
   'allow_public_signups',
   'enable_google_oauth',
   'enable_ai_copilot',
+  'coming_soon_mode',
+  'early_access_emails',
   'maintenance_banner',
   'ai_tier_limits',
 ] as const;
@@ -72,6 +76,8 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   allow_public_signups: true,
   enable_google_oauth: true,
   enable_ai_copilot: true,
+  coming_soon_mode: false,
+  early_access_emails: [],
   maintenance_banner: {
     enabled: false,
     message: '',
