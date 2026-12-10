@@ -61,6 +61,13 @@ import { UserProfileModal, UserProfileData } from './components/UserProfileModal
 import { AuthModal, AuthMode } from './components/AuthModal';
 import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
 import { SceneTakesModal } from './components/SceneTakesModal';
+import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
+import {
+  applySceneBlocksAtomically,
+  extractSceneBlocksFromDoc,
+  findSceneIdAtPos,
+  listScenesFromDoc,
+} from './utils/sceneRevisionSync';
 import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
@@ -1536,6 +1543,42 @@ export default function App() {
   const collabProviderRef = useRef<HocuspocusProvider | null>(collabProvider);
   collabProviderRef.current = collabProvider;
   const [awarenessPeers, setAwarenessPeers] = useState<LiveAwarenessPeer[]>([]);
+  const [collabMode, setCollabMode] = useState<'revisions' | 'live'>('revisions');
+  const [collabModeVersion, setCollabModeVersion] = useState<number>(1);
+  const [isSceneRevisionsDrawerOpen, setIsSceneRevisionsDrawerOpen] = useState<boolean>(false);
+  const [selectedRevisionSceneId, setSelectedRevisionSceneId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!documentId || !authToken) return;
+    let cancelled = false;
+    fetch(`/api/v1/documents/${documentId}/collab-mode`, { headers: authHeaders() })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || cancelled) return;
+        if (data.mode === 'live' || data.mode === 'revisions') setCollabMode(data.mode);
+        if (typeof data.modeVersion === 'number') setCollabModeVersion(data.modeVersion);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId, authToken]);
+
+  const handleChangeCollabMode = async (nextMode: 'revisions' | 'live') => {
+    if (!documentId || currentUserRole !== 'owner') return;
+    try {
+      const res = await fetch(`/api/v1/documents/${documentId}/collab-mode`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ mode: nextMode, expectedModeVersion: collabModeVersion }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCollabMode(data.mode);
+        setCollabModeVersion(data.modeVersion);
+      }
+    } catch {}
+  };
 
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
@@ -4161,6 +4204,17 @@ export default function App() {
                 isNotesPanelOpen={isNotesPanelOpen}
                 onToggleNotesPanel={() => setIsNotesPanelOpen(!isNotesPanelOpen)}
                 onOpenShareModal={() => setIsShareModalOpen(true)}
+                onOpenRevisionsDrawer={() => {
+                  if (editorInstance && !editorInstance.isDestroyed) {
+                    const currentSceneId = findSceneIdAtPos(
+                      editorInstance.state.doc,
+                      editorInstance.state.selection.from
+                    );
+                    const allScenes = listScenesFromDoc(editorInstance.state.doc);
+                    setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
+                  }
+                  setIsSceneRevisionsDrawerOpen(true);
+                }}
                 onOpenProfileModal={() => {
                   setSelectedPeerProfile(null);
                   setIsProfileModalOpen(true);
@@ -4415,6 +4469,20 @@ export default function App() {
               isTypewriterMode={isTypewriterMode}
               isolatedCharacter={isolatedCharacter}
               currentUserRole={currentUserRole}
+              collabMode={collabMode}
+              onOpenCollaborativeTakes={(sceneIdArg) => {
+                if (sceneIdArg) {
+                  setSelectedRevisionSceneId(sceneIdArg);
+                } else if (editorInstance && !editorInstance.isDestroyed) {
+                  const currentSceneId = findSceneIdAtPos(
+                    editorInstance.state.doc,
+                    editorInstance.state.selection.from
+                  );
+                  const allScenes = listScenesFromDoc(editorInstance.state.doc);
+                  setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
+                }
+                setIsSceneRevisionsDrawerOpen(true);
+              }}
               notes={notes}
               presencePeers={presencePeers}
               onCursorPositionChange={(info) => {
@@ -4817,6 +4885,34 @@ export default function App() {
         currentUserRole={currentUserRole}
         documentTitle={titleMetadata.title}
         documentId={documentId}
+        collabMode={collabMode}
+        onChangeCollabMode={handleChangeCollabMode}
+      />
+
+      {/* Scene Revisions ("Takes") & Rollback Drawer */}
+      <SceneRevisionsDrawer
+        isOpen={isSceneRevisionsDrawerOpen}
+        onClose={() => setIsSceneRevisionsDrawerOpen(false)}
+        documentId={documentId}
+        authHeaders={authHeaders}
+        currentUserRole={currentUserRole}
+        scenes={
+          editorInstance && !editorInstance.isDestroyed
+            ? listScenesFromDoc(editorInstance.state.doc)
+            : []
+        }
+        selectedSceneId={selectedRevisionSceneId}
+        onSelectSceneId={(sid) => setSelectedRevisionSceneId(sid)}
+        getCanonicalSceneBlocks={(sid) =>
+          editorInstance && !editorInstance.isDestroyed
+            ? extractSceneBlocksFromDoc(editorInstance.state.doc, sid)
+            : []
+        }
+        onApplySceneBlocks={(sid, blocks) => {
+          if (editorInstance && !editorInstance.isDestroyed) {
+            applySceneBlocksAtomically(editorInstance, sid, blocks);
+          }
+        }}
       />
 
       {/* Keyboard Shortcuts Cheatsheet Modal */}

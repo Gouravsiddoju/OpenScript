@@ -18,6 +18,8 @@ import { noteRoutes } from './routes/notes.routes';
 import { collaborationRoutes } from './routes/collaboration.routes';
 import { storageRoutes } from './routes/storage.routes';
 import { adminRoutes } from './routes/admin.routes';
+import { sceneRevisionRoutes } from './routes/scene-revisions.routes';
+import { sceneLeaseRoutes } from './routes/scene-leases.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 import { getValidatedCorsOrigins } from './utils/cors';
 
@@ -240,6 +242,8 @@ export function buildServer() {
   server.register(collaborationRoutes);
   server.register(storageRoutes);
   server.register(adminRoutes);
+  server.register(sceneRevisionRoutes);
+  server.register(sceneLeaseRoutes);
 
   return server;
 }

@@ -6,11 +6,12 @@ import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, ScreenplaySceneLeaseGuard, ActiveSceneLockInfo, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
+import { findSceneIdAtPos } from '../utils/sceneRevisionSync';
 import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
-import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
+import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock, GitBranch } from 'lucide-react';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 // Soft haptic feedback helper for mobile touch interaction (Issue #33)
@@ -82,6 +83,8 @@ interface ScreenplayEditorProps {
   isTypewriterMode?: boolean;
   isolatedCharacter?: string | null;
   currentUserRole?: CollaboratorRole;
+  collabMode?: 'revisions' | 'live';
+  onOpenCollaborativeTakes?: (sceneId?: string) => void;
   notes?: ScriptNote[];
   presencePeers?: LivePresence[];
   onCursorPositionChange?: (info: {
@@ -149,6 +152,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   isTypewriterMode = false,
   isolatedCharacter = null,
   currentUserRole = 'owner',
+  collabMode = 'revisions',
+  onOpenCollaborativeTakes,
   notes = [],
   presencePeers = [],
   onCursorPositionChange,
@@ -555,6 +560,41 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       ...screenplayNodes,
       ScreenplayKeymap,
       ScreenplayUppercase,
+      ScreenplaySceneIdentity,
+      ScreenplaySceneLeaseGuard.configure({
+        isEnabled: () => collabModeRef.current === 'live',
+        getCurrentUserId: () => currentUserIdRef.current,
+        getLockForScene: (sceneId: string) => {
+          const provider = collabProviderForLeaseRef.current;
+          if (!provider?.awareness) return null;
+          const now = Date.now();
+          const states = provider.awareness.getStates();
+          const localClientId = provider.awareness.clientID;
+          let found: ActiveSceneLockInfo | null = null;
+          states.forEach((state: any, clientId: number) => {
+            if (found || clientId === localClientId) return;
+            const active = state?.activeScene;
+            if (
+              active &&
+              active.sceneId === sceneId &&
+              active.userId &&
+              active.userId !== currentUserIdRef.current &&
+              typeof active.lastTypedAt === 'number' &&
+              now - active.lastTypedAt < 3000
+            ) {
+              found = {
+                sceneId,
+                holderUserId: active.userId,
+                holderDisplayName: active.displayName || 'Collaborator',
+              };
+            }
+          });
+          return found;
+        },
+        onBlockedEdit: (lock: ActiveSceneLockInfo) => {
+          setBlockedSceneLock(lock);
+        },
+      }),
       ScreenplayVoiceIsolator.configure({ isolatedCharacter }),
     ];
 
@@ -621,7 +661,15 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     return exts;
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
-  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole);
+  const isRevisionsModeReadOnly = collabMode === 'revisions' && currentUserRole === 'co-writer';
+  const collabModeRef = useRef(collabMode);
+  collabModeRef.current = collabMode;
+  const currentUserIdRef = useRef(currentUser?.id);
+  currentUserIdRef.current = currentUser?.id;
+  const collabProviderForLeaseRef = useRef(collabProvider);
+  collabProviderForLeaseRef.current = collabProvider;
+  const [blockedSceneLock, setBlockedSceneLock] = useState<ActiveSceneLockInfo | null>(null);
+  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole) && !isRevisionsModeReadOnly;
   const offlinePreviewBlocks = useMemo(() => {
     if (!initialContent || typeof DOMParser === 'undefined') return [];
     try {
@@ -681,6 +729,17 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             ...awarenessUser,
             isTyping: true,
           });
+          if (collabModeRef.current === 'live' && view?.state?.doc) {
+            const activeSceneId = findSceneIdAtPos(view.state.doc as any, view.state.selection.from);
+            if (activeSceneId) {
+              collabProvider.setAwarenessField('activeScene', {
+                sceneId: activeSceneId,
+                userId: activeUser?.id,
+                displayName: awarenessUser.name,
+                lastTypedAt: Date.now(),
+              });
+            }
+          }
           if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
           typingTimeoutRef.current = setTimeout(() => {
             if (collabProvider?.awareness) {
@@ -1861,6 +1920,58 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       {showOfflinePreview && (
         <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-mono">
           Collaboration is not synced. This cached screenplay preview is read-only and will not modify the shared document.
+        </div>
+      )}
+
+      {!isFocusMode && isRevisionsModeReadOnly && (
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Revisions Mode — Main script is Owner-controlled. Submit edits as Scene Takes for review.</span>
+          </div>
+          {onOpenCollaborativeTakes && (
+            <button
+              type="button"
+              onClick={() => onOpenCollaborativeTakes()}
+              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold shrink-0 transition-colors"
+            >
+              Write / View Takes
+            </button>
+          )}
+        </div>
+      )}
+
+      {!isFocusMode && blockedSceneLock && collabMode === 'live' && (
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Scene is currently locked by <strong>{blockedSceneLock.holderDisplayName}</strong>.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenCollaborativeTakes && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sid = blockedSceneLock.sceneId;
+                  setBlockedSceneLock(null);
+                  onOpenCollaborativeTakes(sid);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold transition-colors"
+              >
+                Write Separate Take
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBlockedSceneLock(null)}
+              className="p-1 text-gray-400 hover:text-white"
+              aria-label="Dismiss lock notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

@@ -165,6 +165,15 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
       ],
     };
 
+    // Owner enables Live Co-Writing mode for concurrent live autosave test
+    const modeRes = await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/documents/${documentId}/collab-mode`,
+      headers: { authorization: `Bearer ${writer1Token}` },
+      payload: { mode: 'live', expectedModeVersion: 1 },
+    });
+    expect(modeRes.statusCode).toBe(200);
+
     // Dispatch concurrently
     const [res1, res2] = await Promise.all([
       server.inject({

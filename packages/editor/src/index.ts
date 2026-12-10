@@ -4,4 +4,6 @@ export * from './nodes';
 export * from './extensions/keymap';
 export * from './extensions/uppercase';
 export * from './extensions/voiceIsolator';
+export * from './extensions/sceneIdentity';
+export * from './extensions/sceneLeaseGuard';
 export * from './pagination/engine';
