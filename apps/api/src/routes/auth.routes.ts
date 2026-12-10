@@ -1,6 +1,6 @@
 import { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { isPlatformAdminRole } from '@openscript/screenplay-schema';
+import { isPlatformAdminRole, SystemSettingsMap } from '@openscript/screenplay-schema';
 import { AuthService } from '../services/auth.service';
 import { ResilientStore, InMemUser } from '../services/store.service';
 import { EmailService } from '../services/email.service';
@@ -24,6 +24,28 @@ function serializeAuthUser(user: InMemUser, extras?: Record<string, any>) {
     bonusAiCredits: user.bonusAiCredits ?? 0,
     ...extras,
   };
+}
+
+function isEarlyAccessAllowed(email: string, user: InMemUser | undefined | null, settings: SystemSettingsMap): boolean {
+  if (!settings.coming_soon_mode) return true;
+  if (user && isPlatformAdminRole(user.platformRole)) return true;
+  const cleanEmail = email.toLowerCase().trim();
+  return Array.isArray(settings.early_access_emails) &&
+    settings.early_access_emails.some((entry) => entry.toLowerCase().trim() === cleanEmail);
+}
+
+function rejectIfEarlyAccessBlocked(
+  email: string,
+  user: InMemUser | undefined | null,
+  settings: SystemSettingsMap,
+  reply: FastifyReply
+): boolean {
+  if (isEarlyAccessAllowed(email, user, settings)) return false;
+  reply.status(403).send({
+    error: 'OpenScript is coming soon — early access is currently invite-only.',
+    code: 'COMING_SOON_EARLY_ACCESS',
+  });
+  return true;
 }
 
 function rejectIfSuspended(user: InMemUser, reply: FastifyReply): boolean {
@@ -296,7 +318,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const runtimeSettings = await ResilientStore.getAllSystemSettings();
-    if (!runtimeSettings.allow_public_signups) {
+    if (rejectIfEarlyAccessBlocked(email, existingUser, runtimeSettings, reply)) return;
+    if (!runtimeSettings.allow_public_signups && !runtimeSettings.coming_soon_mode) {
       return reply.status(403).send({
         error: 'Public registrations are currently invite-only.',
         code: 'SIGNUPS_DISABLED',
@@ -387,6 +410,10 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
 
     // Verify password securely
     const isValid = await AuthService.verifyPassword(password, user.passwordHash);
+    if (isValid) {
+      const runtimeSettings = await ResilientStore.getAllSystemSettings();
+      if (rejectIfEarlyAccessBlocked(user.email, user, runtimeSettings, reply)) return;
+    }
 
     if (!isValid) {
       RateLimiterService.recordFailure(rateLimitKey, 5, 15 * 60 * 1000, 15 * 60 * 1000);
@@ -629,6 +656,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     let user = await ResilientStore.findUserByEmail(cleanEmail);
     let isNewUser = false;
 
+    if (rejectIfEarlyAccessBlocked(cleanEmail, user, runtimeSettings, reply)) return;
+
     if (!user) {
       if (await ResilientStore.isInternalReservedEmail(cleanEmail)) {
         return reply.status(403).send({
@@ -636,7 +665,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
           code: 'INTERNAL_ACCOUNT_RESTRICTED',
         });
       }
-      if (!runtimeSettings.allow_public_signups) {
+      if (!runtimeSettings.allow_public_signups && !runtimeSettings.coming_soon_mode) {
         return reply.status(403).send({
           error: 'Public registrations are currently invite-only.',
           code: 'SIGNUPS_DISABLED',
