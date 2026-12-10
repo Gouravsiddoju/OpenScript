@@ -6,7 +6,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
 import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
@@ -555,6 +555,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       ...screenplayNodes,
       ScreenplayKeymap,
       ScreenplayUppercase,
+      ScreenplaySceneIdentity,
       ScreenplayVoiceIsolator.configure({ isolatedCharacter }),
     ];
 

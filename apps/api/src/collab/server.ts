@@ -45,6 +45,10 @@ function applyCanonicalBlockAttributes(element: Y.XmlElement, rawBlock: any): vo
     const value = attrs[name] ?? rawBlock?.[name];
     if (value !== undefined && value !== null) element.setAttribute(name, value);
   }
+  const sceneId = attrs.sceneId ?? rawBlock?.sceneId;
+  if (typeof sceneId === 'string' && sceneId.length > 0) {
+    element.setAttribute('sceneId', sceneId);
+  }
   const sceneNumber = attrs.sceneNumber ?? rawBlock?.sceneNumber;
   if (sceneNumber !== undefined && sceneNumber !== null) {
     element.setAttribute('sceneNumber', String(sceneNumber));

@@ -57,6 +57,17 @@ export const SceneHeadingNode = Node.create({
   addAttributes() {
     return {
       ...commonAttributes,
+      sceneId: {
+        default: null,
+        keepOnSplit: false,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-scene-id'),
+        renderHTML: (attributes: Record<string, any>) => {
+          if (!attributes.sceneId) return {};
+          return {
+            'data-scene-id': attributes.sceneId,
+          };
+        },
+      },
       sceneNumber: {
         default: null,
         parseHTML: (element: HTMLElement) => element.getAttribute('data-scene-number'),
