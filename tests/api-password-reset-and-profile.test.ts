@@ -3,12 +3,14 @@ import { buildServer } from '../apps/api/src/server';
 import { FastifyInstance } from 'fastify';
 import { ResilientStore } from '../apps/api/src/services/store.service';
 import { AuthService } from '../apps/api/src/services/auth.service';
+import { createPasswordResetTestUser, generateIncorrectPassword, generateTestPassword } from './utils/test-credentials';
 
 describe('Backend API: Password Reset & Profile Security', () => {
   let server: FastifyInstance;
-  const testEmail = 'scriptwriter.security@example.com';
-  const initialPassword = 'InitialSecurePassword123!';
-  const updatedPassword = 'BrandNewPassword456!';
+  const { initialCredentials, newPassword } = createPasswordResetTestUser('reset');
+  const updatedPassword = newPassword;
+  const wrongCurrentPassword = generateIncorrectPassword(updatedPassword);
+  const newPasswordFinal = generateTestPassword();
   let userId: string;
   let sessionToken: string;
 
@@ -21,8 +23,8 @@ describe('Backend API: Password Reset & Profile Security', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: testEmail,
-        password: initialPassword,
+        email: initialCredentials.email,
+        password: initialCredentials.password,
         displayName: 'Original Name',
       },
     });
@@ -42,7 +44,7 @@ describe('Backend API: Password Reset & Profile Security', () => {
         method: 'POST',
         url: '/api/v1/auth/forgot-password',
         payload: {
-          email: testEmail,
+          email: initialCredentials.email,
         },
       });
 
@@ -87,14 +89,14 @@ describe('Backend API: Password Reset & Profile Security', () => {
       const data = JSON.parse(res.body);
       expect(data.success).toBe(true);
       expect(data.token).toBeDefined();
-      expect(data.user.email).toBe(testEmail);
+      expect(data.user.email).toBe(initialCredentials.email);
 
       // Verify new password can be used to log in
       const loginRes = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/login',
         payload: {
-          email: testEmail,
+          email: initialCredentials.email,
           password: updatedPassword,
         },
       });
@@ -107,7 +109,7 @@ describe('Backend API: Password Reset & Profile Security', () => {
         url: '/api/v1/auth/reset-password',
         payload: {
           token: 'invalid_or_expired_token_value',
-          newPassword: 'AnotherStrongPassword999!',
+          newPassword: generateTestPassword(),
         },
       });
 
@@ -141,7 +143,7 @@ describe('Backend API: Password Reset & Profile Security', () => {
         method: 'POST',
         url: '/api/v1/auth/login',
         payload: {
-          email: testEmail,
+          email: initialCredentials.email,
           password: updatedPassword,
         },
       });
@@ -193,7 +195,7 @@ describe('Backend API: Password Reset & Profile Security', () => {
         method: 'POST',
         url: '/api/v1/auth/login',
         payload: {
-          email: testEmail,
+          email: initialCredentials.email,
           password: updatedPassword,
         },
       });
@@ -206,8 +208,8 @@ describe('Backend API: Password Reset & Profile Security', () => {
         url: '/api/v1/auth/change-password',
         headers: { authorization: `Bearer ${activeToken}` },
         payload: {
-          currentPassword: 'WrongPassword123!',
-          newPassword: 'BrandNewPassword789!',
+          currentPassword: wrongCurrentPassword,
+          newPassword: newPasswordFinal,
         },
       });
 
@@ -217,7 +219,6 @@ describe('Backend API: Password Reset & Profile Security', () => {
     });
 
     it('successfully changes password and keeps current session active', async () => {
-      const newPasswordFinal = 'FinalProductionPassword999!';
       const res = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/change-password',

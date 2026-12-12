@@ -7,6 +7,7 @@ import { seedInternalAdminAccounts } from '../services/adminBootstrap.service';
 import { RateLimiterService } from '../services/rate-limit.service';
 import { CloudStorageService } from '../services/cloudStorage.service';
 import { AdminBillingSummarySchema } from '@openscript/screenplay-schema';
+import { createTestUser, createAdminTestCredentials, generateTestPassword } from './utils/test-credentials';
 
 describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
   let server: FastifyInstance;
@@ -36,44 +37,46 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
     await server.close();
   });
 
-  async function registerUser(email: string, displayName: string) {
+  async function registerUser(prefix: string, displayName: string) {
+    const credentials = createTestUser(prefix, displayName);
     const res = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email, password: 'Password123', displayName },
+      payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName },
     });
     expect(res.statusCode).toBe(201);
-    return JSON.parse(res.body) as { token: string; user: any };
+    return { ...JSON.parse(res.body), credentials } as { token: string; user: any; credentials: ReturnType<typeof createTestUser> };
   }
 
-  async function createReadySuperAdmin(email: string) {
-    process.env.ADMIN_BOOTSTRAP_EMAILS = email;
+  async function createReadySuperAdmin(prefix: string) {
+    const adminCredentials = createAdminTestCredentials(prefix);
+    process.env.ADMIN_BOOTSTRAP_EMAILS = adminCredentials.email;
     await seedInternalAdminAccounts();
-    const seeded = (await ResilientStore.findUserByEmail(email))!;
+    const seeded = (await ResilientStore.findUserByEmail(adminCredentials.email))!;
     const setupToken = AuthService.generateSessionToken();
     await ResilientStore.createPasswordReset(
       seeded.id,
       AuthService.hashToken(setupToken),
       new Date(Date.now() + 3600_000)
     );
+    const superPassword = generateTestPassword();
     const setRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/reset-password',
-      payload: { token: setupToken, newPassword: 'SuperPassword123' },
+      payload: { token: setupToken, newPassword: superPassword },
     });
     expect(setRes.statusCode).toBe(200);
     const loginRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email, password: 'SuperPassword123' },
+      payload: { email: adminCredentials.email, password: superPassword },
     });
     expect(loginRes.statusCode).toBe(200);
-    return JSON.parse(loginRes.body) as { token: string; user: any };
+    return { ...JSON.parse(loginRes.body), credentials: adminCredentials, superPassword } as { token: string; user: any; credentials: ReturnType<typeof createAdminTestCredentials>; superPassword: string };
   }
 
   it('1. Enforces granular platform role permissions across Users Governance (#198)', async () => {
-    const superEmail = `super-${Date.now()}@openscript.test`;
-    const superAuth = await createReadySuperAdmin(superEmail);
+    const superAuth = await createReadySuperAdmin('super');
     expect(superAuth.user.platformRole).toBe('super_admin');
 
     // Provision an internal support staff member directly with mandatory password setup
@@ -87,13 +90,9 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
     expect(provStaffRes.statusCode).toBe(201);
     expect(JSON.parse(provStaffRes.body).user.mustChangePassword).toBe(true);
 
-    const supportEmail = `support-${Date.now()}@studio.local`;
-    const adminEmail = `admin-${Date.now()}@studio.local`;
-    const writerEmail = `writer-gov-${Date.now()}@studio.local`;
-
-    const supportAcc = await registerUser(supportEmail, 'Support Agent');
-    const adminAcc = await registerUser(adminEmail, 'Ops Admin');
-    const writerAcc = await registerUser(writerEmail, 'Screenwriter');
+    const supportAcc = await registerUser('support', 'Support Agent');
+    const adminAcc = await registerUser('admin', 'Ops Admin');
+    const writerAcc = await registerUser('writer', 'Screenwriter');
 
     // Non-super_admin cannot promote users
     const nonSuperPromote = await server.inject({
@@ -160,21 +159,20 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
 
     const listUsersRes = await server.inject({
       method: 'GET',
-      url: `/api/v1/admin/users?q=${encodeURIComponent(writerEmail)}`,
+      url: `/api/v1/admin/users?q=${encodeURIComponent(writerAcc.credentials.email)}`,
       headers: { authorization: `Bearer ${supportAcc.token}` },
     });
     expect(listUsersRes.statusCode).toBe(200);
     const listBody = JSON.parse(listUsersRes.body);
     expect(listBody.users.length).toBe(1);
-    expect(listBody.users[0].email).toBe(writerEmail);
+    expect(listBody.users[0].email).toBe(writerAcc.credentials.email);
     expect(listBody.users[0].activeSessionCount).toBe(0);
   });
 
   it('2. Governs projects metadata, ownership transfer, spam deletion, and orphan storage cleanup (#198)', async () => {
-    const adminEmail = `proj-admin-${Date.now()}@openscript.test`;
-    const adminAuth = await createReadySuperAdmin(adminEmail);
-    const owner1 = await registerUser(`owner1-${Date.now()}@studio.local`, 'Original Owner');
-    const owner2 = await registerUser(`owner2-${Date.now()}@studio.local`, 'New Owner');
+    const adminAuth = await createReadySuperAdmin('proj_admin');
+    const owner1 = await registerUser('owner1', 'Original Owner');
+    const owner2 = await registerUser('owner2', 'New Owner');
 
     const proj = await ResilientStore.createProject('Studio Feature', 'Metadata only check', owner1.user.id);
     const secretText = 'PRIVATE_DIALOGUE_DO_NOT_EXPOSED_IN_ADMIN_PROJECTS';
@@ -244,8 +242,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
   });
 
   it('3. Tracks email logs, manages auth rate-limit lockouts, and supports broadcast dry-run (#198)', async () => {
-    const superEmail = `ops-super-${Date.now()}@openscript.test`;
-    const superAuth = await createReadySuperAdmin(superEmail);
+    const superAuth = await createReadySuperAdmin('ops_super');
 
     // Trigger diagnostic test email
     const testEmailRes = await server.inject({
@@ -306,9 +303,8 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
   });
 
   it('4. Enforces runtime feature flags, maintenance banner, billing grants, AI summary, and CSV export (#199)', async () => {
-    const superEmail = `phasec-super-${Date.now()}@openscript.test`;
-    const superAuth = await createReadySuperAdmin(superEmail);
-    const writer = await registerUser(`billing-writer-${Date.now()}@studio.local`, 'Billing Writer');
+    const superAuth = await createReadySuperAdmin('phasec_super');
+    const writer = await registerUser('billing_writer', 'Billing Writer');
 
     // Disable public signups & verify regular register + Google new-user fail, while invited activation still works
     const disableSignups = await server.inject({
@@ -324,7 +320,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
       url: '/api/v1/auth/register',
       payload: {
         email: `blocked-${Date.now()}@studio.local`,
-        password: 'Password123',
+        password: generateTestPassword(),
         displayName: 'Blocked Signup',
       },
     });
@@ -351,7 +347,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
       url: '/api/v1/auth/register',
       payload: {
         email: invitedEmail,
-        password: 'Password123',
+        password: generateTestPassword(),
         displayName: 'Invited Beta Writer',
       },
     });
@@ -371,7 +367,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
       url: '/api/v1/auth/google',
       payload: {
         credential: 'mock-google-token-existing',
-        email: superEmail,
+        email: superAuth.credentials.email,
       },
     });
     expect(googleDisabledRes.statusCode).toBe(403);

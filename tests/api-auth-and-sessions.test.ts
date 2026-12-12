@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
+import { createTestUser, generateIncorrectPassword, generateTestEmail } from './utils/test-credentials';
 
 describe('Backend API: Authentication, Sessions & Profile Verification', () => {
   let server: FastifyInstance;
@@ -14,10 +15,8 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
     await server.close();
   });
 
-  const uniqueId = Date.now();
-  const testEmail = `writer_${uniqueId}@openscript.test`;
-  const testPassword = 'Password123!';
-  const testDisplayName = 'Christopher Nolan';
+  const testUser = createTestUser('writer', 'Christopher Nolan');
+  const wrongPassword = generateIncorrectPassword(testUser.password);
 
   let authToken: string;
   let userId: string;
@@ -28,9 +27,9 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
         method: 'POST',
         url: '/api/v1/auth/register',
         payload: {
-          email: testEmail,
-          password: testPassword,
-          displayName: testDisplayName,
+          email: testUser.email,
+          password: testUser.password,
+          displayName: testUser.displayName,
         },
       });
 
@@ -38,8 +37,8 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
       const data = JSON.parse(res.body);
       expect(data.token).toBeDefined();
       expect(data.user).toBeDefined();
-      expect(data.user.email).toBe(testEmail);
-      expect(data.user.displayName).toBe(testDisplayName);
+      expect(data.user.email).toBe(testUser.email);
+      expect(data.user.displayName).toBe(testUser.displayName);
 
       authToken = data.token;
       userId = data.user.id;
@@ -50,7 +49,7 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
         method: 'POST',
         url: '/api/v1/auth/register',
         payload: {
-          email: `weak_${Date.now()}@test.com`,
+          email: generateTestEmail('weak'),
           password: 'weak',
           displayName: 'Weak User',
         },
@@ -66,8 +65,8 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
         method: 'POST',
         url: '/api/v1/auth/register',
         payload: {
-          email: testEmail,
-          password: testPassword,
+          email: testUser.email,
+          password: testUser.password,
           displayName: 'Duplicate Person',
         },
       });
@@ -84,15 +83,15 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
         method: 'POST',
         url: '/api/v1/auth/login',
         payload: {
-          email: testEmail,
-          password: testPassword,
+          email: testUser.email,
+          password: testUser.password,
         },
       });
 
       expect(res.statusCode).toBe(200);
       const data = JSON.parse(res.body);
       expect(data.token).toBeDefined();
-      expect(data.user.email).toBe(testEmail);
+      expect(data.user.email).toBe(testUser.email);
     });
 
     it('rejects incorrect password with 401 Unauthorized', async () => {
@@ -100,8 +99,8 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
         method: 'POST',
         url: '/api/v1/auth/login',
         payload: {
-          email: testEmail,
-          password: 'WrongPassword99!',
+          email: testUser.email,
+          password: wrongPassword,
         },
       });
 
@@ -124,8 +123,8 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
       expect(res.statusCode).toBe(200);
       const data = JSON.parse(res.body);
       expect(data.user.id).toBe(userId);
-      expect(data.user.email).toBe(testEmail);
-      expect(data.user.displayName).toBe(testDisplayName);
+      expect(data.user.email).toBe(testUser.email);
+      expect(data.user.displayName).toBe(testUser.displayName);
     });
 
     it('rejects unauthorized requests without Authorization header', async () => {
@@ -152,7 +151,7 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
     });
 
     it('POST /api/v1/auth/google provisions a user account via Google verified identity', async () => {
-      const googleEmail = `google_screenplay_${Date.now()}@gmail.com`;
+      const googleEmail = generateTestEmail('google_screenplay');
       const res = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/google',

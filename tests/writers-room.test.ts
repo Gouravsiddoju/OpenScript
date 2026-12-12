@@ -22,6 +22,7 @@ import {
   generateScreenplayPdfDoc,
   generateStoryBiblePdfDoc,
 } from '../apps/web/src/utils/exporter';
+import { createTestUser } from './utils/test-credentials';
 
 describe("Sprint 9: Writer's Room Modules (#79–#83)", () => {
   describe('Issue #79: Pitch, Logline Guidance & Snapshot/PDF Export', () => {
@@ -226,11 +227,11 @@ describe("Sprint 9: Writer's Room Modules (#79–#83)", () => {
     beforeAll(async () => {
       server = buildServer();
       await server.ready();
-      const ts = Date.now();
+      const ownerCredentials = createTestUser('writers_room', 'Showrunner');
       const reg = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: `writers_room_${ts}@studio.test`, password: 'Password123!', displayName: 'Showrunner' },
+        payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
       });
       ownerToken = JSON.parse(reg.body).token;
 

@@ -4,6 +4,7 @@ import { buildServer } from '../server';
 import { EmailService } from '../services/email.service';
 import { createCollabServer } from '../collab/server';
 import * as Y from 'yjs';
+import { createTestUser } from './utils/test-credentials';
 
 const SCENE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SCENE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -18,12 +19,19 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
   let take1Id: string;
   let staleTakeId: string;
   let originalSnapshotId: string;
+  let ownerCredentials: ReturnType<typeof createTestUser>;
+  let coWriterCredentials: ReturnType<typeof createTestUser>;
+  let readerCredentials: ReturnType<typeof createTestUser>;
 
   beforeAll(async () => {
     vi.spyOn(EmailService, 'sendInviteEmail').mockResolvedValue(true);
     vi.spyOn(EmailService, 'sendInviteConfirmationEmail').mockResolvedValue(true);
     server = buildServer();
     await server.ready();
+
+    ownerCredentials = createTestUser('owner', 'Director');
+    coWriterCredentials = createTestUser('cowriter', 'CoWriter');
+    readerCredentials = createTestUser('reader', 'Reader');
   });
 
   afterAll(async () => {
@@ -32,12 +40,11 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
   });
 
   it('1. Sets up owner, co-writer, reader, and a 2-scene screenplay defaulting to Revisions Mode', async () => {
-    const ts = Date.now();
 
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `owner-${ts}@studio.com`, password: 'OwnerPassword123!', displayName: 'Director' },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
     });
     expect(regOwner.statusCode).toBe(201);
     ownerToken = JSON.parse(regOwner.body).token;
@@ -45,7 +52,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     const regCo = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `cowriter-${ts}@studio.com`, password: 'WriterPassword123!', displayName: 'CoWriter' },
+      payload: { email: coWriterCredentials.email, password: coWriterCredentials.password, displayName: coWriterCredentials.displayName },
     });
     expect(regCo.statusCode).toBe(201);
     coWriterToken = JSON.parse(regCo.body).token;
@@ -53,7 +60,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     const regReader = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `reader-${ts}@studio.com`, password: 'ReaderPassword123!', displayName: 'Reader' },
+      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName },
     });
     expect(regReader.statusCode).toBe(201);
     readerToken = JSON.parse(regReader.body).token;
