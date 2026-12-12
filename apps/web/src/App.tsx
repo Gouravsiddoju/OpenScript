@@ -1889,37 +1889,6 @@ export default function App() {
         reconciledProjects = reconcileAuthenticatedProjects(user.id || '', []);
       }
 
-      // Only create a default project if the user has NO projects after reconciliation
-      if (reconciledProjects.length === 0) {
-        const cleanStarter = createDefaultStartingProject(user.displayName || 'Screenwriter');
-        saveProject(cleanStarter);
-        setActiveProjectId(cleanStarter.id);
-        setDocumentId(cleanStarter.id);
-        setScriptHtml(cleanStarter.scriptHtml);
-        setFountainText(cleanStarter.fountainText);
-        lastSavedFountainRef.current = cleanStarter.fountainText;
-        isDirtyRef.current = false;
-        setRevisionNumber(1);
-        revisionNumberRef.current = 1;
-        setNotes([]);
-        setSceneTakes([]);
-        setSceneFolders([]);
-        sceneFoldersRef.current = [];
-        setSceneFolderMap({});
-        sceneFolderMapRef.current = {};
-        setBeatSummaries({});
-        beatSummariesRef.current = {};
-        setBeatGraphPositions({});
-        beatGraphPositionsRef.current = {};
-        setBeatGraphEdges([]);
-        beatGraphEdgesRef.current = [];
-        const freshRoom = createDefaultWritersRoomData();
-        setWritersRoom(freshRoom);
-        writersRoomRef.current = freshRoom;
-        setIsImportedProject(false);
-        isImportedProjectRef.current = false;
-      }
-
       // Determine initial view: Dashboard by default unless explicit valid document target
       const explicitTarget = getExplicitDocumentTarget(window.location.pathname, window.location.search);
       const hasValidExplicitTarget = explicitTarget && reconciledProjects.some(p => p.id === explicitTarget);
