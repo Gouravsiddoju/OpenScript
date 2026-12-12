@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Collaborators, Real-Time Presence & Comments', () => {
   let server: FastifyInstance;
@@ -21,12 +22,13 @@ describe('Backend API: Collaborators, Real-Time Presence & Comments', () => {
   let noteId: string;
 
   beforeAll(async () => {
-    const ts = Date.now();
+    const ownerUserCredentials = createTestUser('collab_owner', 'Lead Producer');
+
     // Register owner
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `collab_owner_${ts}@studio.test`, password: 'Password123!', displayName: 'Lead Producer' },
+      payload: { email: ownerUserCredentials.email, password: ownerUserCredentials.password, displayName: ownerUserCredentials.displayName },
     });
     const ownerData = JSON.parse(regOwner.body);
     ownerToken = ownerData.token;

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { buildServer } from '../server';
 import { FastifyInstance } from 'fastify';
 import { ResilientStore } from '../services/store.service';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Google OAuth 2.0 Single Sign-On (SSO) API Tests (Issue #43)', () => {
   let server: FastifyInstance;
@@ -61,15 +62,16 @@ describe('Google OAuth 2.0 Single Sign-On (SSO) API Tests (Issue #43)', () => {
   });
 
   it('3. Signs in an existing registered user without creating duplicate accounts', async () => {
-    const existingEmail = `existing-author-${Date.now()}@studio.com`;
+    const existingUser = createTestUser('existing_author', 'Existing Author');
+    const existingEmail = existingUser.email;
     // Register via traditional email/password first
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
         email: existingEmail,
-        password: 'Password123!',
-        displayName: 'Existing Author',
+        password: existingUser.password,
+        displayName: existingUser.displayName,
       },
     });
     expect(regRes.statusCode).toBe(201);

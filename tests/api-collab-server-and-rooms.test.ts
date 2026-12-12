@@ -4,6 +4,7 @@ import { FastifyInstance } from 'fastify';
 import { ResilientStore } from '../apps/api/src/services/store.service';
 import { AuthService } from '../apps/api/src/services/auth.service';
 import { createCollabServer, seedYdocFromCanonicalContent, Y } from '../apps/api/src/collab/server';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Collaboration Server & Real-time Rooms', () => {
   let server: FastifyInstance;
@@ -13,19 +14,24 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
   let writer2Token: string;
   let writer2Id: string;
   let collaboratorUserId: string;
+  let ownerCredentials: ReturnType<typeof createTestUser>;
+  let writer2Credentials: ReturnType<typeof createTestUser>;
 
   beforeAll(async () => {
     server = buildServer();
     await server.ready();
+
+    ownerCredentials = createTestUser('room_owner', 'Room Owner');
+    writer2Credentials = createTestUser('room_writer2', 'Active Writer 2');
 
     // Register owner user
     const userRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `room.owner.${Date.now()}@example.com`,
-        password: 'Password123!',
-        displayName: 'Room Owner',
+        email: ownerCredentials.email,
+        password: ownerCredentials.password,
+        displayName: ownerCredentials.displayName,
       },
     });
     const ownerData = JSON.parse(userRes.body);
@@ -37,9 +43,9 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `room.writer2.${Date.now()}@example.com`,
-        password: 'Password123!',
-        displayName: 'Active Writer 2',
+        email: writer2Credentials.email,
+        password: writer2Credentials.password,
+        displayName: writer2Credentials.displayName,
       },
     });
     const w2Data = JSON.parse(w2Res.body);
@@ -206,7 +212,7 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
       });
 
       expect(result.user).toBeDefined();
-      expect(result.user.email).toContain('room.owner.');
+      expect(result.user.email).toBe(ownerCredentials.email);
       expect(result.user.displayName).toBe('Room Owner');
     });
 

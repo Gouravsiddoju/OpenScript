@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
 import { createScreenplayBlock } from '../packages/screenplay-schema/src';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Documents, Optimistic Locking & Revisions', () => {
   let server: FastifyInstance;
@@ -21,12 +22,14 @@ describe('Backend API: Documents, Optimistic Locking & Revisions', () => {
   let documentId: string;
 
   beforeAll(async () => {
-    const ts = Date.now();
+    const ownerCredentials = createTestUser('doc_owner', 'Doc Owner');
+    const readerCredentials = createTestUser('doc_reader', 'Script Reader');
+
     // Register owner
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `doc_owner_${ts}@studio.test`, password: 'Password123!', displayName: 'Doc Owner' },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
@@ -43,7 +46,7 @@ describe('Backend API: Documents, Optimistic Locking & Revisions', () => {
     const regReader = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `doc_reader_${ts}@studio.test`, password: 'Password123!', displayName: 'Script Reader' },
+      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName },
     });
     readerToken = JSON.parse(regReader.body).token;
     await server.inject({
