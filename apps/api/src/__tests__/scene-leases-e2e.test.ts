@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../server';
 import { EmailService } from '../services/email.service';
+import { createTestUser } from './utils/test-credentials';
 
 const SCENE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SCENE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -12,12 +13,17 @@ describe('Live Mode Server-Authoritative Scene Leases E2E', () => {
   let writer2Token: string;
   let projectId: string;
   let documentId: string;
+  let ownerCredentials: ReturnType<typeof createTestUser>;
+  let writer2Credentials: ReturnType<typeof createTestUser>;
 
   beforeAll(async () => {
     vi.spyOn(EmailService, 'sendInviteEmail').mockResolvedValue(true);
     vi.spyOn(EmailService, 'sendInviteConfirmationEmail').mockResolvedValue(true);
     server = buildServer();
     await server.ready();
+
+    ownerCredentials = createTestUser('lease_owner', 'Owner');
+    writer2Credentials = createTestUser('lease_w2', 'Writer2');
   });
 
   afterAll(async () => {
@@ -26,18 +32,17 @@ describe('Live Mode Server-Authoritative Scene Leases E2E', () => {
   });
 
   it('1. Rejects lease acquisition in Revisions Mode, then enables Live Mode for concurrent scene leases', async () => {
-    const ts = Date.now();
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `lease-owner-${ts}@studio.com`, password: 'OwnerPassword123!', displayName: 'Owner' },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
     const regW2 = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `lease-w2-${ts}@studio.com`, password: 'WriterPassword123!', displayName: 'Writer2' },
+      payload: { email: writer2Credentials.email, password: writer2Credentials.password, displayName: writer2Credentials.displayName },
     });
     writer2Token = JSON.parse(regW2.body).token;
 

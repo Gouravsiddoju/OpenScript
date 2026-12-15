@@ -6,6 +6,7 @@ import { AuthService } from '../services/auth.service';
 import { seedInternalAdminAccounts } from '../services/adminBootstrap.service';
 import { createCollabServer } from '../collab/server';
 import { AdminOverviewSchema } from '@openscript/screenplay-schema';
+import { createTestUser, createAdminTestCredentials, generateTestPassword, generateIncorrectPassword } from './utils/test-credentials';
 
 describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
   let server: FastifyInstance;
@@ -32,14 +33,14 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
     });
     expect(unauthRes.statusCode).toBe(401);
 
-    const regularEmail = `writer-${Date.now()}@studio.local`;
+    const regularUser = createTestUser('regular_writer', 'Regular Writer');
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: regularEmail,
-        password: 'Password123',
-        displayName: 'Regular Writer',
+        email: regularUser.email,
+        password: regularUser.password,
+        displayName: regularUser.displayName,
       },
     });
     expect(regRes.statusCode).toBe(201);
@@ -58,7 +59,8 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
   });
 
   it('2. Blocks direct signup for internal admin emails, enforces mandatory email set-password + login, and returns schema-valid overview', async () => {
-    const adminEmail = `founder-${Date.now()}@openscript.test`;
+    const adminUser = createAdminTestCredentials('founder');
+    const adminEmail = adminUser.email;
     process.env.ADMIN_BOOTSTRAP_EMAILS = adminEmail;
 
     // 1. Public registration & Google SSO cannot self-register internal admin emails
@@ -67,7 +69,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
       url: '/api/v1/auth/register',
       payload: {
         email: adminEmail,
-        password: 'Password123',
+        password: adminUser.password,
         displayName: 'Unauthorized Signup',
       },
     });
@@ -119,10 +121,11 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
     });
     expect(badTokenInfoRes.statusCode).toBe(404);
 
+    const permanentAdminPassword = generateTestPassword();
     const setPassRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/reset-password',
-      payload: { token: setupToken, newPassword: 'PermanentAdminPass99' },
+      payload: { token: setupToken, newPassword: permanentAdminPassword },
     });
     expect(setPassRes.statusCode).toBe(200);
     const setPassBody = JSON.parse(setPassRes.body);
@@ -133,7 +136,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
     const loginRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: adminEmail, password: 'PermanentAdminPass99' },
+      payload: { email: adminEmail, password: permanentAdminPassword },
     });
     expect(loginRes.statusCode).toBe(200);
     const { token, user } = JSON.parse(loginRes.body);
@@ -189,7 +192,8 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
   });
 
   it('3. Records and filters platform admin audit logs', async () => {
-    const adminEmail = `audit-admin-${Date.now()}@openscript.test`;
+    const auditAdminUser = createAdminTestCredentials('audit_admin');
+    const adminEmail = auditAdminUser.email;
     process.env.ADMIN_BOOTSTRAP_EMAILS = adminEmail;
     await seedInternalAdminAccounts();
     const seededUser = (await ResilientStore.findUserByEmail(adminEmail))!;
@@ -199,15 +203,16 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
       AuthService.hashToken(setupToken),
       new Date(Date.now() + 3600_000)
     );
+    const auditAdminPassword = generateTestPassword();
     await server.inject({
       method: 'POST',
       url: '/api/v1/auth/reset-password',
-      payload: { token: setupToken, newPassword: 'AuditAdminPass99' },
+      payload: { token: setupToken, newPassword: auditAdminPassword },
     });
     const loginRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: adminEmail, password: 'AuditAdminPass99' },
+      payload: { email: adminEmail, password: auditAdminPassword },
     });
     const { token, user } = JSON.parse(loginRes.body);
 
@@ -243,14 +248,15 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
   });
 
   it('4. Blocks suspended accounts across REST auth, protected routes, and Hocuspocus WS auth', async () => {
-    const targetEmail = `suspended-${Date.now()}@studio.local`;
+    const targetUser = createTestUser('suspended', 'Soon Suspended');
+    const targetEmail = targetUser.email;
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
         email: targetEmail,
-        password: 'Password123',
-        displayName: 'Soon Suspended',
+        password: targetUser.password,
+        displayName: targetUser.displayName,
       },
     });
     expect(regRes.statusCode).toBe(201);
@@ -294,7 +300,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
     const loginRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: targetEmail, password: 'Password123' },
+      payload: { email: targetEmail, password: targetUser.password },
     });
     expect(loginRes.statusCode).toBe(403);
 
@@ -321,7 +327,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
     const restoredLogin = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: targetEmail, password: 'Password123' },
+      payload: { email: targetEmail, password: targetUser.password },
     });
     expect(restoredLogin.statusCode).toBe(200);
   });

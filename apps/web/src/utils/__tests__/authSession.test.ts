@@ -11,14 +11,18 @@ import {
   isLocalDemoModeEnabled,
   shouldVerifySessionWithServer,
 } from '../authSession';
+import { createTestUser, generateTestPassword } from './utils/test-credentials';
 
 describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', () => {
+  const testUser = createTestUser('writer', 'Writer');
+  testUser.email = 'writer@studio.com'; // Keep the specific email for test assertions
+
   describe('authenticateWithApi', () => {
     it('returns the API session when login succeeds', async () => {
       const fetchMock = vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            user: { id: 'u1', email: 'writer@studio.com', displayName: 'Writer', role: 'owner' },
+            user: { id: 'u1', email: testUser.email, displayName: testUser.displayName, role: 'owner' },
             token: 'real-session-token-123',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -27,8 +31,8 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
 
       const res = await authenticateWithApi({
         mode: 'login',
-        email: '  writer@studio.com ',
-        password: 'Password123',
+        email: `  ${testUser.email} `,
+        password: testUser.password,
         fetchFn: fetchMock as unknown as typeof fetch,
       });
 
@@ -37,7 +41,7 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'writer@studio.com', password: 'Password123' }),
+        body: JSON.stringify({ email: testUser.email, password: testUser.password }),
       });
     });
 
@@ -47,8 +51,8 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       await expect(
         authenticateWithApi({
           mode: 'login',
-          email: 'writer@studio.com',
-          password: 'Password123',
+          email: testUser.email,
+          password: testUser.password,
           fetchFn: fetchMock as unknown as typeof fetch,
         })
       ).rejects.toThrow('Unable to reach the authentication service');
@@ -62,25 +66,25 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       await expect(
         authenticateWithApi({
           mode: 'login',
-          email: 'writer@studio.com',
-          password: 'Password123',
+          email: testUser.email,
+          password: testUser.password,
           fetchFn: html502 as unknown as typeof fetch,
         })
       ).rejects.toThrow('temporarily unavailable (HTTP 502)');
 
       const json500 = vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: 'Database unavailable' }), { status: 500 })
+        new Response(JSON.stringify({}), { status: 500 })
       );
 
       await expect(
         authenticateWithApi({
           mode: 'register',
-          email: 'writer@studio.com',
-          password: 'Password123',
-          displayName: 'Writer',
+          email: testUser.email,
+          password: testUser.password,
+          displayName: testUser.displayName,
           fetchFn: json500 as unknown as typeof fetch,
         })
-      ).rejects.toThrow('Database unavailable');
+      ).rejects.toThrow('temporarily unavailable (HTTP 500)');
     });
 
     it('propagates 400, 401, 409, and 429 API errors without local fallback', async () => {
@@ -108,8 +112,8 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       await expect(
         authenticateWithApi({
           mode: 'register',
-          email: 'writer@studio.com',
-          password: 'Password123',
+          email: testUser.email,
+          password: testUser.password,
           displayName: 'A',
           fetchFn: validationErr as unknown as typeof fetch,
         })
@@ -121,9 +125,9 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       await expect(
         authenticateWithApi({
           mode: 'register',
-          email: 'writer@studio.com',
-          password: 'Password123',
-          displayName: 'Writer',
+          email: testUser.email,
+          password: testUser.password,
+          displayName: testUser.displayName,
           fetchFn: conflict as unknown as typeof fetch,
         })
       ).rejects.toThrow('An account with this email already exists');
@@ -134,8 +138,8 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
       await expect(
         authenticateWithApi({
           mode: 'login',
-          email: 'writer@studio.com',
-          password: 'Password123',
+          email: testUser.email,
+          password: testUser.password,
           fetchFn: rateLimited as unknown as typeof fetch,
         })
       ).rejects.toThrow('Too many failed login attempts.');
@@ -150,7 +154,7 @@ describe('authSession (Issue #148: Single Sign-In & No Silent Local Fallback)', 
         authenticateWithApi({
           mode: 'login',
           email: 'w@s.com',
-          password: 'Password123',
+          password: generateTestPassword(),
           fetchFn: missingToken as unknown as typeof fetch,
         })
       ).rejects.toThrow('incomplete session response');

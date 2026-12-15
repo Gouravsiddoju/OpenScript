@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { buildServer } from '../server';
 import { FastifyInstance } from 'fastify';
 import { EmailService } from '../services/email.service';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
   let server: FastifyInstance;
@@ -11,6 +12,8 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
   let writer2Id: string;
   let projectId: string;
   let documentId: string;
+  let writer1Credentials: ReturnType<typeof createTestUser>;
+  let writer2Credentials: ReturnType<typeof createTestUser>;
 
   beforeAll(async () => {
     vi.spyOn(EmailService, 'sendInviteEmail').mockResolvedValue(true);
@@ -18,6 +21,9 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
 
     server = buildServer();
     await server.ready();
+
+    writer1Credentials = createTestUser('gourav', 'Gourav Siddoju');
+    writer2Credentials = createTestUser('navateja', 'Poshala Navateja');
   });
 
   afterAll(async () => {
@@ -30,9 +36,9 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `gourav-${Date.now()}@studio.com`,
-        password: 'SecurePassword123!',
-        displayName: 'Gourav Siddoju',
+        email: writer1Credentials.email,
+        password: writer1Credentials.password,
+        displayName: writer1Credentials.displayName,
       },
     });
 
@@ -74,13 +80,12 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
   });
 
   it('2. Co-writer (Writer 2 / Navateja) is invited, activates, and joins the screenplay', async () => {
-    const inviteEmail = `navateja-${Date.now()}@studio.com`;
     const inviteRes = await server.inject({
       method: 'POST',
       url: `/api/v1/projects/${projectId}/collaborators`,
       headers: { authorization: `Bearer ${writer1Token}` },
       payload: {
-        email: inviteEmail,
+        email: writer2Credentials.email,
         role: 'co-writer',
         projectName: 'THE LAST DOWNLOAD',
       },
@@ -93,9 +98,9 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: inviteEmail,
-        password: 'NavatejaPassword123!',
-        displayName: 'Poshala Navateja',
+        email: writer2Credentials.email,
+        password: writer2Credentials.password,
+        displayName: writer2Credentials.displayName,
       },
     });
 
@@ -113,7 +118,7 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
 
     expect(rosterRes.statusCode).toBe(200);
     const roster = JSON.parse(rosterRes.body).collaborators;
-    const navatejaMember = roster.find((m: any) => m.email.toLowerCase() === inviteEmail.toLowerCase());
+    const navatejaMember = roster.find((m: any) => m.email.toLowerCase() === writer2Credentials.email.toLowerCase());
     expect(navatejaMember).toBeDefined();
     expect(navatejaMember.role).toBe('co-writer');
     expect(navatejaMember.status).toBe('active');

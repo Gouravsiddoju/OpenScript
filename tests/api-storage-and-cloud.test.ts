@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
 import { RateLimiterService } from '../apps/api/src/services/rate-limit.service';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
   let server: FastifyInstance;
@@ -12,13 +13,15 @@ describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
     server = buildServer();
     await server.ready();
 
+    const ownerCredentials = createTestUser('storage_owner', 'Storage Owner');
+
     const reg = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `storage_owner_${Date.now()}@studio.test`,
-        password: 'Password123!',
-        displayName: 'Storage Owner',
+        email: ownerCredentials.email,
+        password: ownerCredentials.password,
+        displayName: ownerCredentials.displayName,
       },
     });
     ownerToken = JSON.parse(reg.body).token;

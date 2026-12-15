@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../apps/api/src/server';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
   let server: FastifyInstance;
@@ -20,12 +21,15 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
   let projectId: string;
 
   beforeAll(async () => {
-    const ts = Date.now();
+    const ownerCredentials = createTestUser('owner', 'Studio Owner');
+    const collaboratorCredentials = createTestUser('collab', 'Staff Writer');
+    const strangerCredentials = createTestUser('stranger', 'Random Stranger');
+
     // Register owner
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `owner_${ts}@studio.test`, password: 'Password123!', displayName: 'Studio Owner' },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
@@ -33,7 +37,7 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
     const regCollab = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `collab_${ts}@studio.test`, password: 'Password123!', displayName: 'Staff Writer' },
+      payload: { email: collaboratorCredentials.email, password: collaboratorCredentials.password, displayName: collaboratorCredentials.displayName },
     });
     collaboratorToken = JSON.parse(regCollab.body).token;
 
@@ -41,7 +45,7 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
     const regStranger = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: `stranger_${ts}@studio.test`, password: 'Password123!', displayName: 'Random Stranger' },
+      payload: { email: strangerCredentials.email, password: strangerCredentials.password, displayName: strangerCredentials.displayName },
     });
     strangerToken = JSON.parse(regStranger.body).token;
   });
