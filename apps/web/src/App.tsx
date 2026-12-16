@@ -1397,6 +1397,7 @@ export default function App() {
             }),
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
+          newProj.syncedToServer = true;
         },
         saveInitialDocument: async () => {
           if (!token) return;
