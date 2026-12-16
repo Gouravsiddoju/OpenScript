@@ -23,7 +23,7 @@ import { OpenScriptLogo } from './OpenScriptLogo';
 import { BottomSheetModal } from './BottomSheetModal';
 
 export interface ProjectDashboardProps {
-  onOpenProject: (projectId: string) => void;
+  onOpenProject: (projectId: string, projectData?: ScreenplayProject) => void;
   onOpenImportModal: () => void;
   currentUser: { id?: string; displayName: string; role: CollaboratorRole; platformRole?: PlatformRole };
   isAuthenticated?: boolean;
@@ -213,7 +213,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       }
     }
 
-    onOpenProject(created.id);
+    onOpenProject(created.id, created);
   };
 
   const handleDelete = (id: string, title: string, e: React.MouseEvent) => {
@@ -473,7 +473,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               <button
                 type="button"
                 aria-label="Resume Script"
-                onClick={() => onOpenProject(latestProject.id)}
+                onClick={() => onOpenProject(latestProject.id, latestProject)}
                 className="shrink-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-xs sm:text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
@@ -635,13 +635,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 return (
                   <div
                     key={project.id}
-                    onClick={() => onOpenProject(project.id)}
+                    onClick={() => onOpenProject(project.id, project)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onOpenProject(project.id);
+                        onOpenProject(project.id, project);
                       }
                     }}
                     className="group relative studio-card-shadow overflow-hidden rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change flex items-center justify-between gap-4 px-5 py-4 cursor-pointer"
@@ -729,13 +729,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 return (
                   <div
                     key={project.id}
-                    onClick={() => onOpenProject(project.id)}
+                    onClick={() => onOpenProject(project.id, project)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onOpenProject(project.id);
+                        onOpenProject(project.id, project);
                       }
                     }}
                     className="group relative studio-card-shadow overflow-hidden h-full min-h-48 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary hover:-translate-y-0.5 transition-all duration-state-change flex flex-col justify-between cursor-pointer"
