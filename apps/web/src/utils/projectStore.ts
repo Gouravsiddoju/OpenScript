@@ -337,6 +337,10 @@ export function listProjects(): ScreenplayProject[] {
   try {
     const raw = localStorage.getItem(STORAGE_PROJECTS_KEY);
     if (!raw) {
+      const isAuthenticated = Boolean(localStorage.getItem('openscript_auth_token'));
+      if (isAuthenticated) {
+        return [];
+      }
       const initial = createStarterLibraryProjects();
       localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
       return initial;
