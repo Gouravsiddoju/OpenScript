@@ -293,6 +293,7 @@
 /* Act Break Styling on Screenplay Desk */
 [data-act-break]::after {
   content: "ACT BREAK • PAGE " attr(data-page-break) !important;
+  white-space: nowrap !important;
   background: #DBE3EE !important;
   color: #263B4E !important;
   border-color: #C3C7CD !important;

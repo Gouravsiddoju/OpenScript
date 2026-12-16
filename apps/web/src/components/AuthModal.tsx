@@ -993,11 +993,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
           </footer>
+
+          <p className="sm:hidden text-center font-label text-label-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 -mt-1">
+            Offline-ready PWA · Fountain &amp; FDX
+          </p>
         </div>
       </main>
 
-      {/* Quiet Studio Footer */}
-      <footer className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-center gap-6 py-2">
+      {/* Quiet Studio Footer (desktop/tablet; moved inside sheet on mobile so it never occludes bottom CTA) */}
+      <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-6 py-2">
         <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
           Offline-ready PWA · Fountain &amp; FDX
         </span>

@@ -1548,10 +1548,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-testid="mobile-keyboard-accessory-toolbar"
             style={{
               position: 'fixed',
-              left: 0,
+              left: isFocusMode ? 0 : '2.25rem',
               right: 0,
               bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : '2rem',
-              zIndex: 40,
+              zIndex: 35,
               transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
@@ -1748,10 +1748,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-tour="format-bar"
             style={{
               position: 'fixed',
-              left: 0,
+              left: isFocusMode ? 0 : '2.25rem',
               right: 0,
               bottom: '2rem',
-              zIndex: 40,
+              zIndex: 35,
             }}
             className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-warning/35 shadow-lg px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
           >
@@ -1793,10 +1793,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           data-testid="mobile-smarttype-ribbon"
           style={{
             position: 'fixed',
-            left: 0,
+            left: isFocusMode ? 0 : '2.25rem',
             right: 0,
             bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
-            zIndex: 42,
+            zIndex: 36,
             transition: 'bottom 0.15s ease-out',
           }}
           className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-b border-light-outline-variant dark:border-dark-outline-variant shadow-md px-2 py-1.5"
@@ -2071,11 +2071,11 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
         {/* Page Top Running Header */}
         {!isFocusMode && (
-          <div className="text-right text-[10pt] text-light-on-surface-variant/70 mb-6 border-b border-light-outline-variant/60 pb-2 select-none no-print flex justify-between items-center">
-            <span className="italic uppercase tracking-wider">
+          <div className="text-right text-[10pt] text-light-on-surface-variant/70 mb-6 border-b border-light-outline-variant/60 pb-2 select-none no-print flex justify-between items-center gap-2 sm:gap-4">
+            <span className="italic uppercase tracking-wider min-w-0 text-left truncate">
               {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
             </span>
-            <span className="font-mono text-xs font-medium text-light-on-surface-variant bg-light-surface-container-low px-2.5 py-0.5 rounded border border-light-outline-variant">
+            <span className="font-mono text-xs font-medium text-light-on-surface-variant bg-light-surface-container-low px-2.5 py-0.5 rounded border border-light-outline-variant shrink-0 whitespace-nowrap">
               Page {currentPage} of {totalPages}
             </span>
           </div>

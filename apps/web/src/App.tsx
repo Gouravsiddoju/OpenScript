@@ -3989,6 +3989,7 @@ export default function App() {
           onToggleSprintWidget={() => setIsSprintWidgetOpen((p) => !p)}
           onOpenShortcutsModal={() => setIsShortcutsModalOpen(true)}
           onEnterFocusMode={() => toggleFocusMode(true)}
+          onMobileSheetOpenChange={setIsMobileMenuOpen}
         />
         </div>
       )}
@@ -4026,7 +4027,7 @@ export default function App() {
         {effectiveSidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="no-print fixed inset-0 top-11 bg-light-on-surface/20 dark:bg-black/50 z-10 sm:hidden"
+            className="no-print fixed inset-0 top-11 left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
           />
         )}
 
@@ -4036,7 +4037,7 @@ export default function App() {
           data-tour="sidebar"
           aria-label="Story Outline"
           aria-hidden={!effectiveSidebarOpen}
-          className={`no-print fixed top-11 bottom-0 sm:bottom-7 left-0 sm:left-12 z-20 w-64 max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
+          className={`no-print fixed top-11 bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
             effectiveSidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible'

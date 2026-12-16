@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CollaboratorRole,
   LivePresence,
@@ -57,6 +57,7 @@ interface StudioHeaderProps {
   onToggleSprintWidget: () => void;
   onOpenShortcutsModal: () => void;
   onEnterFocusMode: () => void;
+  onMobileSheetOpenChange?: (isOpen: boolean) => void;
 }
 
 const MODE_NAV_ITEMS: Array<{ id: WorkspaceMode; label: string; icon: string }> = [
@@ -111,11 +112,16 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onToggleSprintWidget,
   onOpenShortcutsModal,
   onEnterFocusMode,
+  onMobileSheetOpenChange,
 }) => {
   const [isRevisionMenuOpen, setIsRevisionMenuOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+
+  useEffect(() => {
+    onMobileSheetOpenChange?.(isMobileSheetOpen);
+  }, [isMobileSheetOpen, onMobileSheetOpenChange]);
 
   const revisionMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -140,22 +146,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     <>
       <header
         id="studio-header"
-        className={`no-print sticky top-0 ${isRevisionMenuOpen || isMobileSheetOpen ? 'z-50' : 'z-40'} h-11 shrink-0 overflow-visible bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-4 flex items-center justify-between gap-3`}
+        className={`no-print sticky top-0 ${isRevisionMenuOpen || isExportMenuOpen || isUserMenuOpen || isMobileSheetOpen ? 'z-50' : 'z-40'} h-11 shrink-0 overflow-visible bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-4 flex items-center justify-between gap-3`}
       >
-        {/* Left: Mobile Drawer Trigger + Projects Back + Title + Draft Color Pill */}
+        {/* Left: Projects Back + Title + Draft Color Pill */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onToggleOutline}
-            aria-label="Toggle story outline"
-            aria-expanded={isOutlineOpen}
-            className="sm:hidden inline-flex items-center justify-center w-8 h-8 rounded shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
-              dock_to_right
-            </span>
-          </button>
-
           <button
             type="button"
             onClick={onBackToProjects}
@@ -518,7 +512,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
       {/* Mobile Bottom Sheet Menu for Workspace Modes & Studio Controls (< 640px) */}
       {isMobileSheetOpen && (
         <div
-          className="no-print sm:hidden fixed inset-0 z-50 bg-light-on-surface/40 dark:bg-dark-surface-container-lowest/70 flex items-end"
+          className="no-print sm:hidden fixed inset-0 z-[60] bg-light-on-surface/40 dark:bg-dark-surface-container-lowest/70 flex items-end"
           onClick={() => setIsMobileSheetOpen(false)}
         >
           <div
@@ -530,7 +524,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
             <div className="flex items-center justify-between">
               <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                Workspace &amp; Studio Tools
+                Project &amp; File Tools
               </span>
               <button
                 type="button"
@@ -541,63 +535,27 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               </button>
             </div>
 
-            {/* Mode Grid */}
-            <div className="grid grid-cols-3 gap-2">
-              {MODE_NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onSwitchMode(item.id);
-                    setIsMobileSheetOpen(false);
-                  }}
-                  className={`min-h-[44px] px-2 py-2 rounded flex flex-col items-center justify-center gap-1 border font-label text-label-sm ${
-                    activeMode === item.id
-                      ? 'bg-light-secondary-container dark:bg-dark-secondary-container border-light-primary dark:border-dark-primary text-light-on-secondary-container dark:text-dark-on-secondary-container'
-                      : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                  }`}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 18 }}>{item.icon}</span>
-                  <span className="truncate max-w-full">{item.label}</span>
-                </button>
-              ))}
-            </div>
+            {/* Draft Revision Color Selector */}
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Draft Revision Color
+              </span>
+              <select
+                aria-label="Draft Revision Color"
+                value={activeRevisionColor}
+                onChange={(e) => {
+                  const found = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === e.target.value);
+                  if (found) onSelectRevision(found);
+                }}
+                className="min-h-[44px] px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+              >
+                {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
+                  <option key={rev.color} value={rev.color}>{rev.name}</option>
+                ))}
+              </select>
+            </label>
 
-            {/* Studio Toggles */}
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onToggleTypewriterMode}
-                className={`min-h-[44px] px-3 py-2 rounded border font-label text-label-sm ${
-                  isTypewriterMode
-                    ? 'bg-light-secondary-container dark:bg-dark-secondary-container border-light-primary dark:border-dark-primary text-light-on-secondary-container dark:text-dark-on-secondary-container'
-                    : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface'
-                }`}
-              >
-                Typewriter: {isTypewriterMode ? 'On' : 'Off'}
-              </button>
-              <button
-                type="button"
-                onClick={onToggleScriptLocked}
-                className={`min-h-[44px] px-3 py-2 rounded border font-label text-label-sm ${
-                  isScriptLocked
-                    ? 'bg-light-secondary-container dark:bg-dark-secondary-container border-light-primary dark:border-dark-primary text-light-on-secondary-container dark:text-dark-on-secondary-container'
-                    : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface'
-                }`}
-              >
-                {isScriptLocked ? 'Locked' : 'Lock Script'}
-              </button>
-              <button
-                type="button"
-                onClick={onToggleTrackingRevisions}
-                className={`min-h-[44px] px-3 py-2 rounded border font-label text-label-sm ${
-                  isTrackingRevisions
-                    ? 'bg-light-secondary-container dark:bg-dark-secondary-container border-light-primary dark:border-dark-primary text-light-on-secondary-container dark:text-dark-on-secondary-container'
-                    : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface'
-                }`}
-              >
-                Track Revisions *: {isTrackingRevisions ? 'On' : 'Off'}
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -608,10 +566,16 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Share &amp; Team
               </button>
-              <ShowRevisionMarksToggle
-                visible={showRevisionMarks}
-                onChange={onToggleShowRevisionMarks}
-              />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileSheetOpen(false);
+                  onOpenTitleModal();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+              >
+                Title Page &amp; Watermark
+              </button>
               {onOpenRevisionsDrawer && (
                 <button
                   type="button"
@@ -620,33 +584,15 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     setIsMobileSheetOpen(false);
                     onOpenRevisionsDrawer();
                   }}
-                  className="min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
+                  className="col-span-2 min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
                 >
                   <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
                     call_split
                   </span>
-                  <span>Takes</span>
+                  <span>Scene Revisions (Takes)</span>
                 </button>
               )}
             </div>
-
-            {allScriptCharacters.length > 0 && (
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Dialogue Voice Isolator
-                </span>
-                <select
-                  value={isolatedCharacter || ''}
-                  onChange={(e) => onChangeIsolatedCharacter(e.target.value || null)}
-                  className="min-h-[44px] px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-                >
-                  <option value="">Off (All Characters)</option>
-                  {allScriptCharacters.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-            )}
 
             <div className="grid grid-cols-4 gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
               <button
@@ -689,38 +635,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Focus
               </button>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onOpenTitleModal();
-                }}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
-              >
-                Title Page &amp; Watermark
-              </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onToggleSprintWidget}
-                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                >
-                  Sprint {isSprintWidgetOpen ? 'On' : 'Off'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileSheetOpen(false);
-                    onOpenShortcutsModal();
-                  }}
-                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                >
-                  Shortcuts ?
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -787,31 +701,33 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
     <aside
       id="left-icon-rail"
       aria-label="Workspace rail"
-      className="no-print hidden sm:flex w-12 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex-col items-center justify-between py-2.5 z-30 relative"
+      className={`no-print flex w-12 shrink-0 max-sm:w-9 bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex-col items-center justify-between py-2 sm:py-2.5 ${
+        isStudioControlsOpen ? 'z-50 relative' : 'z-30 relative'
+      }`}
     >
       {/* Top: Story Outline Toggle + 5 Workspace Mode Icons */}
-      <div className="flex flex-col items-center gap-1.5 w-full">
+      <div className="flex flex-col items-center gap-1 sm:gap-1.5 w-full">
         <button
           id="toggle-left-sidebar"
           type="button"
           aria-label="Story Outline"
           aria-expanded={isOutlineOpen}
           onClick={onToggleOutline}
-          className={`group relative w-9 h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
+          className={`group relative w-7 h-7 sm:w-9 sm:h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
             isOutlineOpen
               ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
               : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
           }`}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 19 }} aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px] sm:text-[19px]" aria-hidden="true">
             dock_to_right
           </span>
-          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
+          <span className="hidden sm:block pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
             Story Outline
           </span>
         </button>
 
-        <span className="w-6 h-px bg-light-outline-variant dark:bg-dark-outline-variant my-1" aria-hidden="true" />
+        <span className="w-4 sm:w-6 h-px bg-light-outline-variant dark:bg-dark-outline-variant my-0.5 sm:my-1" aria-hidden="true" />
 
         {MODE_NAV_ITEMS.map((item) => {
           const isActive = activeMode === item.id;
@@ -823,16 +739,16 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
               aria-selected={isActive}
               aria-label={item.label}
               onClick={() => onSwitchMode(item.id)}
-              className={`group relative w-9 h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
+              className={`group relative w-7 h-7 sm:w-9 sm:h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
                 isActive
                   ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 19 }} aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px] sm:text-[19px]" aria-hidden="true">
                 {item.icon}
               </span>
-              <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
+              <span className="hidden sm:block pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
                 {item.label}
               </span>
             </button>
@@ -849,16 +765,16 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
           aria-haspopup="true"
           aria-expanded={isStudioControlsOpen}
           onClick={() => setIsStudioControlsOpen((p) => !p)}
-          className={`group relative w-9 h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
+          className={`group relative w-7 h-7 sm:w-9 sm:h-9 rounded-md inline-flex items-center justify-center transition-colors duration-state-change ${
             isStudioControlsOpen
               ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
               : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
           }`}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 19 }} aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px] sm:text-[19px]" aria-hidden="true">
             tune
           </span>
-          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
+          <span className="hidden sm:block pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute left-11 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-md">
             Studio Controls
           </span>
         </button>
@@ -866,7 +782,7 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
         {isStudioControlsOpen && (
           <div
             id="studio-popover"
-            className="absolute left-14 bottom-0 w-72 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant p-3 z-50 flex flex-col gap-1.5"
+            className="absolute left-10 sm:left-14 bottom-0 w-72 max-w-[calc(100vw-3rem)] max-h-[75vh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant p-3 z-50 flex flex-col gap-1.5"
             style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.08)' }}
           >
             <div className="pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">

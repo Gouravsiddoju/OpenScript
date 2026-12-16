@@ -370,43 +370,49 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       </header>
 
       {/* Main Dashboard Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 pb-24 sm:pb-10 flex flex-col gap-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-5 pb-24 sm:pb-10 flex flex-col gap-4 sm:gap-6">
         {/* "Continue Writing" Active Studio Banner */}
         {latestProject && latestMetrics && (
           <section
             aria-label="Resume active draft"
-            className="relative overflow-hidden studio-card-shadow rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+            className="relative overflow-hidden studio-card-shadow rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2.5 sm:p-5 flex flex-row sm:flex-col lg:flex-row items-center sm:items-stretch lg:items-center justify-between gap-2.5 sm:gap-5"
           >
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b ${draftFadeClass(latestProject.draftColor)} to-transparent`}
+              className={`pointer-events-none absolute inset-x-0 top-0 h-12 sm:h-20 bg-gradient-to-b ${draftFadeClass(latestProject.draftColor)} to-transparent`}
             />
-            <div className="relative z-10 flex flex-col gap-2 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm">
+            <div className="relative z-10 flex flex-col gap-1 sm:gap-2 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-[10px] sm:text-label-sm max-w-full truncate">
                   <span
                     className="w-2 h-2 rounded-full border border-black/25 shrink-0"
                     style={{ backgroundColor: latestMetrics.draftInfo.hex }}
                     aria-hidden="true"
                   />
-                  <span>Active Draft · {latestProject.draftLabel || latestMetrics.draftInfo.name}</span>
+                  <span className="truncate">
+                    <span className="sm:hidden">{latestProject.draftLabel || latestMetrics.draftInfo.name}</span>
+                    <span className="hidden sm:inline">Active Draft · {latestProject.draftLabel || latestMetrics.draftInfo.name}</span>
+                  </span>
                 </span>
-                <span className="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {latestMetrics.formatCategory}
                 </span>
                 {latestMetrics.isLocked && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-label-sm">
+                  <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-[10px] sm:text-label-sm">
                     <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">
                       lock
                     </span>
                     <span>Locked</span>
                   </span>
                 )}
-                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  {latestMetrics.pageRuntimeLabel} · {latestProject.sceneCount} {latestProject.sceneCount === 1 ? 'scene' : 'scenes'}
+                <span className="font-label text-[11px] sm:text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  {latestMetrics.pageRuntimeLabel}
+                  <span className="hidden sm:inline">
+                    {' '}· {latestProject.sceneCount} {latestProject.sceneCount === 1 ? 'scene' : 'scenes'}
+                  </span>
                 </span>
                 {latestMetrics.openNotesCount > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-label-sm tabular-nums">
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-label-sm tabular-nums">
                     <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">
                       comment
                     </span>
@@ -416,16 +422,16 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   </span>
                 )}
               </div>
-              <div className="flex items-baseline gap-3 flex-wrap">
-                <h2 className="font-script text-script-heading text-light-on-surface dark:text-dark-on-surface uppercase">
+              <div className="flex items-baseline gap-3 flex-wrap min-w-0">
+                <h2 className="font-script text-base sm:text-script-heading leading-tight text-light-on-surface dark:text-dark-on-surface uppercase truncate max-w-full">
                   {latestProject.title.toUpperCase()}
                 </h2>
-                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="hidden sm:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Updated {formatRelativeTime(latestProject.updatedAt)} · by {latestProject.author || 'Screenwriter'}
                 </span>
               </div>
               {latestMetrics.logline && (
-                <p className="font-body text-body-sm italic text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-1 max-w-3xl">
+                <p className="hidden sm:line-clamp-1 font-body text-body-sm italic text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-3xl">
                   &ldquo;{latestMetrics.logline}&rdquo;
                 </p>
               )}
@@ -434,13 +440,15 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
               <button
                 type="button"
+                aria-label="Resume Script"
                 onClick={() => onOpenProject(latestProject.id)}
-                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-xs sm:text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
                   edit
                 </span>
-                <span>Resume Script</span>
+                <span className="sm:hidden">Resume</span>
+                <span className="hidden sm:inline">Resume Script</span>
               </button>
             </div>
           </section>
