@@ -1903,7 +1903,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
       {/* 2. Industry Standard Title Page (if enabled) */}
       {metadata?.showTitlePage && !selectedActId && (
-        <div className="screenplay-page screenplay-title-page font-screenplay select-text mb-8 relative flex flex-col justify-between print:break-after-page shadow-2xl">
+        <div className="screenplay-page screenplay-title-page font-screenplay select-text mb-8 relative flex flex-col justify-between print:break-after-page paper-sheet-shadow rounded-[2px]">
           {metadata.showWatermark && metadata.watermarkText && (
             <div className="screenplay-watermark">{metadata.watermarkText}</div>
           )}
@@ -1938,9 +1938,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
       
       {!isFocusMode && (currentUserRole === 'guest' || currentUserRole === 'commenter') && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs text-purple-300 font-mono no-print">
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between text-xs text-purple-800 dark:text-purple-300 font-mono no-print">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-purple-400" />
+            <Lock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
             <span>Viewing in Guest Mode — Screenplay is in Comment-Only mode. Highlight text to add a Comment.</span>
           </div>
         </div>
@@ -1962,16 +1962,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {!isFocusMode && isRevisionsModeReadOnly && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-warning-container/70 dark:bg-amber-500/15 border border-warning/30 dark:border-amber-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-light-on-surface dark:text-amber-200 font-mono no-print">
           <div className="flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-amber-400 shrink-0" />
+            <GitBranch className="w-4 h-4 text-warning dark:text-amber-400 shrink-0" />
             <span>Revisions Mode — Main script is Owner-controlled. Submit edits as Scene Takes for review.</span>
           </div>
           {onOpenCollaborativeTakes && (
             <button
               type="button"
               onClick={() => onOpenCollaborativeTakes()}
-              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold shrink-0 transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-light-primary dark:bg-amber-500 hover:bg-light-primary-container dark:hover:bg-amber-400 text-light-on-primary dark:text-black font-semibold shrink-0 transition-colors"
             >
               Write / View Takes
             </button>
@@ -1980,9 +1980,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {!isFocusMode && blockedSceneLock && collabMode === 'live' && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-200 font-mono no-print">
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-warning-container/70 dark:bg-amber-500/15 border border-warning/40 dark:border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-xs text-light-on-surface dark:text-amber-200 font-mono no-print">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <Lock className="w-4 h-4 text-warning dark:text-amber-400 shrink-0" />
             <span>
               Scene is currently locked by <strong>{blockedSceneLock.holderDisplayName}</strong>.
             </span>
@@ -1996,7 +1996,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                   setBlockedSceneLock(null);
                   onOpenCollaborativeTakes(sid);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-light-primary dark:bg-amber-500 hover:bg-light-primary-container dark:hover:bg-amber-400 text-light-on-primary dark:text-black font-semibold transition-colors"
               >
                 Write Separate Take
               </button>
@@ -2004,7 +2004,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             <button
               type="button"
               onClick={() => setBlockedSceneLock(null)}
-              className="p-1 text-gray-400 hover:text-white"
+              className="p-1 text-light-on-surface-variant dark:text-gray-400 hover:text-light-on-surface dark:hover:text-white"
               aria-label="Dismiss lock notice"
             >
               <X className="w-3.5 h-3.5" />

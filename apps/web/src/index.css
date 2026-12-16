@@ -39,6 +39,16 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --studio-desk-bg: #F0EEE7;
+    --studio-paper-border: #C3C7CD;
+  }
+
+  .dark {
+    --studio-desk-bg: #131410;
+    --studio-paper-border: #43474C;
+  }
+
   body {
     font-family: 'Inter', system-ui, sans-serif;
     background-color: #FCF9F3;
