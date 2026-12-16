@@ -9,6 +9,7 @@ import {
   CURRENT_VIEW_STORAGE_KEY,
 } from '../viewNavigation';
 import {
+  listProjects,
   reconcileAuthenticatedProjects,
   clearSessionWorkspaceCache,
   ScreenplayProject,
@@ -261,6 +262,15 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(localStorage.getItem('openscript_script_notes_proj-1')).toBeNull();
       expect(localStorage.getItem('openscript_collaborators_proj-1')).toBeNull();
       expect(localStorage.getItem('openscript_loaded_doc_proj-1')).toBeNull();
+    });
+
+    it('never seeds hardcoded classic starter scripts when an authenticated session has an empty cache', () => {
+      localStorage.setItem('openscript_auth_token', 'test-jwt-token');
+      localStorage.removeItem('openscript_studio_projects');
+
+      const projects = listProjects();
+      expect(projects).toEqual([]);
+      expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
     });
   });
 });
