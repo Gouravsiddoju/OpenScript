@@ -5,6 +5,7 @@ import {
   listProjects,
   deleteProject,
   createProject,
+  saveProject,
   isProjectDeleted,
   reconcileAuthenticatedProjects,
 } from '../utils/projectStore';
@@ -113,8 +114,27 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             (currentUser.id && currentUser.id !== 'default-owner' ? currentUser.id : '') ||
             localStorage.getItem('openscript_session_user_id') ||
             '';
-          reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
+          const reconciled = reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
           refreshProjects();
+
+          // Sync any offline-created local projects (!syncedToServer) up to the server now that we're online
+          const unsynced = reconciled.filter((p) => !p.syncedToServer && !isProjectDeleted(p.id));
+          if (unsynced.length > 0) {
+            Promise.all(
+              unsynced.map(async (localProj) => {
+                try {
+                  await provisionProjectAndDocumentOnServer(
+                    localProj,
+                    token,
+                    localProj.author || 'Screenplay Project'
+                  );
+                  saveProject({ ...localProj, syncedToServer: true });
+                } catch {
+                  // Keep local-only if provisioning still fails
+                }
+              })
+            ).then(() => refreshProjects());
+          }
         }
       })
       .catch(() => {});
@@ -174,6 +194,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           `Screenplay by ${author} (${selectedTemplate})`,
           controller?.signal
         );
+        saveProject({ ...created, syncedToServer: true });
       } catch (err) {
         console.warn('Server project/document registration skipped/offline:', err);
       } finally {

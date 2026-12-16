@@ -24,6 +24,7 @@ export interface ScreenplayProject {
   sceneTakes?: any[];
   notes?: any[];
   metadata?: Record<string, any>;
+  syncedToServer?: boolean;
 }
 
 const STORAGE_PROJECTS_KEY = 'openscript_studio_projects';
@@ -444,7 +445,7 @@ export function reconcileAuthenticatedProjects(
   }
 
   const cachedById = new Map(cachedProjects.map((project) => [project.id, project]));
-  const reconciled = serverProjects
+  const reconciled: ScreenplayProject[] = serverProjects
     .filter((project) => project.id && project.id !== '00000000-0000-0000-0000-000000000000')
     .map((project) => {
       const cached = cachedById.get(project.id);
@@ -461,12 +462,15 @@ export function reconcileAuthenticatedProjects(
         wordCount: cached?.wordCount || 0,
         createdAt: project.createdAt || cached?.createdAt || new Date().toISOString(),
         updatedAt: project.updatedAt || cached?.updatedAt || new Date().toISOString(),
+        syncedToServer: true,
         ...(cached?.metadata ? { metadata: cached.metadata } : {}),
       };
     });
 
   if (belongsToSameUser) {
-    reconciled.push(...cachedProjects.filter((project) => !serverIds.has(project.id)));
+    reconciled.push(
+      ...cachedProjects.filter((project) => !serverIds.has(project.id) && !project.syncedToServer)
+    );
   }
 
   localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(reconciled));

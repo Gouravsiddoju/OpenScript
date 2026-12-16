@@ -272,5 +272,25 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(projects).toEqual([]);
       expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
     });
+
+    it('purges previously server-synced projects that were deleted from the server', () => {
+      const userId = 'user-123';
+      const deletedServerProj: ScreenplayProject = {
+        ...createDefaultStartingProject(),
+        id: 'deleted-server-proj',
+        title: 'Deleted On Server',
+        syncedToServer: true,
+      };
+      const offlineLocalProj: ScreenplayProject = {
+        ...createDefaultStartingProject(),
+        id: 'offline-local-proj',
+        title: 'Offline Draft',
+      };
+      localStorage.setItem('openscript_workspace_user_id', userId);
+      localStorage.setItem('openscript_studio_projects', JSON.stringify([deletedServerProj, offlineLocalProj]));
+
+      const reconciled = reconcileAuthenticatedProjects(userId, []);
+      expect(reconciled.map((p) => p.id)).toEqual(['offline-local-proj']);
+    });
   });
 });
