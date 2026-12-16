@@ -302,6 +302,10 @@ export class SceneRevisionService {
 
     return {
       ...take,
+      author: {
+        id: take.authorId,
+        displayName: take.authorDisplayName || 'Collaborator',
+      },
       sceneDeleted: !sceneSlice,
       currentSceneVersion,
       isStale,

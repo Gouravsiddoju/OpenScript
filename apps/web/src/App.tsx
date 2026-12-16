@@ -1591,6 +1591,20 @@ export default function App() {
   const [isSceneRevisionsDrawerOpen, setIsSceneRevisionsDrawerOpen] = useState<boolean>(false);
   const [selectedRevisionSceneId, setSelectedRevisionSceneId] = useState<string | null>(null);
 
+  const handleOpenRevisionsDrawer = (sceneIdArg?: string | null) => {
+    if (sceneIdArg) {
+      setSelectedRevisionSceneId(sceneIdArg);
+    } else if (editorInstance && !editorInstance.isDestroyed) {
+      const currentSceneId = findSceneIdAtPos(
+        editorInstance.state.doc,
+        editorInstance.state.selection.from
+      );
+      const allScenes = listScenesFromDoc(editorInstance.state.doc);
+      setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
+    }
+    setIsSceneRevisionsDrawerOpen(true);
+  };
+
   useEffect(() => {
     if (!documentId || !authToken) return;
     let cancelled = false;
@@ -3940,6 +3954,7 @@ export default function App() {
             setIsProfileModalOpen(true);
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
+          onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onSaveToLocalDisk={handleSaveToLocalDisk}
           onOpenImportModal={() => setIsImportModalOpen(true)}
@@ -4156,19 +4171,7 @@ export default function App() {
               isolatedCharacter={isolatedCharacter}
               currentUserRole={currentUserRole}
               collabMode={collabMode}
-              onOpenCollaborativeTakes={(sceneIdArg) => {
-                if (sceneIdArg) {
-                  setSelectedRevisionSceneId(sceneIdArg);
-                } else if (editorInstance && !editorInstance.isDestroyed) {
-                  const currentSceneId = findSceneIdAtPos(
-                    editorInstance.state.doc,
-                    editorInstance.state.selection.from
-                  );
-                  const allScenes = listScenesFromDoc(editorInstance.state.doc);
-                  setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
-                }
-                setIsSceneRevisionsDrawerOpen(true);
-              }}
+              onOpenCollaborativeTakes={handleOpenRevisionsDrawer}
               notes={notes}
               presencePeers={presencePeers}
               onCursorPositionChange={(info) => {
