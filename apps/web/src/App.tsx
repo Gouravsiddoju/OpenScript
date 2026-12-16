@@ -965,6 +965,10 @@ export default function App() {
     if (!activeId || activeId === '00000000-0000-0000-0000-000000000000') return;
     try {
       const existing = getProject(activeId);
+      // Do not write DB-synced projects back into localStorage when authenticated
+      if (authToken && (!existing || existing.syncedToServer)) {
+        return;
+      }
       const cleanFountain = stripConflictMarkers(fountainTextRef.current || fountainText);
       const resolvedHtml = scriptHtml || fountainToHtml(cleanFountain);
       saveProject({
@@ -1067,15 +1071,32 @@ export default function App() {
     } catch {}
   };
 
-  const handleOpenProject = async (projectId: string) => {
+  const handleOpenProject = async (projectId: string, projectData?: ScreenplayProject) => {
     const requestId = ++openProjectRequestRef.current;
     const outgoingDocId = documentIdRef.current || documentId;
     saveCurrentProject(outgoingDocId);
     if (isDirtyRef.current && outgoingDocId) {
       flushDocumentToServer(outgoingDocId);
     }
-    const proj = getProject(projectId);
-    if (!proj) return;
+    let proj: ScreenplayProject | null = projectData ? { ...projectData } : getProject(projectId);
+    if (!proj) {
+      if (!authToken && !localStorage.getItem('openscript_auth_token')) return;
+      proj = {
+        id: projectId,
+        title: 'Screenplay Project',
+        author: 'Screenwriter',
+        credit: 'written by',
+        draftLabel: 'First Draft',
+        draftColor: 'white',
+        scriptHtml: '',
+        fountainText: '',
+        sceneCount: 1,
+        wordCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        syncedToServer: true,
+      };
+    }
 
     let currentHtml = proj.scriptHtml;
     let currentFountain = proj.fountainText;
@@ -1104,7 +1125,9 @@ export default function App() {
             if (serverDoc.contentJson?.metadata?.draftLabel) {
               proj.draftLabel = serverDoc.contentJson.metadata.draftLabel;
             }
-            saveProject(proj);
+            if (!authToken && !proj.syncedToServer) {
+              saveProject(proj);
+            }
           }
         }
       } catch (err) {
