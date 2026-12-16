@@ -21,10 +21,10 @@ export const FountainView: React.FC<FountainViewProps> = ({ fountainText, onChan
     <div className="w-full max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-4 animate-fadeIn">
       {/* Slim Fountain Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow">
-        <div className="flex items-center gap-2.5 text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface font-medium">
-          <Code2 className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface font-medium">
+          <Code2 className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" />
           <span>Fountain Plain-Text Mode</span>
-          <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
             .fountain · UTF-8 · {lineCount} lines
           </span>
         </div>

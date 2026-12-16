@@ -230,13 +230,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {/* 1. PDF Export (Primary) */}
           <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary/60 dark:hover:border-dark-primary/60 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0 mt-0.5">
+              <div className="w-10 h-10 rounded-xl bg-light-secondary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0 mt-0.5">
                 <Download className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">Screenplay PDF (.pdf)</h3>
-                  <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold">
+                  <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold whitespace-nowrap">
                     Industry Standard
                   </span>
                 </div>

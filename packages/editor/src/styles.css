@@ -215,9 +215,9 @@
   content: "";
   position: absolute;
   top: -48px;
-  /* Exactly matches the 8.5in paper width + border with no dark stripe */
+  /* Exactly matches the 8.5in paper width with border-box so both left and right edges stay flush */
   left: calc(-1.5in - var(--element-left, 0in) - 1px);
-  width: calc(8.5in + 2px);
+  width: 8.5in;
   height: 32px;
   background-color: var(--studio-desk-bg, #F0EEE7);
   border-top: 1px solid var(--studio-paper-border, #C3C7CD);
@@ -253,6 +253,7 @@
 /* Act Break Styling on Screenplay Desk */
 [data-act-break]::after {
   content: "ACT BREAK • PAGE " attr(data-page-break) !important;
+  white-space: nowrap !important;
   background: #1e1b4b !important;
   color: #c7d2fe !important;
   border: 1px solid #4338ca !important;
@@ -335,24 +336,33 @@
   }
 
   .script-character {
-    margin-left: 22% !important;
-    width: 78% !important;
+    margin-left: 0 !important;
+    padding-left: 22% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   .script-parenthetical {
-    margin-left: 15% !important;
-    width: 72% !important;
+    margin-left: 0 !important;
+    padding-left: 15% !important;
+    padding-right: 13% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   .script-dialogue {
-    margin-left: 8% !important;
-    width: 90% !important;
+    margin-left: 0 !important;
+    padding-left: 8% !important;
+    padding-right: 2% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   .script-transition {
-    margin-left: auto !important;
+    margin-left: 0 !important;
     text-align: right !important;
     width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   [data-page-break]::before {
