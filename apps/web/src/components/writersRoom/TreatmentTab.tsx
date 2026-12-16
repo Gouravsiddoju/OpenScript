@@ -76,32 +76,32 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Metrics & Runtime Comparison Bar */}
-      <div className="p-4 rounded-xl bg-[#131519] border border-[#23262f] flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-        <div className="flex flex-wrap items-center gap-4 text-gray-300">
+      <div className="p-4 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
           <span>
-            Treatment: <strong className="text-amber-400">{treatmentWords}</strong> words
+            Treatment: <strong className="text-light-primary dark:text-dark-primary">{treatmentWords}</strong> words
           </span>
-          <span className="text-gray-600">·</span>
+          <span className="opacity-40">·</span>
           <span>
-            Screenplay Draft: <strong className="text-sky-300">{scriptWordCount}</strong> words
+            Screenplay Draft: <strong className="text-light-on-surface dark:text-dark-on-surface">{scriptWordCount}</strong> words
           </span>
-          <span className="text-gray-600">·</span>
-          <span className="inline-flex items-center gap-1 text-emerald-300">
+          <span className="opacity-40">·</span>
+          <span className="inline-flex items-center gap-1 text-success">
             <Clock className="w-3.5 h-3.5" />≈ {scriptEstimatedPages} min screenplay runtime
           </span>
         </div>
-        <span className="text-[11px] text-gray-500">
+        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
           {isImported ? 'Imported Script — Narrative Treatment Only' : 'Non-destructive outline (script pages untouched)'}
         </span>
       </div>
 
       {/* Treatment Prose Editor */}
-      <section className="p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-3">
+      <section className="p-5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow space-y-3">
         <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-white">Narrative Treatment &amp; Step Outline</h3>
+          <FileText className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+          <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">Narrative Treatment &amp; Step Outline</h3>
         </div>
         <AutoResizeTextarea
           value={treatment.treatmentProse}
@@ -109,18 +109,18 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
           readOnly={!canEdit}
           rows={8}
           placeholder="Draft the flowing prose story treatment from opening hook to climax alongside your screenplay..."
-          className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-4 py-3 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60 leading-relaxed"
+          className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 text-sm text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary leading-relaxed"
         />
       </section>
 
       {/* Story Structure & Beats (Only shown if selected during New Project creation; never selectable later or on imported scripts) */}
       {showBeatsSection && (
-        <section className="p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-4">
+        <section className="p-5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4 text-sky-400" />
-              <h3 className="text-sm font-semibold text-white">Act Structure &amp; Story Beat Sheet</h3>
-              <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[11px] font-mono text-sky-300">
+              <Layers className="w-4 h-4 text-light-secondary dark:text-dark-secondary" />
+              <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">Act Structure &amp; Story Beat Sheet</h3>
+              <span className="px-2.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-[11px] font-mono text-light-secondary dark:text-dark-secondary">
                 {TEMPLATE_LABELS[treatment.templateType] || treatment.templateType}
               </span>
             </div>
@@ -129,7 +129,7 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
               <button
                 type="button"
                 onClick={addBeat}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Beat
@@ -141,17 +141,17 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
             {treatment.beats.map((beat, idx) => (
               <div
                 key={beat.id}
-                className="p-3.5 rounded-lg bg-[#0d0e12] border border-[#22252e] space-y-2"
+                className="p-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-mono text-gray-500 w-6">#{idx + 1}</span>
+                  <span className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant w-6">#{idx + 1}</span>
                   <input
                     type="text"
                     value={beat.actLabel}
                     onChange={(e) => updateBeat(beat.id, { actLabel: e.target.value })}
                     readOnly={!canEdit}
                     placeholder="Act I"
-                    className="w-24 rounded bg-[#151820] border border-[#262933] px-2 py-1 text-[11px] font-mono text-amber-300 focus:outline-none"
+                    className="w-24 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-2 py-1 text-[11px] font-mono text-light-primary dark:text-dark-primary focus:outline-none"
                   />
                   <input
                     type="text"
@@ -159,14 +159,14 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
                     onChange={(e) => updateBeat(beat.id, { title: e.target.value })}
                     readOnly={!canEdit}
                     placeholder="Beat Milestone Title"
-                    className="flex-1 min-w-[160px] rounded bg-[#151820] border border-[#262933] px-2.5 py-1 text-xs font-semibold text-white focus:outline-none focus:border-amber-500/60"
+                    className="flex-1 min-w-[160px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 text-xs font-semibold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   />
                   {folders.length > 0 && (
                     <select
                       value={beat.linkedFolderId || ''}
                       onChange={(e) => updateBeat(beat.id, { linkedFolderId: e.target.value || undefined })}
                       disabled={!canEdit}
-                      className="rounded bg-[#151820] border border-[#262933] px-2 py-1 text-[11px] text-gray-300 focus:outline-none"
+                      className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-2 py-1 text-[11px] text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                       title="Link beat to Act Folder in Scene Navigator"
                     >
                       <option value="">No linked Act folder</option>
@@ -181,7 +181,7 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
                     <button
                       type="button"
                       onClick={() => removeBeat(beat.id)}
-                      className="p-1 text-gray-500 hover:text-rose-400"
+                      className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 cursor-pointer"
                       title="Delete beat"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -194,7 +194,7 @@ export const TreatmentTab: React.FC<TreatmentTabProps> = ({
                   readOnly={!canEdit}
                   rows={2}
                   placeholder="Describe the story turn or emotional payoff here..."
-                  className="w-full rounded bg-[#131519] border border-[#22252e] px-3 py-1.5 text-xs text-gray-300 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                  className="w-full rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                 />
               </div>
             ))}

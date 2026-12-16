@@ -35,10 +35,10 @@ const ROLE_LABELS: Record<CharacterRoleType, string> = {
 };
 
 const ROLE_BADGE_STYLES: Record<CharacterRoleType, string> = {
-  protagonist: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  antagonist: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  supporting: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  minor: 'bg-gray-500/15 text-gray-300 border-gray-500/30',
+  protagonist: 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary',
+  antagonist: 'bg-revision-pink/15 text-revision-pink',
+  supporting: 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-secondary dark:text-dark-secondary',
+  minor: 'bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant',
 };
 
 export const CharactersTab: React.FC<CharactersTabProps> = ({
@@ -152,20 +152,20 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search characters..."
-              className="pl-8 pr-3 py-1.5 rounded-lg bg-[#131519] border border-[#23262f] text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/60 w-48"
+              className="pl-8 pr-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary w-48"
             />
           </div>
 
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value as any)}
-            className="px-2.5 py-1.5 rounded-lg bg-[#131519] border border-[#23262f] text-xs text-gray-300 focus:outline-none focus:border-amber-500/60"
+            className="px-2.5 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
           >
             <option value="all">All Roles ({characters.length})</option>
             <option value="protagonist">Protagonist</option>
@@ -180,7 +180,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             <button
               type="button"
               onClick={handleSyncFromScript}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131519] hover:bg-[#1a1d24] border border-[#2b2f3c] text-xs font-mono text-sky-300 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-primary dark:text-dark-primary transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Sync Cast from Script
@@ -188,7 +188,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             <button
               type="button"
               onClick={handleCreateCharacter}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold transition-opacity shadow-sm cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Character
@@ -198,18 +198,18 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
       </div>
 
       {syncNotice && (
-        <div className="px-3.5 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-xs text-sky-300 flex items-center justify-between">
+        <div className="px-3.5 py-2 rounded-lg bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-xs text-light-primary dark:text-dark-primary flex items-center justify-between">
           <span>{syncNotice}</span>
-          <button type="button" onClick={() => setSyncNotice(null)} className="text-sky-400 hover:text-white">
+          <button type="button" onClick={() => setSyncNotice(null)} className="font-semibold hover:opacity-75 cursor-pointer">
             Dismiss
           </button>
         </div>
       )}
 
       {characters.length === 0 ? (
-        <div className="p-10 rounded-xl bg-[#131519] border border-dashed border-[#262933] text-center space-y-3">
-          <Users className="w-8 h-8 text-gray-600 mx-auto" />
-          <p className="text-sm text-gray-400">
+        <div className="p-10 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-center space-y-3">
+          <Users className="w-8 h-8 text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50 mx-auto" />
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             No character profiles yet. Add one manually or import speaking cast directly from your screenplay.
           </p>
         </div>
@@ -227,21 +227,21 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   onClick={() => setSelectedId(c.id)}
                   className={`p-3 rounded-xl border cursor-pointer transition-all ${
                     isSelected
-                      ? 'bg-[#181b22] border-amber-500/60'
-                      : 'bg-[#131519] border-[#23262f] hover:border-[#323644]'
+                      ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high border-light-primary dark:border-dark-primary shadow-sm ring-1 ring-light-primary/20 dark:ring-dark-primary/20'
+                      : 'bg-light-surface-container-lowest dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-screenplay font-bold text-sm text-white uppercase truncate">
+                      <div className="font-screenplay font-bold text-sm text-light-on-surface dark:text-dark-on-surface uppercase truncate">
                         {c.name}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${ROLE_BADGE_STYLES[c.roleType]}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${ROLE_BADGE_STYLES[c.roleType]}`}>
                           {ROLE_LABELS[c.roleType]}
                         </span>
                         {metrics && (
-                          <span className="text-[10px] font-mono text-gray-400">
+                          <span className="text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                             {metrics.sceneIds.length} sc · {metrics.lineCount} lines
                           </span>
                         )}
@@ -254,7 +254,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                           type="button"
                           onClick={() => moveChar(fullIdx, -1)}
                           disabled={fullIdx === 0}
-                          className="p-1 text-gray-500 hover:text-gray-200 disabled:opacity-30"
+                          className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-30 cursor-pointer"
                           title="Move up"
                         >
                           <ArrowUp className="w-3 h-3" />
@@ -263,7 +263,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                           type="button"
                           onClick={() => moveChar(fullIdx, 1)}
                           disabled={fullIdx === characters.length - 1}
-                          className="p-1 text-gray-500 hover:text-gray-200 disabled:opacity-30"
+                          className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-30 cursor-pointer"
                           title="Move down"
                         >
                           <ArrowDown className="w-3 h-3" />
@@ -271,7 +271,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                         <button
                           type="button"
                           onClick={() => deleteChar(c.id)}
-                          className="p-1 text-gray-500 hover:text-rose-400"
+                          className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 cursor-pointer"
                           title="Delete character"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -286,12 +286,12 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
 
           {/* Detail Editor */}
           {activeChar && (
-            <div className="lg:col-span-8 p-5 rounded-xl bg-[#131519] border border-[#23262f] space-y-5">
+            <div className="lg:col-span-8 p-5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow space-y-5">
               {/* Top Metadata Rows */}
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-8">
-                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
+                    <label className="block text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
                       Cue / Character Name
                     </label>
                     <input
@@ -299,18 +299,18 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                       value={activeChar.name}
                       onChange={(e) => updateChar(activeChar.id, { name: e.target.value.toUpperCase() })}
                       readOnly={!canEdit}
-                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-sm font-screenplay font-bold text-white uppercase focus:outline-none focus:border-amber-500/60"
+                      className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-sm font-screenplay font-bold text-light-on-surface dark:text-dark-on-surface uppercase focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     />
                   </div>
                   <div className="sm:col-span-4">
-                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">
+                    <label className="block text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
                       Role Tier
                     </label>
                     <select
                       value={activeChar.roleType}
                       onChange={(e) => updateChar(activeChar.id, { roleType: e.target.value as CharacterRoleType })}
                       disabled={!canEdit}
-                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500/60"
+                      className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     >
                       {Object.entries(ROLE_LABELS).map(([k, label]) => (
                         <option key={k} value={k}>
@@ -323,48 +323,48 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Age</label>
+                    <label className="block text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">Age</label>
                     <input
                       type="text"
                       value={activeChar.age || ''}
                       onChange={(e) => updateChar(activeChar.id, { age: e.target.value })}
                       readOnly={!canEdit}
                       placeholder="30s"
-                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                      className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     />
                   </div>
                   <div className="sm:col-span-9">
-                    <label className="block text-[10px] font-mono text-gray-400 uppercase mb-1">Role / Occupation</label>
+                    <label className="block text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">Role / Occupation</label>
                     <input
                       type="text"
                       value={activeChar.occupation || ''}
                       onChange={(e) => updateChar(activeChar.id, { occupation: e.target.value })}
                       readOnly={!canEdit}
                       placeholder="e.g. Detective, Software Engineer"
-                      className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                      className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Script Cross Reference */}
-              <div className="p-3 rounded-lg bg-[#0d0e12] border border-[#22252e] flex flex-wrap items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="font-mono text-gray-400">Script Appearances:</span>
+                  <span className="font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">Script Appearances:</span>
                   {activeMetrics && activeMetrics.sceneIds.length > 0 ? (
                     activeMetrics.sceneIds.map((scId) => (
                       <button
                         key={scId}
                         type="button"
                         onClick={() => onJumpToScene?.(scId - 1)}
-                        className="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-mono text-[11px]"
+                        className="px-2 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-mono text-[11px] font-semibold hover:opacity-80 cursor-pointer"
                         title={`Jump to Scene #${scId}`}
                       >
                         #{scId}
                       </button>
                     ))
                   ) : (
-                    <span className="text-gray-500 italic">Not speaking in current draft</span>
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant italic">Not speaking in current draft</span>
                   )}
                 </div>
 
@@ -372,7 +372,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onIsolateCharacter(activeChar.name)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#181b22] hover:bg-[#222630] border border-[#2e3342] text-[11px] font-mono text-sky-300"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px] font-mono text-light-secondary dark:text-dark-secondary hover:opacity-80 cursor-pointer"
                   >
                     <Mic className="w-3 h-3" />
                     Isolate Voice in Script
@@ -383,7 +383,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
               {/* Arc Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
+                  <label className="block text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
                     Want (External Goal)
                   </label>
                   <AutoResizeTextarea
@@ -392,11 +392,11 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     readOnly={!canEdit}
                     rows={2}
                     placeholder="What tangible goal drives every scene action?"
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
+                  <label className="block text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
                     Need (Internal Arc)
                   </label>
                   <AutoResizeTextarea
@@ -405,11 +405,11 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     readOnly={!canEdit}
                     rows={2}
                     placeholder="What emotional truth must they accept?"
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
+                  <label className="block text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
                     Fatal Flaw / Ghost
                   </label>
                   <AutoResizeTextarea
@@ -418,12 +418,12 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     readOnly={!canEdit}
                     rows={2}
                     placeholder="What blind spot sabotages them?"
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
-                    Voice & Dialogue Notes
+                  <label className="block text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
+                    Voice &amp; Dialogue Notes
                   </label>
                   <AutoResizeTextarea
                     value={activeChar.voiceNotes}
@@ -431,14 +431,14 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     readOnly={!canEdit}
                     rows={2}
                     placeholder="Cadence, subtext habits, verbal tics, education..."
-                    className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                    className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-mono text-gray-400 uppercase mb-1">
-                  Backstory & Biography
+                <label className="block text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1">
+                  Backstory &amp; Biography
                 </label>
                 <AutoResizeTextarea
                   value={activeChar.backstory}
@@ -446,14 +446,14 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   readOnly={!canEdit}
                   rows={3}
                   placeholder="Formative events before Page 1..."
-                  className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                  className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                 />
               </div>
 
               {/* Relationships */}
-              <div className="space-y-2 border-t border-[#23262f] pt-4">
-                <div className="flex items-center gap-1.5 text-xs font-mono text-gray-300">
-                  <Link2 className="w-3.5 h-3.5 text-amber-400" />
+              <div className="space-y-2 border-t border-light-outline-variant dark:border-dark-outline-variant pt-4">
+                <div className="flex items-center gap-1.5 text-xs font-mono text-light-on-surface dark:text-dark-on-surface">
+                  <Link2 className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                   <span>Character Relationships</span>
                 </div>
 
@@ -464,13 +464,13 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                       return (
                         <div
                           key={rel.targetCharacterId}
-                          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0d0e12] border border-[#22252e] text-xs"
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-xs"
                         >
                           <div>
-                            <span className="font-screenplay font-bold text-amber-300 uppercase">
+                            <span className="font-screenplay font-bold text-light-primary dark:text-dark-primary uppercase">
                               {target?.name || 'Unknown'}
                             </span>
-                            <span className="text-gray-400"> — {rel.dynamic}</span>
+                            <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant"> — {rel.dynamic}</span>
                           </div>
                           {canEdit && (
                             <button
@@ -482,7 +482,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                                   ),
                                 })
                               }
-                              className="text-gray-500 hover:text-rose-400"
+                              className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -498,7 +498,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     <select
                       value={relTargetId}
                       onChange={(e) => setRelTargetId(e.target.value)}
-                      className="rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500/60"
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     >
                       <option value="">Link to character...</option>
                       {characters
@@ -514,13 +514,13 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                       value={relDynamic}
                       onChange={(e) => setRelDynamic(e.target.value)}
                       placeholder="Dynamic (e.g., Estranged mentor)"
-                      className="flex-1 rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+                      className="flex-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                     />
                     <button
                       type="button"
                       onClick={addRelationship}
                       disabled={!relTargetId}
-                      className="px-3 py-1.5 rounded-lg bg-[#1c1f27] hover:bg-[#252933] disabled:opacity-40 border border-[#2b2f3c] text-xs text-gray-200"
+                      className="px-3 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-medium cursor-pointer"
                     >
                       Link
                     </button>

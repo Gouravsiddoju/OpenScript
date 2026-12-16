@@ -44,6 +44,16 @@ export const PRODUCTION_REVISION_SEQUENCE: RevisionDraftInfo[] = [
 export const HOLLYWOOD_REVISION_SEQUENCE: RevisionDraftInfo[] = PRODUCTION_REVISION_SEQUENCE;
 
 /**
+ * Normalizes any revision color string (e.g. "Blue", "blue") to a valid lowercase RevisionColor,
+ * defaulting safely to "white" when missing or unrecognized.
+ */
+export function normalizeRevisionColor(color?: string | null): RevisionColor {
+  const candidate = (color || '').trim().toLowerCase();
+  const parsed = RevisionColorSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : 'white';
+}
+
+/**
  * Calculates a standard locked Hollywood scene number when inserting a new scene into a locked script.
  * Rules:
  * - Empty list -> "1"

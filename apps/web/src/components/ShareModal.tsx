@@ -163,19 +163,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <BottomSheetModal onClose={onClose} sheetClassName="max-w-xl bg-[#12141a] sm:bg-[#121419] sm:border-[#232732]">
+    <BottomSheetModal onClose={onClose} sheetClassName="max-w-xl">
         {/* Header */}
-        <div className="p-5 border-b border-[#212530] flex items-center justify-between bg-[#161921]">
+        <div className="p-5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-amber-400" />
+            <Users className="w-5 h-5 text-light-primary dark:text-dark-primary" />
             <div>
-              <h2 className="text-base font-semibold text-white">Share Screenplay & Team Access</h2>
-              <p className="text-xs text-gray-400">Manage real-time co-writers, team status, and permissions</p>
+              <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">Share Screenplay &amp; Team Access</h2>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Manage real-time co-writers, team status, and permissions</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#20242e] transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -187,16 +187,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             <div
               className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs font-mono animate-fadeIn ${
                 feedback.type === 'success'
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-success/10 border-success/30 text-success'
                   : feedback.type === 'info'
-                  ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
-                  : 'bg-red-500/10 border-red-500/30 text-red-300'
+                  ? 'bg-collab-1/10 border-collab-1/30 text-collab-1'
+                  : 'bg-red-500/10 border-red-500/30 text-red-500'
               }`}
             >
               {feedback.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               )}
               <span className="leading-relaxed">{feedback.message}</span>
             </div>
@@ -204,17 +204,17 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
           {/* Quick Invite Form (Strictly Owner Only) */}
           {isOwner ? (
-            <form onSubmit={handleInvite} className="bg-[#161921] p-4 rounded-xl border border-[#262b37] space-y-3">
+            <form onSubmit={handleInvite} className="bg-light-surface-container-low dark:bg-dark-surface-container p-4 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-amber-400" />
+                <label className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                   <span>Invite Collaborator by Email</span>
                 </label>
-                <span className="text-[10px] text-gray-500 font-mono">Two-way email notification</span>
+                <span className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">Two-way email notification</span>
               </div>
 
               {existingCollab && (
-                <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
+                <div className="text-[11px] text-warning bg-warning/10 border border-warning/25 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>Already on team as <strong>{existingCollab.role}</strong>. Submitting will update their role and resend an invite.</span>
                 </div>
@@ -226,13 +226,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   placeholder="collaborator@studio.com"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
-                  className="flex-1 px-3 py-2 bg-[#0e1014] border border-[#2b303e] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/50"
+                  className="flex-1 px-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                   required
                 />
                 <select
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value as CollaboratorRole)}
-                  className="px-3 py-2 bg-[#0e1014] border border-[#2b303e] rounded-lg text-xs text-amber-400 font-mono focus:outline-none cursor-pointer"
+                  className="px-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface font-mono focus:outline-none cursor-pointer"
                 >
                   <option value="co-writer">Co-Writer</option>
                   <option value="guest">Guest (Comments only)</option>
@@ -242,7 +242,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 <button
                   type="submit"
                   disabled={!inviteEmail.trim() || isInviting}
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:brightness-110 disabled:opacity-40 text-black text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20"
+                  className="px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-lg transition-opacity flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   {isInviting ? (
                     <>
@@ -259,25 +259,25 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </div>
             </form>
           ) : (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="p-3 rounded-xl bg-warning/10 border border-warning/30 text-xs text-warning flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" />
               <span>Only the Project Owner can invite members or change role permissions.</span>
             </div>
           )}
 
           {/* Shareable Link Box */}
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#161921] border border-[#262b37]">
-            <div className="space-y-0.5">
-              <span className="text-xs font-semibold text-gray-200">Shareable Room Link</span>
-              <p className="text-[11px] text-gray-400 font-mono truncate max-w-xs">
+          <div className="flex items-center justify-between p-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="space-y-0.5 min-w-0 pr-3">
+              <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">Shareable Room Link</span>
+              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono truncate max-w-xs">
                 {shareableUrl}
               </p>
             </div>
             <button
               onClick={handleCopyLink}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#222734] hover:bg-[#2b3142] text-xs font-mono text-amber-400 border border-amber-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container text-xs font-mono text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant transition-colors cursor-pointer shrink-0"
             >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
             </button>
           </div>
@@ -285,10 +285,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           {/* Collaborators List with Invitation Status */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
-              <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wider font-mono">
+              <h3 className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider font-mono">
                 Project Members ({uniqueCollaborators.length})
               </h3>
-              <span className="text-[10px] text-gray-500 font-mono">Real-time status tracking</span>
+              <span className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">Real-time status tracking</span>
             </div>
 
             <div className="space-y-2.5">
@@ -302,38 +302,38 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 return (
                   <div
                     key={collab.userId || collab.email}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl bg-[#161921] border border-[#232733] gap-3"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant gap-3"
                   >
                     <div className="flex items-center gap-3">
                       <div
                         className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow shrink-0"
-                        style={{ backgroundColor: collab.color || '#f59e0b' }}
+                        style={{ backgroundColor: collab.color || '#0B57D0' }}
                       >
                         {initial}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold text-white truncate max-w-[140px] sm:max-w-none">
+                          <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface truncate max-w-[140px] sm:max-w-none">
                             {displayName}
                           </span>
                           
                           {isSelf ? (
-                            <span className="text-[10px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-medium border border-amber-500/30">
+                            <span className="text-[10px] bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary px-1.5 py-0.5 rounded font-mono font-semibold">
                               Owner
                             </span>
                           ) : isPending ? (
-                            <span className="text-[10px] bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded-full font-mono font-medium flex items-center gap-1 border border-amber-500/30">
+                            <span className="text-[10px] bg-warning/15 text-warning px-2 py-0.5 rounded-full font-mono font-medium flex items-center gap-1 border border-warning/30">
                               <Clock className="w-2.5 h-2.5" />
                               <span>Pending Invite</span>
                             </span>
                           ) : (
-                            <span className="text-[10px] bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-full font-mono font-medium flex items-center gap-1 border border-emerald-500/30">
+                            <span className="text-[10px] bg-success/15 text-success px-2 py-0.5 rounded-full font-mono font-medium flex items-center gap-1 border border-success/30">
                               <Check className="w-2.5 h-2.5" />
                               <span>Active</span>
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-gray-400 font-mono truncate block max-w-[200px] sm:max-w-none">
+                        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono truncate block max-w-[200px] sm:max-w-none">
                           {collab.email || 'No email provided'}
                         </span>
                       </div>
@@ -347,19 +347,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           onClick={() => handleResend(collab)}
                           disabled={resendingId === collab.userId}
                           title="Resend invitation email"
-                          className="px-2 py-1 text-[11px] font-mono rounded bg-[#202532] hover:bg-amber-500/20 text-gray-300 hover:text-amber-300 border border-white/5 transition-colors flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-mono rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant transition-colors flex items-center gap-1 cursor-pointer"
                         >
                           {resendingId === collab.userId ? (
                             <RotateCw className="w-3 h-3 animate-spin" />
                           ) : (
-                            <Mail className="w-3 h-3 text-amber-400" />
+                            <Mail className="w-3 h-3" />
                           )}
                           <span>Resend</span>
                         </button>
                       )}
 
                       {isSelf || !isOwner ? (
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#20242e] text-amber-400 text-xs font-mono">
+                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant text-xs font-mono">
                           <RoleIcon className="w-3.5 h-3.5" />
                           <span className="capitalize">{collab.role}</span>
                         </div>
@@ -368,7 +368,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           <select
                             value={collab.role}
                             onChange={(e) => onUpdateRole(collab.userId, e.target.value as CollaboratorRole)}
-                            className="px-2 py-1 bg-[#0f1115] border border-[#2b303e] rounded text-xs text-gray-300 font-mono focus:outline-none cursor-pointer"
+                            className="px-2 py-1 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded text-xs text-light-on-surface dark:text-dark-on-surface font-mono focus:outline-none cursor-pointer"
                           >
                             <option value="co-writer">Co-Writer</option>
                             <option value="guest">Guest</option>
@@ -377,7 +377,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           </select>
                           <button
                             onClick={() => onRemoveCollaborator(collab.userId)}
-                            className="p-1.5 rounded text-gray-500 hover:text-red-400 hover:bg-[#20242e] transition-colors cursor-pointer"
+                            className="p-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
                             title="Remove collaborator"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -393,10 +393,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#212530] bg-[#161921] flex justify-end">
+        <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex justify-end">
           <button
             onClick={onClose}
-            className="min-h-[44px] sm:min-h-0 px-5 sm:px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-lg transition-colors cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-5 sm:px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-lg transition-opacity cursor-pointer"
           >
             Done
           </button>

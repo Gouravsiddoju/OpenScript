@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { BeatGraphEdge, BeatGraphPosition } from '@openscript/screenplay-schema';
-import { ArrowUpRight, GitCommitHorizontal, X, Trash2 } from 'lucide-react';
+import { ArrowUpRight, GitCommitHorizontal, X, Trash2, RotateCcw, Maximize2 } from 'lucide-react';
 import { SceneFolder, SceneItem } from './SceneNavigator';
 
 export const FLOW_NODE_WIDTH = 228;
@@ -99,6 +99,8 @@ interface BeatBoardFlowProps {
   onEdgesChange: (nextEdges: BeatGraphEdge[]) => void;
   onOpenScene: (sceneIndex: number) => void;
   onUpdateBeatSummary: (sceneKey: string, summary: string) => void;
+  onResetFlow?: () => void;
+  onFitFlow?: () => void;
   folders?: SceneFolder[];
   sceneFolderMap?: Record<number, string>;
 }
@@ -116,6 +118,8 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
   onEdgesChange,
   onOpenScene,
   onUpdateBeatSummary,
+  onResetFlow,
+  onFitFlow,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [linkingFromKey, setLinkingFromKey] = useState<string | null>(null);
@@ -269,11 +273,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
         }
       }}
       onWheel={handleWheel}
-      style={{
-        backgroundImage: 'radial-gradient(rgba(156, 163, 175, 0.16) 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
-      }}
-      className="relative h-[540px] w-full rounded-2xl border border-[#23262e] bg-[#0e1014] overflow-hidden select-none cursor-grab active:cursor-grabbing"
+      className="relative h-[calc(100vh-14.5rem)] min-h-[540px] w-full rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant dot-grid-canvas overflow-hidden select-none cursor-grab active:cursor-grabbing"
     >
       <div
         style={{
@@ -283,13 +283,13 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
         className="absolute inset-0"
       >
         {/* Directed Story Spine & Causal Arcs */}
-        <svg className="overflow-visible pointer-events-auto" style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1 }}>
+        <svg className="overflow-visible pointer-events-auto text-light-primary dark:text-dark-primary" style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1 }}>
           <defs>
             <marker id="bb-arrow-spine" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
-              <polygon points="0 0.5, 7.5 3.5, 0 6.5" fill="#6b7280" />
+              <polygon points="0 0.5, 7.5 3.5, 0 6.5" fill="#94a3b8" />
             </marker>
             <marker id="bb-arrow-arc" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto">
-              <polygon points="0 0.5, 7.5 3.5, 0 6.5" fill="#f59e0b" />
+              <polygon points="0 0.5, 7.5 3.5, 0 6.5" fill="currentColor" />
             </marker>
           </defs>
 
@@ -304,8 +304,8 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                 key={`spine-${entry.sceneKey}-${next.sceneKey}`}
                 d={buildSpineArrowPath(fromPos, toPos)}
                 fill="none"
-                stroke="#6b7280"
-                strokeOpacity={0.5}
+                stroke="#94a3b8"
+                strokeOpacity={0.55}
                 strokeWidth={1.8}
                 markerEnd="url(#bb-arrow-spine)"
               />
@@ -336,8 +336,8 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                 <path
                   d={d}
                   fill="none"
-                  stroke="#f59e0b"
-                  strokeOpacity={isSelected ? 1 : 0.85}
+                  stroke="currentColor"
+                  strokeOpacity={isSelected ? 1 : 0.8}
                   strokeWidth={isSelected ? 2.6 : 1.9}
                   strokeDasharray="5 4"
                   markerEnd="url(#bb-arrow-arc)"
@@ -348,10 +348,8 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                   width={pillW}
                   height={22}
                   rx={11}
-                  fill="#0e1014"
-                  stroke="#f59e0b"
-                  strokeOpacity={isSelected ? 1 : 0.55}
-                  strokeWidth={isSelected ? 1.8 : 1.1}
+                  className="fill-light-surface-container-lowest dark:fill-dark-surface-container-high stroke-light-primary/60 dark:stroke-dark-primary/60"
+                  strokeWidth={isSelected ? 1.8 : 1.2}
                 />
                 <text
                   x={midX}
@@ -359,7 +357,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                   textAnchor="middle"
                   fontSize={11}
                   fontFamily="ui-monospace, monospace"
-                  fill="#e5e7eb"
+                  className="fill-light-on-surface dark:fill-dark-on-surface font-medium"
                 >
                   {label}
                 </text>
@@ -376,7 +374,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                 posByKey.get(linkingFromKey)!.y + FLOW_NODE_HEIGHT / 2 - 40
               }, ${cursorCanvasPos.x - 50} ${cursorCanvasPos.y - 40}, ${cursorCanvasPos.x} ${cursorCanvasPos.y}`}
               fill="none"
-              stroke="#f59e0b"
+              stroke="currentColor"
               strokeWidth={2}
               strokeDasharray="5 4"
               markerEnd="url(#bb-arrow-arc)"
@@ -405,31 +403,33 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                   width: FLOW_NODE_WIDTH,
                   minHeight: FLOW_NODE_HEIGHT,
                 }}
-                className={`group rounded-xl border p-3 bg-[#14171f] shadow-lg flex flex-col justify-between transition-shadow ${
+                className={`group rounded-xl border p-3 bg-light-surface-container-lowest dark:bg-dark-surface-container studio-card-shadow flex flex-col justify-between transition-all ${
                   isSource
-                    ? 'border-amber-500 ring-2 ring-amber-500/35'
+                    ? 'border-light-primary dark:border-dark-primary ring-2 ring-light-primary/30 dark:ring-dark-primary/30'
                     : isTargetCandidate
-                    ? 'border-amber-500/70 cursor-crosshair hover:ring-2 hover:ring-amber-500/35'
-                    : 'border-[#252936] hover:border-amber-500/55 cursor-move'
+                    ? 'border-light-primary/70 dark:border-dark-primary/70 cursor-crosshair hover:ring-2 hover:ring-light-primary/30 dark:hover:ring-dark-primary/30'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline cursor-move'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-1.5 mb-2">
+                  <div className="flex items-center justify-between gap-1.5 mb-1.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-mono font-bold text-amber-400">
+                      <span className="text-[11px] font-mono font-bold text-light-primary dark:text-dark-primary bg-light-secondary-container dark:bg-dark-secondary-container px-1.5 py-0.5 rounded">
                         {String(entry.scene.id).padStart(2, '0')}
                       </span>
-                      <span className="text-[11px] font-mono text-gray-400">{entry.scene.setting}</span>
+                      <span className="text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {entry.scene.setting}
+                      </span>
                     </div>
                     {entry.actName && (
-                      <span className="text-[10px] font-mono text-gray-400 uppercase truncate max-w-[95px]">
-                        {entry.actName}
+                      <span className="text-[10px] font-mono text-light-secondary dark:text-dark-secondary uppercase truncate max-w-[95px]">
+                        {entry.actName.split(' —')[0]}
                       </span>
                     )}
                   </div>
 
                   <div
-                    className="font-screenplay font-bold text-xs text-gray-100 uppercase truncate mb-1"
+                    className="font-screenplay font-bold text-xs text-light-on-surface dark:text-dark-on-surface uppercase truncate mb-1"
                     title={entry.scene.slugline}
                   >
                     {entry.scene.slugline}
@@ -446,7 +446,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                         onUpdateBeatSummary(entry.sceneKey, nodeSummaryDraft.trim());
                         setEditingNodeKey(null);
                       }}
-                      className="w-full text-xs p-1.5 rounded border border-amber-500/60 bg-[#0d0f14] text-gray-200 resize-none focus:outline-none"
+                      className="w-full text-xs p-1.5 rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface resize-none focus:outline-none"
                     />
                   ) : (
                     <p
@@ -457,7 +457,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                         setNodeSummaryDraft(entry.beatSummary || '');
                       }}
                       title={canManage ? 'Double-click to edit beat summary' : undefined}
-                      className="text-xs text-gray-400 leading-snug line-clamp-2 cursor-text"
+                      className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug line-clamp-2 cursor-text"
                     >
                       {entry.beatSummary || (canManage ? 'Double-click to add beat note...' : 'No beat note.')}
                     </p>
@@ -466,7 +466,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
 
                 {/* Subtle Hover Actions */}
                 <div
-                  className={`flex items-center justify-between pt-2 mt-2 border-t border-[#202430] transition-opacity ${
+                  className={`flex items-center justify-between pt-2 mt-2 border-t border-light-outline-variant dark:border-dark-outline-variant transition-opacity ${
                     isSource ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                   }`}
                 >
@@ -474,7 +474,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                     type="button"
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={() => onOpenScene(entry.originalIndex)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-mono text-sky-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
                   >
                     <span>Open</span>
                     <ArrowUpRight className="w-3 h-3" />
@@ -489,7 +489,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                         setLinkingFromKey(isSource ? null : entry.sceneKey);
                         setCursorCanvasPos(isSource ? null : toCanvasCoords(e.clientX, e.clientY));
                       }}
-                      className="text-[11px] font-mono text-amber-400 hover:underline cursor-pointer"
+                      className="text-[11px] font-mono text-light-secondary dark:text-dark-secondary hover:underline cursor-pointer font-semibold"
                     >
                       {isSource ? 'Cancel' : '+ Link'}
                     </button>
@@ -505,7 +505,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
       {linkingFromKey && (
         <div
           data-flow-popover="true"
-          className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#131620] border border-amber-500/60 text-xs font-mono text-gray-200 shadow-lg flex items-center gap-2.5 z-20"
+          className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-high/95 backdrop-blur-md border border-light-primary/50 dark:border-dark-primary/50 text-xs font-mono text-light-on-surface dark:text-dark-on-surface studio-card-shadow flex items-center gap-2.5 z-20"
         >
           <span>Connecting from Scene {linkingEntry?.scene.id} — click target scene</span>
           <button
@@ -514,7 +514,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
               setLinkingFromKey(null);
               setCursorCanvasPos(null);
             }}
-            className="text-gray-400 hover:text-white cursor-pointer"
+            className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-semibold cursor-pointer"
           >
             Esc
           </button>
@@ -527,17 +527,17 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
           data-flow-popover="true"
           data-testid="flow-edge-inspector"
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-3 right-3 bg-[#141720] border border-[#2a2f3e] rounded-xl p-3 shadow-2xl z-30 w-60 space-y-2.5"
+          className="absolute top-3 right-3 bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-3.5 studio-dialog-shadow z-30 w-64 space-y-2.5"
         >
-          <div className="flex items-center justify-between text-xs font-mono text-gray-300">
+          <div className="flex items-center justify-between text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
             <span className="flex items-center gap-1.5">
-              <GitCommitHorizontal className="w-3.5 h-3.5 text-amber-400" />
-              <span>Edit Link</span>
+              <GitCommitHorizontal className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+              <span>Edit Causal Link</span>
             </span>
             <button
               type="button"
               onClick={() => setSelectedEdgeId(null)}
-              className="text-gray-500 hover:text-white cursor-pointer"
+              className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -547,11 +547,11 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
             value={edgeLabelDraft}
             onChange={(e) => setEdgeLabelDraft(e.target.value)}
             placeholder="Connection label..."
-            className="w-full px-2.5 py-1.5 rounded-lg border border-[#2a2f3e] bg-[#0c0e13] text-xs font-mono text-gray-200 focus:outline-none focus:border-amber-500/60"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-xs font-mono text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
           />
-          <div className="flex items-center justify-between text-[11px] font-mono text-gray-400">
+          <div className="flex items-center justify-between text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span>Arc Position</span>
-            <div className="inline-flex rounded-lg border border-[#2a2f3e] bg-[#0c0e13] p-0.5">
+            <div className="inline-flex rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-0.5">
               {(['top', 'bottom'] as const).map((lane) => (
                 <button
                   key={lane}
@@ -561,10 +561,10 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                       edges.map((ed) => (ed.id === selectedEdge.id ? { ...ed, lane } : ed))
                     );
                   }}
-                  className={`px-2 py-0.5 rounded capitalize cursor-pointer ${
+                  className={`px-2 py-0.5 rounded capitalize cursor-pointer transition-colors ${
                     (selectedEdge.lane || 'top') === lane
-                      ? 'bg-amber-500 text-black font-semibold'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
                   {lane}
@@ -579,7 +579,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                 onEdgesChange(edges.filter((ed) => ed.id !== selectedEdge.id));
                 setSelectedEdgeId(null);
               }}
-              className="inline-flex items-center gap-1 text-xs font-mono text-red-400 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-mono text-red-500 hover:underline cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
               <span>Remove</span>
@@ -596,7 +596,7 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
                 );
                 setSelectedEdgeId(null);
               }}
-              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-mono font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-medium cursor-pointer"
             >
               Save
             </button>
@@ -605,9 +605,56 @@ export const BeatBoardFlow: React.FC<BeatBoardFlowProps> = ({
       )}
 
       {/* Minimal Bottom Hint */}
-      <div className="absolute bottom-3 left-4 text-[11px] font-mono text-gray-500 pointer-events-none">
+      <div className="absolute bottom-3 left-4 text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none hidden sm:block">
         Drag background to pan · Drag cards to move · Hover card edge{' '}
-        <span className="text-amber-400">+ Link</span> to draw story arrows
+        <span className="text-light-secondary dark:text-dark-secondary font-semibold">+ Link</span> to draw causal arcs
+      </div>
+
+      {/* Bottom-Right Floating Zoom & Reset Pill */}
+      <div
+        data-flow-popover="true"
+        onMouseDown={(e) => e.stopPropagation()}
+        className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-high/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow text-xs font-mono text-light-on-surface dark:text-dark-on-surface z-20"
+      >
+        <button
+          type="button"
+          onClick={() => onZoomChange(Math.max(0.45, +(zoom - 0.1).toFixed(2)))}
+          className="w-6 h-6 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container flex items-center justify-center cursor-pointer"
+          title="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={() => onFitFlow?.()}
+          className="px-1.5 py-0.5 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container tabular-nums flex items-center gap-1 cursor-pointer"
+          title="Fit story flow to view"
+        >
+          <Maximize2 className="w-3 h-3 opacity-60" />
+          <span>{Math.round(zoom * 100)}%</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onZoomChange(Math.min(1.4, +(zoom + 0.1).toFixed(2)))}
+          className="w-6 h-6 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container flex items-center justify-center cursor-pointer"
+          title="Zoom in"
+        >
+          +
+        </button>
+        {onResetFlow && (
+          <>
+            <span className="h-3.5 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-0.5" />
+            <button
+              type="button"
+              onClick={onResetFlow}
+              className="px-2 py-0.5 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container text-[11px] flex items-center gap-1 cursor-pointer"
+              title="Reset cards back to horizontal story spine"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

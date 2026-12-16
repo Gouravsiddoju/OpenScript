@@ -64,49 +64,280 @@ export function addDeletedProjectId(id: string): void {
   } catch {}
 }
 
-export function createDefaultStartingProject(authorName: string = 'Screenwriter'): ScreenplayProject {
-  const scriptHtml = `
-    <div class="script-scene-heading">EXT. CITY STREET - DAY</div>
-    <div class="script-action">A quiet morning. Sunlight filters through the skyscrapers as the city begins to move.</div>
-    <div class="script-character">WRITER</div>
-    <div class="script-dialogue">Every story begins with a blank page.</div>
-  `;
+export const LEGACY_UNTITLED_PLACEHOLDER_LINE = 'Every story begins with a blank page.';
 
-  const fountainText = `Title: UNTITLED SCREENPLAY
-Author: ${authorName}
-Draft date: First Draft
+export const DEFAULT_STARTER_TITLE = 'HIS GIRL FRIDAY';
+export const DEFAULT_STARTER_AUTHOR = 'Charles Lederer';
 
-EXT. CITY STREET - DAY
+export const DEFAULT_STARTER_SCRIPT_HTML = `
+  <div class="script-scene-heading">INT. MORNING POST ANTEROOM - DAY</div>
+  <div class="script-action">Two telephone operators sit at the switchboard, busy plugging in and out, answering calls.</div>
+  <div class="script-character">1ST OPERATOR</div>
+  <div class="script-dialogue">This is the Morning Post... The City Room? Just a moment, I'll connect you.</div>
+  <div class="script-character">2ND OPERATOR</div>
+  <div class="script-dialogue">Morning Post... Sports Department? Just a moment--</div>
+  <div class="script-action">CAMERA PULLS BACK to disclose the anteroom, elevators, and a waist-high iron grill separating the switchboard from the bustling city room beyond. An office boy sits working a crossword puzzle under the big wall clock reading nearly one o'clock.</div>
+  <div class="script-scene-heading">INT. MORNING POST CITY ROOM - CONTINUOUS</div>
+  <div class="script-action">HILDY JOHNSON strides past the brass gate toward the inner office of managing editor WALTER BURNS, four months after leaving the paper and divorcing him in Reno.</div>
+  <div class="script-character">WALTER</div>
+  <div class="script-dialogue">How long is it?</div>
+  <div class="script-character">HILDY</div>
+  <div class="script-dialogue">How long is what?</div>
+  <div class="script-character">WALTER</div>
+  <div class="script-dialogue">You know what. How long is it since we've seen each other?</div>
+  <div class="script-character">HILDY</div>
+  <div class="script-dialogue">Well, let's see. I spent six weeks in Reno, then Bermuda. About four months.</div>
+  <div class="script-character">WALTER</div>
+  <div class="script-dialogue">Seems like yesterday.</div>
+  <div class="script-character">HILDY</div>
+  <div class="script-parenthetical">(realizing)</div>
+  <div class="script-dialogue">Maybe it was yesterday, Hildy. Been seeing me in your dreams?</div>
+  <div class="script-character">WALTER</div>
+  <div class="script-dialogue">Mama doesn't dream about you.</div>
+  <div class="script-transition">CUT TO:</div>
+  <div class="script-scene-heading">INT. WALTER BURNS' PRIVATE OFFICE - LATER</div>
+  <div class="script-action">Walter leans across his cluttered desk while phones clamor down the hall, already scheming to pull his star reporter back onto one last front-page story.</div>
+  <div class="script-character">HILDY</div>
+  <div class="script-dialogue">I didn't come up here to fight, Walter. I came to tell you I'm getting married and leaving the newspaper business for good.</div>
+`.trim();
 
-A quiet morning. Sunlight filters through the skyscrapers as the city begins to move.
+export const DEFAULT_STARTER_FOUNTAIN = `Title: HIS GIRL FRIDAY
+Credit: screenplay by
+Author: Charles Lederer (from The Front Page by Ben Hecht & Charles MacArthur)
+Draft date: Shooting Script (1940)
 
-WRITER
-Every story begins with a blank page.`;
+INT. MORNING POST ANTEROOM - DAY
+
+Two telephone operators sit at the switchboard, busy plugging in and out, answering calls.
+
+1ST OPERATOR
+This is the Morning Post... The City Room? Just a moment, I'll connect you.
+
+2ND OPERATOR
+Morning Post... Sports Department? Just a moment--
+
+CAMERA PULLS BACK to disclose the anteroom, elevators, and a waist-high iron grill separating the switchboard from the bustling city room beyond. An office boy sits working a crossword puzzle under the big wall clock reading nearly one o'clock.
+
+INT. MORNING POST CITY ROOM - CONTINUOUS
+
+HILDY JOHNSON strides past the brass gate toward the inner office of managing editor WALTER BURNS, four months after leaving the paper and divorcing him in Reno.
+
+WALTER
+How long is it?
+
+HILDY
+How long is what?
+
+WALTER
+You know what. How long is it since we've seen each other?
+
+HILDY
+Well, let's see. I spent six weeks in Reno, then Bermuda. About four months.
+
+WALTER
+Seems like yesterday.
+
+HILDY
+(realizing)
+Maybe it was yesterday, Hildy. Been seeing me in your dreams?
+
+WALTER
+Mama doesn't dream about you.
+
+> CUT TO:
+
+INT. WALTER BURNS' PRIVATE OFFICE - LATER
+
+Walter leans across his cluttered desk while phones clamor down the hall, already scheming to pull his star reporter back onto one last front-page story.
+
+HILDY
+I didn't come up here to fight, Walter. I came to tell you I'm getting married and leaving the newspaper business for good.`;
+
+interface ClassicScriptSeed {
+  title: string;
+  author: string;
+  credit: string;
+  draftLabel: string;
+  logline: string;
+  genreTags: string[];
+  scriptHtml: string;
+  fountainText: string;
+}
+
+const CLASSIC_STARTER_SCRIPTS: ClassicScriptSeed[] = [
+  {
+    title: DEFAULT_STARTER_TITLE,
+    author: DEFAULT_STARTER_AUTHOR,
+    credit: 'screenplay by',
+    draftLabel: 'Shooting Script (1940)',
+    logline: 'When his star reporter and ex-wife plans to remarry and leave journalism behind, a cunning newspaper editor schemes to hook her back with one last front-page execution story.',
+    genreTags: ['Comedy', 'Newsroom', 'Classic'],
+    scriptHtml: DEFAULT_STARTER_SCRIPT_HTML,
+    fountainText: DEFAULT_STARTER_FOUNTAIN,
+  },
+  {
+    title: 'NIGHT OF THE LIVING DEAD',
+    author: 'George A. Romero & John A. Russo',
+    credit: 'written by',
+    draftLabel: '1968 Release Script',
+    logline: 'On an isolated drive to tend their father’s rural grave outside Pittsburgh, two siblings are ambushed as the recently dead begin to rise.',
+    genreTags: ['Horror', 'Survival', 'Classic'],
+    scriptHtml: `
+      <div class="script-scene-heading">EXT. RURAL CEMETERY - LATE AFTERNOON</div>
+      <div class="script-action">A quiet hillside cemetery miles from Pittsburgh. Shadows lengthen across weathered headstones as JOHNNY and his sister BARBARA walk up the gravel path with a floral wreath.</div>
+      <div class="script-character">JOHNNY</div>
+      <div class="script-dialogue">They're coming to get you, Barbara.</div>
+      <div class="script-character">BARBARA</div>
+      <div class="script-dialogue">Stop it. You shouldn't make fun like that.</div>
+      <div class="script-character">JOHNNY</div>
+      <div class="script-parenthetical">(walking toward the grave)</div>
+      <div class="script-dialogue">You're still scared of graveyards, aren't you? That's why we're here.</div>
+      <div class="script-character">BARBARA</div>
+      <div class="script-dialogue">Johnny, it's dark. We're miles from anywhere... please, let's go back to the car.</div>
+      <div class="script-character">JOHNNY</div>
+      <div class="script-dialogue">You know, I figure we're either gonna have to move mother out here, or move the grave into Pittsburgh.</div>
+      <div class="script-action">Johnny stops mid-sentence, spotting a pale, stiff-limbed figure staggering silently between the tombstones toward them.</div>
+      <div class="script-character">JOHNNY</div>
+      <div class="script-dialogue">All right, all right... look, here comes a man now.</div>
+      <div class="script-transition">CUT TO:</div>
+      <div class="script-scene-heading">EXT. FARMHOUSE PORCH - DUSK</div>
+      <div class="script-action">Headlights cut across an abandoned clapboard farmhouse at the end of a dirt lane. Barbara stumbles breathless toward the porch steps.</div>
+    `.trim(),
+    fountainText: `Title: NIGHT OF THE LIVING DEAD
+Credit: written by
+Author: George A. Romero & John A. Russo
+Draft date: 1968 Release Script
+
+EXT. RURAL CEMETERY - LATE AFTERNOON
+
+A quiet hillside cemetery miles from Pittsburgh. Shadows lengthen across weathered headstones as JOHNNY and his sister BARBARA walk up the gravel path with a floral wreath.
+
+JOHNNY
+They're coming to get you, Barbara.
+
+BARBARA
+Stop it. You shouldn't make fun like that.
+
+JOHNNY
+(walking toward the grave)
+You're still scared of graveyards, aren't you? That's why we're here.
+
+BARBARA
+Johnny, it's dark. We're miles from anywhere... please, let's go back to the car.
+
+JOHNNY
+You know, I figure we're either gonna have to move mother out here, or move the grave into Pittsburgh.
+
+Johnny stops mid-sentence, spotting a pale, stiff-limbed figure staggering silently between the tombstones toward them.
+
+JOHNNY
+All right, all right... look, here comes a man now.
+
+> CUT TO:
+
+EXT. FARMHOUSE PORCH - DUSK
+
+Headlights cut across an abandoned clapboard farmhouse at the end of a dirt lane. Barbara stumbles breathless toward the porch steps.`,
+  },
+  {
+    title: 'CHARADE',
+    author: 'Peter Stone & Marc Behm',
+    credit: 'written by',
+    draftLabel: '1963 Production Draft',
+    logline: 'Returning to Paris after an alpine holiday to find her husband murdered and a fortune missing, a widow must untangle which charming stranger is actually on her side.',
+    genreTags: ['Mystery', 'Thriller', 'Romance'],
+    scriptHtml: `
+      <div class="script-scene-heading">EXT. MEGEVE SUN DECK - DAY</div>
+      <div class="script-action">A handsome and elegant hotel perched on the mountainside overlooking the French resort town. On a wide open sun deck beneath gaily colored parasols, REGINA LAMPERT relaxes in alpine sunlight until a small boy points a water pistol at her face.</div>
+      <div class="script-character">REGINA</div>
+      <div class="script-parenthetical">(startled, then amused)</div>
+      <div class="script-dialogue">If you pull that trigger, I'm afraid we'll both have a very short vacation.</div>
+      <div class="script-transition">CUT TO:</div>
+      <div class="script-scene-heading">INT. ALPINE HOTEL DINING TERRACE - LATER</div>
+      <div class="script-action">Chilled glasses and crisp white linen overlook snow-capped peaks. PETER JOSHUA steps calmly toward Regina's table with an easy smile.</div>
+      <div class="script-character">PETER JOSHUA</div>
+      <div class="script-dialogue">We haven't been introduced yet, but we appear to have the entire dining room watching us.</div>
+      <div class="script-character">REGINA</div>
+      <div class="script-dialogue">Only until my plane leaves for Paris. After that, I'm somebody else's mystery.</div>
+    `.trim(),
+    fountainText: `Title: CHARADE
+Credit: written by
+Author: Peter Stone & Marc Behm
+Draft date: 1963 Production Draft
+
+EXT. MEGEVE SUN DECK - DAY
+
+A handsome and elegant hotel perched on the mountainside overlooking the French resort town. On a wide open sun deck beneath gaily colored parasols, REGINA LAMPERT relaxes in alpine sunlight until a small boy points a water pistol at her face.
+
+REGINA
+(startled, then amused)
+If you pull that trigger, I'm afraid we'll both have a very short vacation.
+
+> CUT TO:
+
+INT. ALPINE HOTEL DINING TERRACE - LATER
+
+Chilled glasses and crisp white linen overlook snow-capped peaks. PETER JOSHUA steps calmly toward Regina's table with an easy smile.
+
+PETER JOSHUA
+We haven't been introduced yet, but we appear to have the entire dining room watching us.
+
+REGINA
+Only until my plane leaves for Paris. After that, I'm somebody else's mystery.`,
+  },
+];
+
+export function isLegacyUntitledPlaceholder(title?: string, contentText?: string): boolean {
+  const normalizedTitle = (title || '').trim().toUpperCase();
+  return (
+    (normalizedTitle === 'UNTITLED SCREENPLAY' || normalizedTitle === '') &&
+    Boolean(contentText && contentText.includes(LEGACY_UNTITLED_PLACEHOLDER_LINE))
+  );
+}
+
+function buildStarterProjectFromSeed(seed: ClassicScriptSeed, id?: string, authorOverride?: string): ScreenplayProject {
+  const sceneCount = Math.max(1, (seed.scriptHtml.match(/class="script-scene-heading"/g) || []).length);
+  const wordCount = seed.fountainText.trim().split(/\s+/).filter(Boolean).length;
+  const writersRoom = createDefaultWritersRoomData('three-act');
+  writersRoom.pitch.logline = seed.logline;
+  writersRoom.pitch.genreTags = seed.genreTags;
 
   return {
-    id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'project-default-001',
-    title: 'UNTITLED SCREENPLAY',
-    author: authorName,
-    credit: 'written by',
-    draftLabel: 'First Draft',
+    id: id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'project-default-001'),
+    title: seed.title,
+    author: authorOverride && authorOverride !== 'Screenwriter' ? authorOverride : seed.author,
+    credit: seed.credit,
+    draftLabel: seed.draftLabel,
     draftColor: 'white',
-    scriptHtml,
-    fountainText,
-    sceneCount: 1,
-    wordCount: 22,
+    scriptHtml: seed.scriptHtml,
+    fountainText: seed.fountainText,
+    sceneCount,
+    wordCount,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     isLocked: false,
     sceneTakes: [],
     notes: [],
+    metadata: {
+      isImported: false,
+      writersRoom,
+    },
   };
+}
+
+export function createStarterLibraryProjects(): ScreenplayProject[] {
+  return CLASSIC_STARTER_SCRIPTS.map((seed) => buildStarterProjectFromSeed(seed));
+}
+
+export function createDefaultStartingProject(authorName: string = DEFAULT_STARTER_AUTHOR): ScreenplayProject {
+  return buildStarterProjectFromSeed(CLASSIC_STARTER_SCRIPTS[0], undefined, authorName);
 }
 
 export function listProjects(): ScreenplayProject[] {
   try {
     const raw = localStorage.getItem(STORAGE_PROJECTS_KEY);
     if (!raw) {
-      const initial = [createDefaultStartingProject()];
+      const initial = createStarterLibraryProjects();
       localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
       return initial;
     }
@@ -114,21 +345,34 @@ export function listProjects(): ScreenplayProject[] {
     if (Array.isArray(parsed)) {
       const deletedIds = getDeletedProjectIds();
       // Purge tombstoned projects and invalid system placeholder IDs
-      const clean = parsed.filter(
-        (p) =>
-          p.id !== '00000000-0000-0000-0000-000000000000' &&
-          p.author !== 'Default Studio Project' &&
-          !deletedIds.includes(p.id)
-      );
+      const clean = parsed
+        .filter(
+          (p) =>
+            p.id !== '00000000-0000-0000-0000-000000000000' &&
+            p.author !== 'Default Studio Project' &&
+            !deletedIds.includes(p.id)
+        )
+        .map((p) => {
+          if (isLegacyUntitledPlaceholder(p.title, p.fountainText || p.scriptHtml)) {
+            const upgraded = buildStarterProjectFromSeed(CLASSIC_STARTER_SCRIPTS[0], p.id);
+            try {
+              localStorage.setItem('openscript_draft_html_' + p.id, upgraded.scriptHtml);
+              localStorage.setItem('openscript_draft_fountain_' + p.id, upgraded.fountainText);
+              localStorage.removeItem('openscript_title_metadata_' + p.id);
+            } catch {}
+            return upgraded;
+          }
+          return p;
+        });
 
       localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(clean));
       return clean;
     }
-    const initial = [createDefaultStartingProject()];
+    const initial = createStarterLibraryProjects();
     localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
     return initial;
   } catch {
-    return [createDefaultStartingProject()];
+    return createStarterLibraryProjects();
   }
 }
 

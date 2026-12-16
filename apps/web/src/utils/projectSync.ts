@@ -1,5 +1,5 @@
 import { parseFountain } from '@openscript/fountain';
-import type { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
+import { normalizeRevisionColor, type CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
 import type { ScreenplayProject } from './projectStore';
 
 /**
@@ -23,7 +23,7 @@ export function buildCanonicalProjectDocument(
       credit: project.credit || 'written by',
       authors: [project.author || 'Screenwriter'],
       draftLabel: project.draftLabel || 'First Draft',
-      draftColor: project.draftColor || 'White',
+      draftColor: normalizeRevisionColor(project.draftColor),
       isLocked: Boolean(project.isLocked),
       createdAt: project.createdAt || now,
       updatedAt: project.updatedAt || now,

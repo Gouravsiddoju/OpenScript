@@ -170,28 +170,28 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 flex">
+    <div className="fixed inset-y-0 sm:top-11 sm:bottom-7 right-0 z-50 flex">
       {/* Backdrop for mobile */}
       <div 
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity md:hidden"
+        className="fixed inset-0 bg-black/45 dark:bg-black/60 backdrop-blur-xs transition-opacity md:hidden"
         onClick={onClose}
       />
 
-      {/* Word-Style Right Sidebar */}
-      <aside className="relative w-full max-w-sm md:w-96 bg-[#181a20] border-l border-[#272b38] shadow-2xl flex flex-col h-full text-gray-200 z-10 animate-in slide-in-from-right duration-200">
+      {/* Right Collaboration Drawer */}
+      <aside className="relative w-full max-w-sm md:w-96 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col h-full text-light-on-surface dark:text-dark-on-surface z-10 animate-fadeIn">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#272b38] bg-[#14161b]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-amber-400" />
-            <h2 className="text-base font-semibold text-white tracking-wide">Share</h2>
+            <Users className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+            <h2 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface tracking-tight">Share &amp; Collaborators</h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-md text-gray-400 hover:text-white hover:bg-[#232733] transition-colors"
+            className="p-1.5 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
             title="Close Share Panel"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -200,8 +200,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
           
           {/* Invite Section (Owner Only or Co-Writers with permission) */}
           {isOwner && (
-            <div className="space-y-3 pb-4 border-b border-[#272b38]">
-              <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider">
+            <div className="space-y-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <label className="block text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
                 Invite people
               </label>
 
@@ -209,13 +209,13 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                 {/* Email Input & Role Dropdown */}
                 <div className="space-y-2">
                   <div className="relative">
-                    <Mail className="absolute left-3 top-2.5 w-4 h-4 text-gray-500" />
+                    <Mail className="absolute left-3 top-2.5 w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
                     <input
                       type="email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="Enter an email address..."
-                      className="w-full pl-9 pr-3 py-2 bg-[#0e1015] border border-[#2b3040] rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 transition-colors"
+                      className="w-full pl-9 pr-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-sm text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors"
                     />
                   </div>
 
@@ -223,7 +223,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                     <select
                       value={inviteRole}
                       onChange={(e) => setInviteRole(e.target.value as CollaboratorRole)}
-                      className="flex-1 px-3 py-2 bg-[#0e1015] border border-[#2b3040] rounded-lg text-xs font-medium text-gray-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+                      className="flex-1 px-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary cursor-pointer"
                     >
                       {ROLE_OPTIONS.map((opt) => (
                         <option key={opt.role} value={opt.role}>
@@ -235,7 +235,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                     <button
                       type="submit"
                       disabled={isInviting || !inviteEmail}
-                      className="px-4 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:hover:bg-amber-500 text-black text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      className="px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-lg transition-opacity flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       {isInviting ? (
                         <RotateCw className="w-3.5 h-3.5 animate-spin" />
@@ -252,7 +252,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                     onChange={(e) => setInviteMessage(e.target.value)}
                     placeholder="Include a message (optional)"
                     rows={2}
-                    className="w-full px-3 py-1.5 bg-[#0e1015] border border-[#2b3040] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                    className="w-full px-3 py-1.5 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors resize-none"
                   />
                 </div>
               </form>
@@ -260,20 +260,18 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
               {/* Feedback toast banner */}
               {feedback && (
                 <div
-                  className={`p-2.5 rounded-lg text-xs flex items-center gap-2 animate-in fade-in ${
+                  className={`p-2.5 rounded-lg text-xs flex items-center gap-2 border ${
                     feedback.type === 'success'
-                      ? 'bg-emerald-950/70 border border-emerald-700/60 text-emerald-300'
+                      ? 'bg-success/10 border-success/30 text-success'
                       : feedback.type === 'info'
-                      ? 'bg-blue-950/70 border border-blue-700/60 text-blue-300'
-                      : 'bg-red-950/70 border border-red-700/60 text-red-300'
+                      ? 'bg-collab-1/10 border-collab-1/30 text-collab-1'
+                      : 'bg-red-500/10 border-red-500/30 text-red-500'
                   }`}
                 >
                   {feedback.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                  ) : feedback.type === 'info' ? (
-                    <AlertCircle className="w-4 h-4 shrink-0 text-blue-400" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <AlertCircle className="w-4 h-4 shrink-0" />
                   )}
                   <span>{feedback.message}</span>
                 </div>
@@ -282,23 +280,23 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
           )}
 
           {/* Collaboration Mode Selector (Owner-controlled) */}
-          <div className="space-y-1.5 py-2 border-b border-[#272b38]/60">
+          <div className="space-y-1.5 py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-gray-300 font-medium">Collaboration Mode</span>
+              <span className="text-light-on-surface dark:text-dark-on-surface font-medium">Collaboration Mode</span>
               <span
                 className={`font-semibold flex items-center gap-1.5 ${
-                  collabMode === 'live' ? 'text-emerald-400' : 'text-amber-300'
+                  collabMode === 'live' ? 'text-success' : 'text-warning'
                 }`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    collabMode === 'live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    collabMode === 'live' ? 'bg-success animate-pulse' : 'bg-warning'
                   }`}
                 />
                 {collabMode === 'live' ? 'Live Co-Writing' : 'Revisions (Takes)'}
               </span>
             </div>
-            <p className="text-[11px] text-gray-500 leading-snug">
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
               {collabMode === 'live'
                 ? 'Co-writers can edit unlocked scenes live on the main paper.'
                 : 'Co-writers submit Scene Takes for Owner approval; main script stays protected.'}
@@ -310,8 +308,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                   onClick={() => collabMode !== 'revisions' && onChangeCollabMode('revisions')}
                   className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
                     collabMode === 'revisions'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                      : 'bg-[#181a1f] text-gray-400 border-[#272b38] hover:text-white'
+                      ? 'bg-warning-container/60 dark:bg-amber-500/20 text-warning dark:text-amber-300 border-warning/50 dark:border-amber-500/50'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
                   Revisions (Safe)
@@ -321,8 +319,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                   onClick={() => collabMode !== 'live' && onChangeCollabMode('live')}
                   className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
                     collabMode === 'live'
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                      : 'bg-[#181a1f] text-gray-400 border-[#272b38] hover:text-white'
+                      ? 'bg-success-container/60 dark:bg-emerald-500/20 text-success dark:text-emerald-300 border-success/50 dark:border-emerald-500/50'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
                   Live Co-Writing
@@ -334,10 +332,10 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
           {/* Collaborators List (Word-Style Real-Time Presence) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
                 Collaborators ({uniqueCollaborators.length})
               </span>
-              <span className="text-[11px] text-gray-500">
+              <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
                 {awarenessPeers.length} online
               </span>
             </div>
@@ -361,30 +359,30 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                 return (
                   <div
                     key={collab.userId || collab.email}
-                    className="p-3 bg-[#13151b] border border-[#272b38] rounded-xl flex items-center justify-between gap-3 group hover:border-[#383d4e] transition-colors"
+                    className="p-3 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-xl studio-card-shadow flex items-center justify-between gap-3 group"
                   >
                     {/* User Info with Avatar & Real-time Indicator */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative">
                         <span
-                          className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold text-white shadow-md ring-1 ring-white/10"
-                          style={{ backgroundColor: collab.color || '#3b82f6' }}
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold text-white shadow-sm"
+                          style={{ backgroundColor: collab.color || '#0B57D0' }}
                         >
                           {initial}
                         </span>
                         {isOnline ? (
                           <span 
-                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#13151b] animate-pulse" 
+                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-success ring-2 ring-light-surface-container-lowest dark:ring-dark-surface-container animate-pulse" 
                             title="Editing in real time" 
                           />
                         ) : isInvited ? (
                           <span 
-                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#13151b]" 
+                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-warning ring-2 ring-light-surface-container-lowest dark:ring-dark-surface-container" 
                             title="Invitation pending" 
                           />
                         ) : (
                           <span 
-                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-gray-500 ring-2 ring-[#13151b]" 
+                            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-light-outline dark:bg-dark-outline ring-2 ring-light-surface-container-lowest dark:ring-dark-surface-container" 
                             title="Offline" 
                           />
                         )}
@@ -392,26 +390,25 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-white truncate max-w-[140px]">
+                          <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface truncate max-w-[140px]">
                             {displayName}
                           </span>
                           {collab.role === 'owner' && (
-                            <span className="text-[10px] px-1.5 py-0.2 bg-amber-500/20 text-amber-300 rounded font-mono">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary rounded font-mono font-semibold">
                               Owner
                             </span>
                           )}
                         </div>
 
-                        {/* Status Label (Matching Word screenshot: "Editing in real time") */}
                         <div className="text-[11px] truncate">
                           {isActivelyWriting ? (
-                            <span className="text-amber-400 font-medium">✍️ Typing now...</span>
+                            <span className="text-light-primary dark:text-dark-primary font-medium">Typing now...</span>
                           ) : isOnline ? (
-                            <span className="text-emerald-400 font-medium">Editing in real time</span>
+                            <span className="text-success font-medium">Editing in real time</span>
                           ) : isInvited ? (
-                            <span className="text-amber-400/80">Invitation pending</span>
+                            <span className="text-warning">Invitation pending</span>
                           ) : (
-                            <span className="text-gray-500">{collab.email || 'Registered writer'}</span>
+                            <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">{collab.email || 'Registered writer'}</span>
                           )}
                         </div>
                       </div>
@@ -424,8 +421,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                           type="button"
                           onClick={() => handleResend(collab.userId, collab.email)}
                           disabled={resendingId === collab.userId}
-                          className="px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-[10px] font-semibold rounded border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer"
                           title="Resend invitation email"
+                          className="px-2 py-1 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary text-[10px] font-semibold rounded transition-opacity hover:opacity-80 flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCw className={`w-3 h-3 ${resendingId === collab.userId ? 'animate-spin' : ''}`} />
                           Resend
@@ -437,7 +434,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                           <select
                             value={collab.role}
                             onChange={(e) => onUpdateRole(collab.userId, e.target.value as CollaboratorRole)}
-                            className="px-2 py-1 bg-[#0c0d11] border border-[#272b38] rounded text-[11px] text-gray-300 font-mono focus:outline-none cursor-pointer"
+                            className="px-2 py-1 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded text-[11px] text-light-on-surface dark:text-dark-on-surface font-mono focus:outline-none cursor-pointer"
                           >
                             <option value="co-writer">Co-Writer</option>
                             <option value="commenter">Commenter</option>
@@ -446,14 +443,14 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                           <button
                             type="button"
                             onClick={() => onRemoveCollaborator(collab.userId)}
-                            className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-[#20242e] transition-colors cursor-pointer"
+                            className="p-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
                             title="Remove collaborator"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[11px] text-gray-500 capitalize px-2 py-1 font-mono">
+                        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize px-2 py-1 font-mono">
                           {collab.role}
                         </span>
                       )}
@@ -465,21 +462,21 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
           </div>
         </div>
 
-        {/* Footer: Word-Style "Get a sharing link" */}
-        <div className="p-4 border-t border-[#272b38] bg-[#14161b] flex items-center justify-between">
+        {/* Footer */}
+        <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container flex items-center justify-between">
           <button
             type="button"
             onClick={handleCopyLink}
-            className="flex items-center gap-2 text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+            className="flex items-center gap-2 text-xs font-semibold text-light-primary dark:text-dark-primary hover:underline transition-colors cursor-pointer"
           >
-            {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Link className="w-4 h-4" />}
+            {copiedLink ? <Check className="w-4 h-4 text-success" /> : <Link className="w-4 h-4" />}
             <span>{copiedLink ? 'Link copied to clipboard!' : 'Get a sharing link'}</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 bg-[#232733] hover:bg-[#2e3342] text-gray-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             Done
           </button>

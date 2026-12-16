@@ -34,7 +34,8 @@ import {
 import { isNonCharacterCue, isSceneHeadingCandidate } from '@openscript/screenplay-schema';
 import { InteractiveTour } from './components/InteractiveTour';
 import { ScreenplayEditor } from './components/ScreenplayEditor';
-import { ShowRevisionMarksToggle } from './components/ShowRevisionMarksToggle';
+import { StudioHeader, LeftIconRail, StudioFooter } from './components/StudioShell';
+import { useTheme } from './hooks/useTheme';
 import { shouldMountScreenplayEditor } from './utils/screenplayEditorMount';
 import { FountainView } from './components/FountainView';
 import { ProductionReports } from './components/ProductionReports';
@@ -55,7 +56,6 @@ import { ShareModal } from './components/ShareModal';
 import { WordShareSidebar, LiveAwarenessPeer } from './components/WordShareSidebar';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
-import { CollaborationBar } from './components/CollaborationBar';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
@@ -80,12 +80,32 @@ const LazyAdminDashboard = React.lazy(() =>
 const LazyAdminAuthScreen = React.lazy(() =>
   import('./components/admin/AdminAuthScreen').then((m) => ({ default: m.AdminAuthScreen }))
 );
-import { listProjects, getProject, saveProject, createProject, createDefaultStartingProject, clearActiveWorkspaceSelection, getActiveProjectId, setActiveProjectId, isProjectDeleted, reconcileAuthenticatedProjects, clearSessionWorkspaceCache, ScreenplayProject } from './utils/projectStore';
+import {
+  listProjects,
+  getProject,
+  saveProject,
+  createProject,
+  createDefaultStartingProject,
+  clearActiveWorkspaceSelection,
+  getActiveProjectId,
+  setActiveProjectId,
+  isProjectDeleted,
+  reconcileAuthenticatedProjects,
+  clearSessionWorkspaceCache,
+  ScreenplayProject,
+  DEFAULT_STARTER_TITLE,
+  DEFAULT_STARTER_AUTHOR,
+  DEFAULT_STARTER_SCRIPT_HTML,
+  DEFAULT_STARTER_FOUNTAIN,
+  LEGACY_UNTITLED_PLACEHOLDER_LINE,
+  isLegacyUntitledPlaceholder,
+} from './utils/projectStore';
 import {
   CURRENT_VIEW_STORAGE_KEY,
   canAutosaveDocument,
   getExplicitDocumentTarget,
   isDashboardLocation,
+  hasExplicitEditorTarget,
   resolveInitialView,
   buildDashboardUrl,
   buildEditorUrl,
@@ -100,6 +120,7 @@ import {
   PRODUCTION_REVISION_SEQUENCE, 
   RevisionDraftInfo, 
   RevisionColor, 
+  normalizeRevisionColor,
   calculateLockedSceneNumber,
   createScreenplayBlock,
   ScriptNote,
@@ -115,12 +136,7 @@ import {
   BeatGraphEdge,
 } from '@openscript/screenplay-schema';
 
-const INITIAL_SCRIPT_HTML = `
-  <div class="script-scene-heading">EXT. CITY STREET - DAY</div>
-  <div class="script-action">A quiet morning. Sunlight filters through the skyscrapers as the city begins to move.</div>
-  <div class="script-character">WRITER</div>
-  <div class="script-dialogue">Every story begins with a blank page.</div>
-`;
+const INITIAL_SCRIPT_HTML = DEFAULT_STARTER_SCRIPT_HTML;
 
 function computeEighths(lineCount: number): string {
   const eighths = Math.max(1, Math.round((lineCount / 54) * 8));
@@ -241,6 +257,7 @@ function extractScenes(html: string): SceneItem[] {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [documentId, setDocumentId] = useState<string>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -313,25 +330,6 @@ export default function App() {
       }
     } catch {}
   };
-
-  // Keep the active view / document ID reflected in the browser URL address bar
-  useEffect(() => {
-    if (isAdminRoute) return;
-    try {
-      if (isDashboardOpen) {
-        localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
-        if (!isDashboardLocation(window.location.pathname, window.location.search)) {
-          window.history.replaceState({ view: 'dashboard' }, '', buildDashboardUrl(window.location.href));
-        }
-        return;
-      }
-      if (!documentId) return;
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('doc') !== documentId || url.searchParams.get('view') === 'dashboard') {
-        window.history.replaceState({ view: 'editor', doc: documentId }, '', buildEditorUrl(window.location.href, documentId));
-      }
-    } catch {}
-  }, [documentId, isDashboardOpen, isAdminRoute]);
 
   // Support browser back/forward navigation seamlessly between Dashboard, Editor, and Admin
   useEffect(() => {
@@ -479,6 +477,17 @@ export default function App() {
   const [adminSetupToken, setAdminSetupToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      const normalizedPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      const params = new URLSearchParams(window.location.search);
+      if (normalizedPath === '/login' || params.get('logout') === '1') {
+        localStorage.removeItem('openscript_auth_token');
+        localStorage.removeItem('openscript_current_user');
+        localStorage.removeItem('openscript_user_role');
+        localStorage.removeItem('openscript_session_user_id');
+        return null;
+      }
+    } catch {}
     const stored = localStorage.getItem('openscript_auth_token');
     const resolved = getInitialAuthToken(stored);
     if (stored && !resolved) {
@@ -486,6 +495,27 @@ export default function App() {
     }
     return resolved;
   });
+  // Keep the active view / document ID reflected in the browser URL address bar once authenticated
+  useEffect(() => {
+    if (isAdminRoute) return;
+    try {
+      if (!authToken) {
+        return;
+      }
+      if (isDashboardOpen) {
+        localStorage.setItem(CURRENT_VIEW_STORAGE_KEY, 'dashboard');
+        if (!isDashboardLocation(window.location.pathname, window.location.search)) {
+          window.history.replaceState({ view: 'dashboard' }, '', buildDashboardUrl(window.location.href));
+        }
+        return;
+      }
+      if (!documentId) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('doc') !== documentId || url.searchParams.get('view') === 'dashboard') {
+        window.history.replaceState({ view: 'editor', doc: documentId }, '', buildEditorUrl(window.location.href, documentId));
+      }
+    } catch {}
+  }, [authToken, documentId, isDashboardOpen, isAdminRoute]);
   const [isWorkspaceReconciled, setIsWorkspaceReconciled] = useState(!authToken);
   const [isDocumentHydrated, setIsDocumentHydrated] = useState(!authToken);
   const [currentUser, setCurrentUser] = useState<UserProfileData>(() => {
@@ -916,7 +946,7 @@ export default function App() {
     credit: titleMetadata.credit,
     authors: [titleMetadata.author],
     draftLabel: titleMetadata.draftLabel,
-    draftColor: activeRevisionColor,
+    draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
     isLocked: isScriptLocked,
     isImported: isImportedProjectRef.current,
     beatSummaries: beatSummariesRef.current,
@@ -942,7 +972,7 @@ export default function App() {
         author: titleMetadata.author || 'Screenwriter',
         credit: titleMetadata.credit || 'written by',
         draftLabel: titleMetadata.draftLabel || 'First Draft',
-        draftColor: activeRevisionColor,
+        draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
         scriptHtml: resolvedHtml,
         fountainText: cleanFountain,
         sceneCount: scenes.length,
@@ -1067,6 +1097,12 @@ export default function App() {
             proj.scriptHtml = currentHtml;
             proj.fountainText = currentFountain;
             if (serverDoc.title) proj.title = serverDoc.title;
+            if (serverDoc.contentJson?.metadata?.draftColor) {
+              proj.draftColor = normalizeRevisionColor(serverDoc.contentJson.metadata.draftColor);
+            }
+            if (serverDoc.contentJson?.metadata?.draftLabel) {
+              proj.draftLabel = serverDoc.contentJson.metadata.draftLabel;
+            }
             saveProject(proj);
           }
         }
@@ -1080,12 +1116,18 @@ export default function App() {
 
     if (requestId !== openProjectRequestRef.current) return;
 
-    // Clear the outgoing collaboration refs before the new document id is committed.
-    // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
-    collabProviderRef.current = null;
-    ydocRef.current = null;
-    setCollabProvider(null);
-    setYdoc(null);
+    const isSwitchingDocument = proj.id !== documentId;
+    if (isSwitchingDocument) {
+      // Clear the outgoing collaboration refs before the new document id is committed.
+      // The documentId effect cleanup owns destruction of the outgoing provider and Y.Doc.
+      collabProviderRef.current = null;
+      ydocRef.current = null;
+      setCollabProvider(null);
+      setYdoc(null);
+    } else if (authToken && (!ydocRef.current || !collabProviderRef.current)) {
+      // Force the collaboration effect to re-initialize if the same document is reopened while disconnected.
+      setCollabSessionKey((k) => k + 1);
+    }
     setActiveProjectId(projectId);
     documentIdRef.current = proj.id;
     setDocumentId(proj.id);
@@ -1148,9 +1190,9 @@ export default function App() {
       showWatermark: false,
       watermarkText: '',
     });
-    if (proj.draftColor) {
-      setActiveRevisionColor(proj.draftColor);
-    }
+    const nextDraftColor = normalizeRevisionColor(proj.draftColor);
+    setActiveRevisionColor(nextDraftColor);
+    activeRevisionColorRef.current = nextDraftColor;
     if (proj.isLocked !== undefined) {
       setIsScriptLocked(proj.isLocked);
     }
@@ -1538,6 +1580,7 @@ export default function App() {
   const [livePeers, setLivePeers] = useState<LivePresence[]>([]);
   const [ydoc, setYdoc] = useState<Y.Doc | null>(null);
   const [collabProvider, setCollabProvider] = useState<HocuspocusProvider | null>(null);
+  const [collabSessionKey, setCollabSessionKey] = useState(0);
   const ydocRef = useRef<Y.Doc | null>(ydoc);
   ydocRef.current = ydoc;
   const collabProviderRef = useRef<HocuspocusProvider | null>(collabProvider);
@@ -1547,6 +1590,20 @@ export default function App() {
   const [collabModeVersion, setCollabModeVersion] = useState<number>(1);
   const [isSceneRevisionsDrawerOpen, setIsSceneRevisionsDrawerOpen] = useState<boolean>(false);
   const [selectedRevisionSceneId, setSelectedRevisionSceneId] = useState<string | null>(null);
+
+  const handleOpenRevisionsDrawer = (sceneIdArg?: string | null) => {
+    if (sceneIdArg) {
+      setSelectedRevisionSceneId(sceneIdArg);
+    } else if (editorInstance && !editorInstance.isDestroyed) {
+      const currentSceneId = findSceneIdAtPos(
+        editorInstance.state.doc,
+        editorInstance.state.selection.from
+      );
+      const allScenes = listScenesFromDoc(editorInstance.state.doc);
+      setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
+    }
+    setIsSceneRevisionsDrawerOpen(true);
+  };
 
   useEffect(() => {
     if (!documentId || !authToken) return;
@@ -1661,7 +1718,7 @@ export default function App() {
       setCollabProvider(null);
       setYdoc(null);
     };
-  }, [documentId, authToken]);
+  }, [documentId, authToken, collabSessionKey]);
 
   useEffect(() => {
     if (collabProvider?.awareness) {
@@ -1906,6 +1963,10 @@ export default function App() {
 
     reconcileAndNavigate();
 
+    if (!hasExplicitEditorTarget(window.location.pathname, window.location.search)) {
+      openDashboardView();
+    }
+
     setCurrentUser(user);
     setAuthToken(token);
     setAuthResetToken(null);
@@ -2093,8 +2154,12 @@ export default function App() {
   });
   const [showRevisionMarks, setShowRevisionMarks] = useState(() => readRevisionMarksVisibility(localStorage));
   const [activeRevisionColor, setActiveRevisionColor] = useState<RevisionColor>(() => {
-    return (localStorage.getItem('openscript_active_rev_color') as RevisionColor) || 'white';
+    const projectColor = getProject(documentId)?.draftColor;
+    const scopedColor = documentId ? localStorage.getItem('openscript_active_rev_color_' + documentId) : null;
+    return normalizeRevisionColor(projectColor || scopedColor || localStorage.getItem('openscript_active_rev_color'));
   });
+  const activeRevisionColorRef = useRef<RevisionColor>(activeRevisionColor);
+  activeRevisionColorRef.current = activeRevisionColor;
 
   // Concurrency & Autosave state
   const [revisionNumber, setRevisionNumber] = useState<number>(() => {
@@ -2114,7 +2179,12 @@ export default function App() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed.title === 'THE GLASS COUNTER' || parsed.title === 'THE NEON DRIFT') {
+        const savedDraft = localStorage.getItem('openscript_draft_fountain_' + documentId) || localStorage.getItem('openscript_draft_html_' + documentId) || '';
+        if (
+          parsed.title === 'THE GLASS COUNTER' ||
+          parsed.title === 'THE NEON DRIFT' ||
+          isLegacyUntitledPlaceholder(parsed.title, savedDraft)
+        ) {
           localStorage.removeItem(('openscript_title_metadata_' + documentId));
         } else {
           return parsed;
@@ -2124,12 +2194,12 @@ export default function App() {
     const activeProject = getProject(documentId);
     if (activeProject) {
       return {
-        title: activeProject.title || 'UNTITLED SCREENPLAY',
-        credit: activeProject.credit || 'written by',
-        author: activeProject.author || 'Author Name',
+        title: activeProject.title || DEFAULT_STARTER_TITLE,
+        credit: activeProject.credit || 'screenplay by',
+        author: activeProject.author || DEFAULT_STARTER_AUTHOR,
         basedOn: '',
         contact: activeProject.contact || '',
-        draftLabel: activeProject.draftLabel || 'First Draft',
+        draftLabel: activeProject.draftLabel || 'Shooting Script (1940)',
         draftDate: new Date(activeProject.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
         showTitlePage: true,
         watermarkText: 'CONFIDENTIAL',
@@ -2137,12 +2207,12 @@ export default function App() {
       };
     }
     return {
-      title: 'UNTITLED SCREENPLAY',
-      credit: 'written by',
-      author: 'Author Name',
+      title: DEFAULT_STARTER_TITLE,
+      credit: 'screenplay by',
+      author: DEFAULT_STARTER_AUTHOR,
       basedOn: '',
       contact: '',
-      draftLabel: 'First Draft',
+      draftLabel: 'Shooting Script (1940)',
       draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
       showTitlePage: true,
       watermarkText: 'CONFIDENTIAL',
@@ -2157,7 +2227,7 @@ export default function App() {
     }
     const saved = localStorage.getItem('openscript_draft_html_' + documentId);
     if (saved) {
-      if (saved.includes('MAYA') && saved.includes('twenty minutes ago')) {
+      if ((saved.includes('MAYA') && saved.includes('twenty minutes ago')) || saved.includes(LEGACY_UNTITLED_PLACEHOLDER_LINE)) {
         localStorage.removeItem('openscript_draft_html_' + documentId);
       } else {
         return saved;
@@ -2173,18 +2243,18 @@ export default function App() {
     }
     const saved = localStorage.getItem('openscript_draft_fountain_' + documentId);
     if (saved) {
-      if (saved.includes('MAYA') && saved.includes('twenty minutes ago')) {
+      if ((saved.includes('MAYA') && saved.includes('twenty minutes ago')) || saved.includes(LEGACY_UNTITLED_PLACEHOLDER_LINE)) {
         localStorage.removeItem('openscript_draft_fountain_' + documentId);
       } else {
         return saved;
       }
     }
-    return `EXT. CITY STREET - DAY\n\nA quiet morning. Sunlight filters through the skyscrapers as the city begins to move.\n\nWRITER\nEvery story begins with a blank page.`;
+    return DEFAULT_STARTER_FOUNTAIN;
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);
   const [collaborativeContentRevision, setCollaborativeContentRevision] = useState(0);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [activeCursorHeading, setActiveCursorHeading] = useState<string>('');
   const [activeCursorSnippet, setActiveCursorSnippet] = useState<string>('');
@@ -2304,6 +2374,7 @@ export default function App() {
     localStorage.setItem(('openscript_title_metadata_' + documentId), JSON.stringify(titleMetadata));
     localStorage.setItem('openscript_is_locked', String(isScriptLocked));
     localStorage.setItem('openscript_tracking_revisions', String(isTrackingRevisions));
+    localStorage.setItem('openscript_active_rev_color_' + documentId, activeRevisionColor);
     localStorage.setItem('openscript_active_rev_color', activeRevisionColor);
     localStorage.setItem('openscript_revision_number', String(revisionNumber));
   }, [documentId, scriptHtml, fountainText, titleMetadata, isScriptLocked, isTrackingRevisions, activeRevisionColor, revisionNumber]);
@@ -2368,11 +2439,16 @@ export default function App() {
           if (serverDoc && serverDoc.contentJson) {
             const serverRev = typeof serverDoc.revisionNumber === 'number' ? serverDoc.revisionNumber : 1;
             const sFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
+            const serverDocTitle = serverDoc.contentJson?.metadata?.title || serverDoc.title || '';
+
+            if (isLegacyUntitledPlaceholder(serverDocTitle, sFountain) && fountainText && !fountainText.includes(LEGACY_UNTITLED_PLACEHOLDER_LINE)) {
+              return;
+            }
             
             // Check if local is blank template or uninitialized for this doc
             const isLocalBlank = !fountainText || 
               fountainText.trim().length === 0 || 
-              fountainText.includes('Every story begins with a blank page') ||
+              fountainText.includes(LEGACY_UNTITLED_PLACEHOLDER_LINE) ||
               localStorage.getItem(`openscript_loaded_doc_${documentId}`) !== 'true';
 
             if (isLocalBlank || isFountainContentIdentical(fountainText, sFountain)) {
@@ -2394,15 +2470,19 @@ export default function App() {
               }
               if (serverDoc.contentJson.metadata) {
                 const meta = serverDoc.contentJson.metadata;
-                setTitleMetadata((prev) => ({
-                  ...prev,
-                  title: meta.title || serverDoc.title || prev.title,
-                  credit: meta.credit || prev.credit,
-                  author: Array.isArray(meta.authors) ? meta.authors.join(', ') : (meta.author || prev.author),
-                  draftLabel: meta.draftLabel || prev.draftLabel,
-                }));
-                if (meta.draftColor) {
-                  setActiveRevisionColor(meta.draftColor);
+                if (!isDirtyRef.current) {
+                  setTitleMetadata((prev) => ({
+                    ...prev,
+                    title: meta.title || serverDoc.title || prev.title,
+                    credit: meta.credit || prev.credit,
+                    author: Array.isArray(meta.authors) ? meta.authors.join(', ') : (meta.author || prev.author),
+                    draftLabel: meta.draftLabel || prev.draftLabel,
+                  }));
+                  if (meta.draftColor) {
+                    const normalizedServerColor = normalizeRevisionColor(meta.draftColor);
+                    setActiveRevisionColor(normalizedServerColor);
+                    activeRevisionColorRef.current = normalizedServerColor;
+                  }
                 }
                 if (meta.beatSummaries && typeof meta.beatSummaries === 'object') {
                   setBeatSummaries(meta.beatSummaries);
@@ -2472,18 +2552,27 @@ export default function App() {
                   ? serverDoc.contentJson.metadata.authors.join(', ')
                   : (serverDoc.contentJson?.metadata?.author || 'Author');
 
+                const existingLocalProj = getProject(documentId);
+                const resolvedDraftColor = isDirtyRef.current
+                  ? activeRevisionColorRef.current
+                  : normalizeRevisionColor(serverDoc.contentJson?.metadata?.draftColor || existingLocalProj?.draftColor);
+                const resolvedDraftLabel = isDirtyRef.current
+                  ? (titleMetadata.draftLabel || existingLocalProj?.draftLabel || 'First Draft')
+                  : (serverDoc.contentJson?.metadata?.draftLabel || existingLocalProj?.draftLabel || 'First Draft');
+
                 saveProject({
                   id: documentId,
                   title: docTitle,
                   author: docAuthor,
                   credit: serverDoc.contentJson?.metadata?.credit || 'written by',
-                  draftLabel: serverDoc.contentJson?.metadata?.draftLabel || 'First Draft',
-                  draftColor: 'white',
+                  draftLabel: resolvedDraftLabel,
+                  draftColor: resolvedDraftColor,
+                  isLocked: existingLocalProj?.isLocked,
                   scriptHtml: newHtml,
                   fountainText: sFountain,
                   sceneCount: (newHtml.match(/class="script-scene-heading"/g) || []).length || 1,
                   wordCount: sFountain.trim().split(/\s+/).filter(Boolean).length,
-                  createdAt: serverDoc.createdAt || new Date().toISOString(),
+                  createdAt: existingLocalProj?.createdAt || serverDoc.createdAt || new Date().toISOString(),
                   updatedAt: serverDoc.updatedAt || new Date().toISOString(),
                 });
                 setActiveProjectId(documentId);
@@ -2576,7 +2665,7 @@ export default function App() {
           author: titleMetadata.author || 'Screenwriter',
           credit: titleMetadata.credit || 'written by',
           draftLabel: titleMetadata.draftLabel || 'First Draft',
-          draftColor: activeRevisionColor,
+          draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
           isLocked: isScriptLocked,
           fountainText: cleanFountain,
           scriptHtml: fountainToHtml(cleanFountain),
@@ -3520,15 +3609,42 @@ export default function App() {
     setTimeout(tryScroll, 80);
   };
 
-  const currentRevDraft = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === activeRevisionColor) || PRODUCTION_REVISION_SEQUENCE[0];
+  const currentRevDraft =
+    PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === normalizeRevisionColor(activeRevisionColor)) ||
+    PRODUCTION_REVISION_SEQUENCE[0];
 
   const handleSelectRevision = (rev: RevisionDraftInfo) => {
-    setActiveRevisionColor(rev.color);
-    setTitleMetadata((prev) => ({
-      ...prev,
-      draftLabel: `${rev.name.split(' (')[0]} Production Draft`,
-    }));
+    const nextColor = normalizeRevisionColor(rev.color);
+    const nextDraftLabel = `${rev.name.split(' (')[0]} Production Draft`;
+    setActiveRevisionColor(nextColor);
+    activeRevisionColorRef.current = nextColor;
+    const nextMeta = {
+      ...titleMetadata,
+      draftLabel: nextDraftLabel,
+    };
+    setTitleMetadata(nextMeta);
     setIsRevisionMenuOpen(false);
+
+    try {
+      if (documentId) {
+        localStorage.setItem('openscript_active_rev_color_' + documentId, nextColor);
+        localStorage.setItem('openscript_title_metadata_' + documentId, JSON.stringify(nextMeta));
+        const existing = getProject(documentId);
+        if (existing) {
+          saveProject({
+            ...existing,
+            draftColor: nextColor,
+            draftLabel: nextDraftLabel,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+      localStorage.setItem('openscript_active_rev_color', nextColor);
+    } catch {}
+
+    isDirtyRef.current = true;
+    setIsSaved(false);
+    setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
   const effectiveSidebarOpen = sidebarOpen && !focusMode;
@@ -3631,14 +3747,14 @@ export default function App() {
     }
 
     return (
-      <div className="min-h-screen bg-[#0a0b0e] flex flex-col">
+      <div className="min-h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
         {maintenanceNoticeBar}
         <div className="flex-1 flex flex-col items-center justify-center p-4 gap-3">
           {comingSoonMode && showEarlyAccessAuth && (
             <button
               type="button"
               onClick={() => setShowEarlyAccessAuth(false)}
-              className="text-xs text-slate-400 hover:text-white transition-colors"
+              className="relative z-10 text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
             >
               &larr; Back to Coming Soon
             </button>
@@ -3694,7 +3810,7 @@ export default function App() {
 
   if (isDashboardOpen) {
     return (
-      <div className="min-h-screen bg-[#0a0b0e] flex flex-col">
+      <div className="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
         {maintenanceNoticeBar}
         <ProjectDashboard
           onOpenProject={handleOpenProject}
@@ -3770,9 +3886,8 @@ export default function App() {
   });
 
   return (
-    <div className="flex flex-col h-screen bg-[#0c0d0e] text-[#e5e5e5] overflow-hidden font-sans">
+    <div id="studio-root" className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body">
       {maintenanceNoticeBar}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -3781,88 +3896,157 @@ export default function App() {
         className="hidden"
       />
 
-      {/* Mobile Sidebar Backdrop Overlay */}
-      {effectiveSidebarOpen && (
-        <div
-          onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden transition-opacity"
+      {/* Top Breadcrumb Bar (44px, hides cleanly in Focus Mode) */}
+      {!focusMode && isHeaderVisible && (
+        <div className={`sticky top-0 overflow-visible ${isRevisionMenuOpen || isMobileMenuOpen ? 'z-50' : 'z-40'} [&_[role=menu]]:z-[60]`}>
+        <StudioHeader
+          projectTitle={titleMetadata.title}
+          breadcrumbTitleSlot={
+            <span
+              data-testid="header-breadcrumb-title"
+              className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate max-w-[120px] sm:max-w-[200px] lg:max-w-[260px] select-none"
+              title={titleMetadata.title}
+            >
+              {titleMetadata.title}
+            </span>
+          }
+          exportButtonSlot={
+            <div data-tour="header-actions" className="inline-flex">
+              <button
+                type="button"
+                data-testid="header-export-button"
+                onClick={() => setIsExportModalOpen(true)}
+                className="px-2.5 py-1 rounded-l font-label text-label-sm hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
+                title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
+              >
+                <span>Export</span>
+              </button>
+            </div>
+          }
+          currentRevDraft={currentRevDraft}
+          activeRevisionColor={activeRevisionColor}
+          onSelectRevision={handleSelectRevision}
+          showRevisionMarks={showRevisionMarks}
+          onToggleShowRevisionMarks={setShowRevisionMarks}
+          onOpenTitleModal={() => setIsTitleModalOpen(true)}
+          onBackToProjects={() => {
+            saveCurrentProject();
+            if (isDirtyRef.current && documentId) {
+              flushDocumentToServer(documentId);
+            }
+            openDashboardView();
+          }}
+          presencePeers={effectivePresencePeers}
+          currentUserRole={currentUserRole}
+          currentUser={currentUser}
+          onSelectPeerProfile={(peer) => {
+            const match = collaborators.find((c) => c.userId === peer.userId);
+            const isLive = Boolean((peer as any).isOnline || peer.isTyping);
+            setSelectedPeerProfile({
+              id: peer.userId,
+              email: match?.email || '',
+              displayName: peer.displayName || 'Collaborator',
+              role: peer.role || 'co-writer',
+              color: peer.color || '#2B6CB0',
+              studio: 'OpenScript Studio',
+              isOnline: isLive,
+            });
+            setIsProfileModalOpen(true);
+          }}
+          onOpenShareModal={() => setIsShareModalOpen(true)}
+          onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
+          onOpenExportModal={() => setIsExportModalOpen(true)}
+          onSaveToLocalDisk={handleSaveToLocalDisk}
+          onOpenImportModal={() => setIsImportModalOpen(true)}
+          onOpenCloudStorageModal={() => setIsCloudStorageModalOpen(true)}
+          onOpenProfileModal={() => {
+            setSelectedPeerProfile(null);
+            setIsProfileModalOpen(true);
+          }}
+          onLogout={handleLogout}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          isOutlineOpen={sidebarOpen}
+          onToggleOutline={() => setSidebarOpen((p) => !p)}
+          activeMode={activeMode}
+          onSwitchMode={(mode) => switchMode(mode)}
+          syncStatus={syncStatus}
+          isSaved={isSaved}
+          isTypewriterMode={isTypewriterMode}
+          onToggleTypewriterMode={() => setIsTypewriterMode((p) => !p)}
+          isolatedCharacter={isolatedCharacter}
+          onChangeIsolatedCharacter={setIsolatedCharacter}
+          allScriptCharacters={allScriptCharacters}
+          isScriptLocked={isScriptLocked}
+          onToggleScriptLocked={() => setIsScriptLocked((p) => !p)}
+          isTrackingRevisions={isTrackingRevisions}
+          onToggleTrackingRevisions={() => setIsTrackingRevisions((p) => !p)}
+          isSprintWidgetOpen={isSprintWidgetOpen}
+          onToggleSprintWidget={() => setIsSprintWidgetOpen((p) => !p)}
+          onOpenShortcutsModal={() => setIsShortcutsModalOpen(true)}
+          onEnterFocusMode={() => toggleFocusMode(true)}
         />
+        </div>
       )}
 
-      {/* 1. Left Sidebar / Final Draft Outliner & Scene Navigator */}
-      <aside
-        data-tour="sidebar"
-        className={`no-print border-r border-[#1e2025] bg-[#090a0c] flex flex-col justify-between transition-all duration-300 fixed inset-y-0 left-0 z-50 lg:static lg:z-20 ${
-          effectiveSidebarOpen ? 'w-80 max-w-[85vw] translate-x-0 shadow-2xl' : 'w-0 -translate-x-full overflow-hidden'
-        }`}
-      >
-        <div className="flex flex-col h-full">
-          {/* Brand Header */}
-          <div className="p-4 border-b border-[#1c1e24] flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#181a20] border border-white/10 p-1 flex items-center justify-center shadow-md shadow-black/40">
-                <img src="/favicon.svg" alt="OpenScript" className="w-full h-full object-contain" />
-              </div>
-              <div>
-                <span className="font-bold tracking-wider text-sm block text-white">
-                  OPENSCRIPT <span className="text-amber-500 text-xs font-mono font-normal">v0.2</span>
-                </span>
-                <span className="text-[10px] text-gray-500 block font-mono">openscript.ssnpictures.in</span>
-              </div>
-            </div>
-          </div>
+      {/* Main Studio Shell: Left Icon Rail + Collapsible Story Outline Drawer + Workspace Canvas */}
+      <div className="flex-1 flex min-h-0 relative">
+        {!focusMode && (
+          <LeftIconRail
+            activeMode={activeMode}
+            onSwitchMode={(mode) => switchMode(mode)}
+            isOutlineOpen={sidebarOpen}
+            onToggleOutline={() => setSidebarOpen((p) => !p)}
+            currentUserDisplayName={currentUser?.displayName || 'Screenwriter'}
+            isTypewriterMode={isTypewriterMode}
+            onToggleTypewriterMode={() => setIsTypewriterMode((p) => !p)}
+            isolatedCharacter={isolatedCharacter}
+            onChangeIsolatedCharacter={setIsolatedCharacter}
+            allScriptCharacters={allScriptCharacters}
+            isScriptLocked={isScriptLocked}
+            onToggleScriptLocked={() => setIsScriptLocked((p) => !p)}
+            isTrackingRevisions={isTrackingRevisions}
+            onToggleTrackingRevisions={() => setIsTrackingRevisions((p) => !p)}
+            showRevisionMarks={showRevisionMarks}
+            onToggleShowRevisionMarks={setShowRevisionMarks}
+            isSprintWidgetOpen={isSprintWidgetOpen}
+            onToggleSprintWidget={() => setIsSprintWidgetOpen((p) => !p)}
+            onOpenShortcutsModal={() => setIsShortcutsModalOpen(true)}
+            onOpenTour={() => setIsTourOpen(true)}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        )}
 
-          {/* Document Title & Production Tag Card */}
-          <div 
-            onClick={() => setIsTitleModalOpen(true)}
-            className="p-3 mx-3 my-3 bg-[#131418] hover:bg-[#181a20] rounded-xl border border-[#23262e] hover:border-amber-500/30 transition-all cursor-pointer group"
-            title="Click to configure screenplay title page & author metadata"
-          >
-            <div className="flex items-center justify-between text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-              <span>PROJECT METADATA</span>
-              <Edit3 className="w-3 h-3 text-gray-500 group-hover:text-amber-400 transition-colors" />
-            </div>
-            <div className="text-sm font-semibold text-white mt-0.5 truncate font-screenplay uppercase">
-              {titleMetadata.title}
-            </div>
-            <div className="text-[11px] text-amber-400 mt-1.5 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-              <span>{titleMetadata.draftLabel}</span>
-            </div>
-          </div>
+        {/* Story Outline Backdrop */}
+        {effectiveSidebarOpen && (
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="no-print fixed inset-0 top-11 bg-light-on-surface/20 dark:bg-black/50 z-10 sm:hidden"
+          />
+        )}
 
-          {/* Mode Switcher */}
-          <nav className="px-3 space-y-1">
-            {[
-              { id: 'screenplay', label: 'Screenplay Paper', icon: FileText },
-              { id: 'beats', label: 'Beat Board', icon: LayoutGrid },
-              { id: 'fountain', label: 'Fountain Source', icon: Code },
-              { id: 'reports', label: 'Production Reports', icon: BarChart2 },
-              { id: 'writers-room', label: "Writer's Room", icon: BookOpen },
-            ].map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => switchMode(id as any)}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-                  activeMode === id
-                    ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30 shadow-sm'
-                    : 'text-gray-400 hover:text-white hover:bg-[#16181d]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-
-          {/* Final Draft Scene Navigator Component */}
-          <div className="flex-1 overflow-hidden mt-3 border-t border-[#1a1c22]">
+        {/* Collapsible Left Drawer: Story Outline Only (Slides out behind/beside the constant icon rail) */}
+        <aside
+          id="left-drawer"
+          data-tour="sidebar"
+          aria-label="Story Outline"
+          aria-hidden={!effectiveSidebarOpen}
+          className={`no-print fixed top-11 bottom-0 sm:bottom-7 left-0 sm:left-12 z-20 w-64 max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
+            effectiveSidebarOpen
+              ? 'translate-x-0 opacity-100 pointer-events-auto visible'
+              : '-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible'
+          }`}
+        >
+          <div className="flex-1 min-h-0 overflow-hidden">
             <SceneNavigator
               scenes={scenes}
+              sceneTakes={sceneTakes}
               onSelectScene={scrollToScene}
               onAddScene={handleAddScene}
               onDeleteScene={handleDeleteScene}
               onExportSelectedScenes={handleExportSelectedScenes}
+              onCloseDrawer={() => setSidebarOpen(false)}
               currentUserRole={currentUserRole}
               onOpenTakes={handleOpenSceneTakes}
               selectedActId={selectedActId}
@@ -3874,546 +4058,92 @@ export default function App() {
             />
           </div>
 
-        </div>
-      </aside>
-
-      {/* 2. Main Studio Viewport */}
-      <main 
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDropFile}
-        className="flex-1 flex flex-col bg-[#111215] overflow-hidden"
-      >
-        {/* Top Header Bar */}
-        <header className={`no-print border-b border-[#1c1e24] bg-[#0c0d0f]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between transition-all duration-300 ease-in-out shrink-0 w-full max-w-full ${
-          isRevisionMenuOpen || isMobileMenuOpen ? 'z-50' : 'z-40'
-        } ${
-          !focusMode && isHeaderVisible
-            ? 'h-14 translate-y-0 opacity-100 shadow-xl overflow-visible'
-            : 'h-0 -translate-y-full opacity-0 pointer-events-none border-transparent overflow-hidden'
-        }`}>
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
-            {!focusMode && (
-              <button
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition-colors shrink-0"
-                title="Toggle Navigator"
-              >
-                {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-              </button>
-            )}
-
+          <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant shrink-0">
             <button
-              onClick={() => {
-                saveCurrentProject();
-                openDashboardView();
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
-              title="Open Project Dashboard (switch or create scripts)"
-            >
-              <Layers className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="hidden sm:inline">Projects</span>
-            </button>
-
-            <div className="flex items-center gap-1.5 text-xs font-mono text-gray-400 min-w-0">
-              <span
-                data-testid="header-breadcrumb-title"
-                className="text-gray-200 font-semibold uppercase truncate max-w-[90px] sm:max-w-[130px] lg:max-w-[160px] shrink select-none"
-                title={titleMetadata.title}
-              >
-                {titleMetadata.title}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden xl:inline shrink-0" />
-              <span className="text-gray-400 hidden xl:inline truncate max-w-[110px] shrink-0">{scenes[0]?.slugline || 'No Scenes'}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-600 hidden 2xl:inline shrink-0" />
-              <span className="text-amber-500/90 hidden 2xl:flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <Clock className="w-3 h-3 shrink-0" />
-                <span>Page {currentPage} of {documentTotalPages || metrics.estimatedPages} ({metrics.estimatedPages} mins)</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Studio Header Toolbar & Action Clusters */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Desktop Action Clusters (Hidden on mobile < md) */}
-            <div className="hidden md:flex items-center gap-1.5">
-              {/* 1. Writing Ergonomics Cluster */}
-              <div className="hidden xl:flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
-                <button
-                  onClick={() => setIsSprintWidgetOpen(!isSprintWidgetOpen)}
-                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    isSprintWidgetOpen
-                      ? 'bg-amber-500/20 text-amber-300 font-semibold'
-                      : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
-                  }`}
-                  title="Writing Sprint Stopwatch & Goals (Alt+W)"
-                >
-                  <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="hidden 2xl:inline">Sprint</span>
-                </button>
-
-                <button
-                  onClick={() => setIsTypewriterMode(!isTypewriterMode)}
-                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    isTypewriterMode
-                      ? 'bg-amber-500/20 text-amber-300 font-semibold'
-                      : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
-                  }`}
-                  title="Typewriter Scrolling: Keep cursor vertically centered"
-                >
-                  <span className="hidden 2xl:inline">Typewriter</span>
-                  <span className="2xl:hidden text-[11px]">Type</span>
-                </button>
-
-                {allScriptCharacters.length > 0 && (
-                  <select
-                    value={isolatedCharacter || ''}
-                    onChange={(e) => setIsolatedCharacter(e.target.value || null)}
-                    className="px-2 py-1 bg-transparent text-gray-300 text-xs font-mono focus:outline-none cursor-pointer border-l border-[#242835] ml-0.5 pl-2 hidden 2xl:inline-block"
-                    title="Dialogue Voice Isolator: Highlight a single character's dialogue"
-                  >
-                    <option value="" className="bg-[#14161d]">Voice: All</option>
-                    {allScriptCharacters.map((c) => (
-                      <option key={c} value={c} className="bg-[#14161d]">{c}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              {/* 2. Production Revision & Lock Cluster */}
-              <div className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
-                {/* Revision Draft Dropdown */}
-                <div className="relative" ref={revisionMenuRef}>
-                  <button
-                    type="button"
-                    data-testid="revision-menu-trigger"
-                    aria-haspopup="menu"
-                    aria-expanded={isRevisionMenuOpen}
-                    onClick={() => {
-                      setIsRevisionMenuOpen((prev) => !prev);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono transition-colors"
-                    title="Select Revision Draft Color"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
-                      style={{ backgroundColor: currentRevDraft.hex }}
-                    />
-                    <span className="hidden xl:inline text-gray-300">{currentRevDraft.name.split(' (')[0]}</span>
-                    <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
-                  </button>
-
-                  {isRevisionMenuOpen && (
-                    <div
-                      role="menu"
-                      data-testid="revision-draft-menu"
-                      className="absolute right-0 top-full mt-2 w-56 bg-[#16181f] border border-[#2b2f3a] rounded-xl shadow-2xl p-1.5 z-[60]"
-                    >
-                      <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
-                        Production Revision Sequence
-                      </div>
-                      <ShowRevisionMarksToggle
-                        menuItem
-                        visible={showRevisionMarks}
-                        onChange={setShowRevisionMarks}
-                      />
-                      <div className="h-px bg-[#242835] my-1" />
-                      {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
-                        <button
-                          key={rev.color}
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleSelectRevision(rev)}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-left transition-colors ${
-                            activeRevisionColor === rev.color
-                              ? 'bg-amber-500/20 text-amber-300 font-semibold'
-                              : 'text-gray-300 hover:bg-[#21242d]'
-                          }`}
-                        >
-                          <span
-                            className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
-                            style={{ backgroundColor: rev.hex }}
-                          />
-                          <span className="truncate">{rev.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="h-4 w-[1px] bg-[#242835] mx-0.5" />
-
-                {/* Lock Script Mode Toggle */}
-                <button
-                  onClick={() => setIsScriptLocked(!isScriptLocked)}
-                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    isScriptLocked
-                      ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40'
-                      : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
-                  }`}
-                  title={isScriptLocked ? 'Script is locked: Scene numbers are frozen (Alt+L)' : 'Lock Script: Freeze scene numbers (Alt+L)'}
-                >
-                  {isScriptLocked ? <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
-                  <span className="hidden xl:inline">{isScriptLocked ? 'Locked' : 'Lock'}</span>
-                </button>
-
-                {/* Track Revisions Toggle */}
-                <button
-                  onClick={() => setIsTrackingRevisions(!isTrackingRevisions)}
-                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    isTrackingRevisions
-                      ? 'bg-red-500/20 text-red-300 font-semibold border border-red-500/40'
-                      : 'text-gray-400 hover:text-white hover:bg-[#1f222b]'
-                  }`}
-                  title={isTrackingRevisions ? 'Auto-marking edits with right-margin revision asterisks (*) (Alt+T)' : 'Track Revisions: Auto-mark asterisks (Alt+T)'}
-                >
-                  <span className="text-red-400 font-bold leading-none text-base">*</span>
-                  <span className="hidden xl:inline">{isTrackingRevisions ? 'Tracking' : 'Track'}</span>
-                </button>
-              </div>
-
-              {/* 3. Export & Local Save Cluster */}
-              <div data-tour="header-actions" className="flex items-center bg-[#14161d] border border-[#242835] rounded-xl p-0.5 shadow-sm shrink-0">
-                {/* Save to Local Disk (Chromium File System Access / Native Disk Save) */}
-                <button
-                  type="button"
-                  onClick={handleSaveToLocalDisk}
-                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[#1f222b] text-xs font-mono text-gray-300 hover:text-white transition-colors"
-                  title="Save directly to Local Disk (Ctrl+S / Chromium File System Access)"
-                >
-                  <Save className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="hidden 2xl:inline">Save Disk</span>
-                </button>
-
-                {/* Unified Export Button (PDF, FDX, Fountain, OpenScript) */}
-                <button
-                  type="button"
-                  data-testid="header-export-button"
-                  onClick={() => setIsExportModalOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-md shadow-amber-500/20 transition-all ml-0.5 shrink-0"
-                  title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
-                >
-                  <Download className="w-3.5 h-3.5 text-black shrink-0" />
-                  <span>Export</span>
-                </button>
-              </div>
-
-              {/* Cloud Storage & Backup Snapshots */}
-              <button
-                onClick={() => setIsCloudStorageModalOpen(true)}
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
-                title="Cloud Storage & Backup Snapshots (S3 / Cloudflare R2 / Local)"
-              >
-                <Cloud className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                <span className="hidden 2xl:inline">Cloud</span>
-              </button>
-
-              {/* 4. Focus Mode & Shortcuts Buttons */}
-              <button
-                type="button"
-                data-testid="focus-mode-toggle"
-                onClick={() => toggleFocusMode(true)}
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-amber-300 transition-colors shadow-sm shrink-0"
-                title="Distraction-Free Fullscreen Mode (Alt+F or double-click outside paper)"
-              >
-                <Maximize2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="hidden 2xl:inline">Focus</span>
-              </button>
-
-              <button
-                onClick={() => setIsShortcutsModalOpen(true)}
-                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#14161d] hover:bg-[#1f222b] border border-[#242835] text-xs font-mono text-gray-300 hover:text-white transition-colors shadow-sm shrink-0"
-                title="View Complete Keyboard Shortcuts Guide (? or Alt+/)"
-              >
-                <Keyboard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="hidden 2xl:inline">Shortcuts</span>
-                <kbd className="text-[10px] bg-[#0c0d11] text-amber-300 px-1 py-0.5 rounded border border-[#2b2e3b] font-mono">?</kbd>
-              </button>
-            </div>
-
-            {/* Mobile Actions Cluster (Visible strictly on screens < md) */}
-            <div className="flex md:hidden items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsExportModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black shadow-sm transition-all"
-                title="Export screenplay (PDF, FDX, Fountain, OpenScript)"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export</span>
-              </button>
-
-              <button
-                ref={mobileMenuToggleRef}
-                type="button"
-                aria-expanded={isMobileMenuOpen}
-                onClick={() => {
-                  setIsMobileMenuOpen((prev) => {
-                    const next = !prev;
-                    if (!next) setIsRevisionMenuOpen(false);
-                    return next;
-                  });
-                }}
-                className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
-                  isMobileMenuOpen 
-                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' 
-                    : 'bg-[#14161d] border-[#242835] text-gray-300 hover:text-white'
-                }`}
-                title="Studio Tools & Settings"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* 5. Phase 3 Collaboration & User Profile Bar */}
-            <div className="pl-1 border-l border-[#242835] ml-0.5">
-              <CollaborationBar
-                presencePeers={effectivePresencePeers}
-                currentUserRole={currentUserRole}
-                currentUser={currentUser}
-                unresolvedNotesCount={notes.filter((n) => !n.resolved).length}
-                isNotesPanelOpen={isNotesPanelOpen}
-                onToggleNotesPanel={() => setIsNotesPanelOpen(!isNotesPanelOpen)}
-                onOpenShareModal={() => setIsShareModalOpen(true)}
-                onOpenRevisionsDrawer={() => {
-                  if (editorInstance && !editorInstance.isDestroyed) {
-                    const currentSceneId = findSceneIdAtPos(
-                      editorInstance.state.doc,
-                      editorInstance.state.selection.from
-                    );
-                    const allScenes = listScenesFromDoc(editorInstance.state.doc);
-                    setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
-                  }
-                  setIsSceneRevisionsDrawerOpen(true);
-                }}
-                onOpenProfileModal={() => {
-                  setSelectedPeerProfile(null);
-                  setIsProfileModalOpen(true);
-                }}
-                onSelectPeerProfile={(peer) => {
-                  const match = collaborators.find((c) => c.userId === peer.userId);
-                  const isLive = Boolean((peer as any).isOnline || peer.isTyping);
-                  setSelectedPeerProfile({
-                    id: peer.userId,
-                    email: match?.email || '',
-                    displayName: peer.displayName || 'Collaborator',
-                    role: peer.role || 'co-writer',
-                    color: peer.color || '#3b82f6',
-                    studio: 'OpenScript Studio',
-                    isOnline: isLive,
-                  });
-                  setIsProfileModalOpen(true);
-                }}
-              />
-            </div>
-          </div>
-        </header>
-
-        {/* Mobile Studio Tools Drawer (Slide-down from header on phones/tablets) */}
-        {isMobileMenuOpen && !focusMode && (
-          <div
-            ref={mobileMenuRef}
-            data-testid="mobile-studio-drawer"
-            className="md:hidden border-b border-[#242835] bg-[#0c0d10]/98 backdrop-blur-xl px-4 py-3 z-50 space-y-3 animate-in slide-in-from-top-2 duration-150 select-none shadow-2xl"
-          >
-            <div className="flex items-center justify-between text-xs font-mono text-gray-300">
-              <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Studio Tools</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsRevisionMenuOpen(false);
-                }}
-                className="text-gray-500 hover:text-white p-0.5"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {/* Revision Draft Picker */}
-              <button
-                onClick={() => {
-                  setIsRevisionMenuOpen(!isRevisionMenuOpen);
-                }}
-                className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#14161f] border border-[#262b3a] text-xs font-mono text-gray-200"
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full border border-black/40"
-                  style={{ backgroundColor: currentRevDraft.hex }}
-                />
-                <span className="truncate">{currentRevDraft.name.split(' (')[0]}</span>
-              </button>
-
-              {/* Lock Script Mode */}
-              <button
-                onClick={() => setIsScriptLocked(!isScriptLocked)}
-                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-all ${
-                  isScriptLocked
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold'
-                    : 'bg-[#14161f] text-gray-300 border-[#262b3a]'
-                }`}
-              >
-                {isScriptLocked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5" />}
-                <span>{isScriptLocked ? 'Locked' : 'Lock Script'}</span>
-              </button>
-
-              {/* Track Edits */}
-              <button
-                onClick={() => setIsTrackingRevisions(!isTrackingRevisions)}
-                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-all ${
-                  isTrackingRevisions
-                    ? 'bg-red-500/20 text-red-300 border-red-500/50 font-bold'
-                    : 'bg-[#14161f] text-gray-300 border-[#262b3a]'
-                }`}
-              >
-                <span className="text-red-400 font-bold leading-none">*</span>
-                <span>Track Edits</span>
-              </button>
-
-              <ShowRevisionMarksToggle
-                visible={showRevisionMarks}
-                onChange={setShowRevisionMarks}
-              />
-
-              {/* Typewriter Scrolling */}
-              <button
-                onClick={() => setIsTypewriterMode(!isTypewriterMode)}
-                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-all ${
-                  isTypewriterMode
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold'
-                    : 'bg-[#14161f] text-gray-300 border-[#262b3a]'
-                }`}
-              >
-                <span>Typewriter</span>
-              </button>
-
-              {/* Distraction-Free Focus Mode */}
-              <button
-                onClick={() => toggleFocusMode(true)}
-                className="col-span-2 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border bg-[#14161f] text-amber-300 border-amber-500/30 transition-all"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Distraction-Free Fullscreen</span>
-              </button>
-            </div>
-
-            {isRevisionMenuOpen && (
-              <div className="bg-[#16181f] border border-[#2b2f3a] rounded-xl p-1.5 space-y-1">
-                <div className="px-2 py-1 text-[10px] font-mono text-gray-400 uppercase tracking-wider">
-                  Production Revision Sequence
-                </div>
-                {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
-                  <button
-                    key={rev.color}
-                    type="button"
-                    onClick={() => handleSelectRevision(rev)}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-mono text-left transition-colors ${
-                      activeRevisionColor === rev.color
-                        ? 'bg-amber-500/20 text-amber-300 font-semibold'
-                        : 'text-gray-300 hover:bg-[#21242d]'
-                    }`}
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0"
-                      style={{ backgroundColor: rev.hex }}
-                    />
-                    <span className="truncate">{rev.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Quick Actions Row */}
-            <div className="grid grid-cols-4 gap-2 pt-1 border-t border-[#1f2330]">
-              <button
-                onClick={() => {
-                  setIsImportModalOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-[#14161f] border border-[#262b3a] text-xs font-mono text-gray-300"
-              >
-                <Upload className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-[11px]">Import</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setIsExportModalOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-[#14161f] border border-[#262b3a] text-xs font-mono text-gray-300"
-              >
-                <Download className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-[11px]">Export</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  handleSaveToLocalDisk();
-                  setIsMobileMenuOpen(false);
-                }}
-                className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-[#14161f] border border-[#262b3a] text-xs font-mono text-gray-300"
-              >
-                <Save className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-[11px]">Save Disk</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setIsCloudStorageModalOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-[#14161f] border border-[#262b3a] text-xs font-mono text-gray-300"
-              >
-                <Cloud className="w-3.5 h-3.5 text-blue-400" />
-                <span className="text-[11px]">Backups</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Workspace Canvas Area */}
-        <div 
-          data-testid="workspace-desk"
-          onScroll={handleWorkspaceScroll} 
-          onMouseMove={(e) => {
-            if (focusMode) return;
-            if (e.clientY < 85 && (!isHeaderVisible || !isToolbarVisible)) {
-              setIsHeaderVisible(true);
-              setIsToolbarVisible(true);
-            }
-          }}
-          onDoubleClick={(e) => {
-            if (activeMode === 'screenplay' && shouldToggleFocusModeOnDoubleClick(e.target)) {
-              toggleFocusMode();
-            }
-          }}
-          className={`flex-1 overflow-y-auto flex justify-center transition-colors duration-300 ${
-            focusMode ? 'bg-[#090a0d] px-4 py-10 sm:py-14' : 'bg-[#0d0e11] p-2 sm:p-8'
-          }`}
-        >
-          {focusMode && (
-            <button
+              id="outline-title-page-link"
               type="button"
-              data-floating-ui="true"
-              data-testid="exit-focus-mode"
-              onClick={() => toggleFocusMode(false)}
-              title="Exit Distraction-Free Fullscreen (Esc, Alt+F, or double-click outside paper)"
-              className="no-print fixed top-4 right-4 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141720]/85 hover:bg-[#1b1f2b] border border-[#2a2f3e] text-[11px] font-mono text-gray-300 hover:text-amber-300 shadow-xl backdrop-blur-md opacity-25 hover:opacity-100 focus:opacity-100 transition-all duration-300"
+              onClick={() => setIsTitleModalOpen(true)}
+              className="w-full text-left px-2 py-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+              title="Click to configure screenplay title page & author metadata"
             >
-              <Minimize2 className="w-3.5 h-3.5 text-amber-400" />
-              <span>Exit Focus</span>
-              <kbd className="text-[10px] text-gray-500 ml-0.5">Esc</kbd>
+              <span>Edit Title Page metadata…</span>
+              <span className="sr-only">PROJECT METADATA</span>
             </button>
-          )}
+          </div>
+        </aside>
 
-          {activeMode === 'screenplay' && !shouldMountEditor && authToken && documentId && (
-            <div role="status" className="w-full max-w-[8.5in] min-h-[50vh] flex flex-col items-center justify-center gap-3 text-sm font-mono text-gray-400">
-              <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-              <span>Preparing collaborative screenplay…</span>
-            </div>
-          )}
+        {/* Main Studio Viewport */}
+        <main
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={handleDropFile}
+          className="flex-1 flex flex-col min-w-0 min-h-0 bg-light-surface-container dark:bg-dark-surface overflow-hidden relative"
+        >
+          {/* Workspace Canvas Area */}
+          <div
+            data-testid="workspace-desk"
+            onScroll={handleWorkspaceScroll}
+            onMouseMove={(e) => {
+              if (focusMode) return;
+              if (e.clientY < 85 && (!isHeaderVisible || !isToolbarVisible)) {
+                setIsHeaderVisible(true);
+                setIsToolbarVisible(true);
+              }
+            }}
+            onDoubleClick={(e) => {
+              if (activeMode === 'screenplay' && shouldToggleFocusModeOnDoubleClick(e.target)) {
+                toggleFocusMode();
+              }
+            }}
+            className={`flex-1 overflow-y-auto flex justify-center transition-colors duration-300 ${
+              focusMode
+                ? 'bg-light-surface-container dark:bg-dark-surface px-4 py-10 sm:py-14'
+                : activeMode === 'screenplay'
+                ? 'bg-light-surface-container dark:bg-dark-surface p-2 sm:p-8'
+                : 'bg-light-surface-container dark:bg-dark-surface'
+            }`}
+          >
+            {focusMode && (
+              <button
+                type="button"
+                data-floating-ui="true"
+                data-testid="exit-focus-mode"
+                onClick={() => toggleFocusMode(false)}
+                title="Exit Distraction-Free Fullscreen (Esc, Alt+F, or double-click outside paper)"
+                className="no-print fixed top-4 right-5 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm shadow-md hover:border-light-primary dark:hover:border-dark-primary opacity-60 hover:opacity-100 focus:opacity-100 transition-all"
+              >
+                <Minimize2 className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+                <span>Exit Focus</span>
+                <kbd className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant ml-0.5">Esc</kbd>
+              </button>
+            )}
+
+            {/* Right-Side Translucent Script Notes Margin Pill */}
+            {!focusMode && activeMode === 'screenplay' && !isNotesPanelOpen && (
+              <button
+                id="toggle-right-sidebar"
+                type="button"
+                onClick={() => setIsNotesPanelOpen(true)}
+                aria-label={`Open Script Notes (${notes.filter((n) => !n.resolved).length})`}
+                aria-expanded={isNotesPanelOpen}
+                title="Toggle Comments & Production Feedback (Alt+N)"
+                className="no-print fixed right-4 sm:right-5 top-14 sm:top-16 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+              >
+                <span className="material-symbols-outlined text-light-primary dark:text-dark-primary" style={{ fontSize: 16 }} aria-hidden="true">
+                  sticky_note_2
+                </span>
+                <span className="font-label text-label-sm">Notes</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm tabular-nums">
+                  {notes.filter((n) => !n.resolved).length}
+                </span>
+              </button>
+            )}
+
+            {activeMode === 'screenplay' && !shouldMountEditor && authToken && documentId && (
+              <div role="status" className="w-full max-w-[8.5in] min-h-[50vh] flex flex-col items-center justify-center gap-3 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <Loader2 className="w-5 h-5 animate-spin text-light-primary dark:text-dark-primary" />
+                <span>Preparing collaborative screenplay…</span>
+              </div>
+            )}
 
           {activeMode === 'screenplay' && shouldMountEditor && (
             <ScreenplayEditor
@@ -4441,19 +4171,7 @@ export default function App() {
               isolatedCharacter={isolatedCharacter}
               currentUserRole={currentUserRole}
               collabMode={collabMode}
-              onOpenCollaborativeTakes={(sceneIdArg) => {
-                if (sceneIdArg) {
-                  setSelectedRevisionSceneId(sceneIdArg);
-                } else if (editorInstance && !editorInstance.isDestroyed) {
-                  const currentSceneId = findSceneIdAtPos(
-                    editorInstance.state.doc,
-                    editorInstance.state.selection.from
-                  );
-                  const allScenes = listScenesFromDoc(editorInstance.state.doc);
-                  setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
-                }
-                setIsSceneRevisionsDrawerOpen(true);
-              }}
+              onOpenCollaborativeTakes={handleOpenRevisionsDrawer}
               notes={notes}
               presencePeers={presencePeers}
               onCursorPositionChange={(info) => {
@@ -4543,97 +4261,54 @@ export default function App() {
               onTabChange={setWritersRoomTab}
             />
           )}
-        </div>
-
-        {/* Studio Status Bar (Lovable-calibrated metrics footer) */}
-        {!focusMode && (
-          <footer className="no-print h-8 shrink-0 border-t border-[#1c1e24] bg-[#0c0d0f] px-3 sm:px-4 flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-gray-400 select-none overflow-x-auto scrollbar-none">
-          {activeMode === 'screenplay' && <div className="shrink-0 mr-3" ref={setZoomHost} />}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <span className="text-gray-200 font-semibold whitespace-nowrap">Page {currentPage} of {documentTotalPages || metrics.estimatedPages}</span>
-            <span className="text-gray-600">·</span>
-            <span className="whitespace-nowrap">{scenes.length} {scenes.length === 1 ? 'scene' : 'scenes'}</span>
-            <span className="text-gray-600 hidden sm:inline">·</span>
-            <span className="hidden sm:inline whitespace-nowrap">{metrics.words} words</span>
-            <span className="text-gray-600 hidden md:inline">·</span>
-            <span className="text-amber-400/90 hidden md:flex items-center gap-1 whitespace-nowrap">
-              <Clock className="w-3 h-3" />
-              <span>≈ {metrics.estimatedPages} min</span>
-            </span>
-            {isScriptLocked && (
-              <>
-                <span className="text-gray-600">·</span>
-                <span className="text-amber-400 flex items-center gap-1">
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>Locked</span>
-                </span>
-              </>
-            )}
-            {isTypewriterMode && (
-              <>
-                <span className="text-gray-600">·</span>
-                <span className="text-amber-400">Typewriter</span>
-              </>
-            )}
-            {isolatedCharacter && (
-              <>
-                <span className="text-gray-600">·</span>
-                <span className="text-amber-400">Voice: {isolatedCharacter}</span>
-              </>
-            )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-gray-500 uppercase">
-              {activeMode === 'screenplay'
-                ? 'Screenplay Paper'
-                : activeMode === 'beats'
-                ? 'Beat Board'
-                : activeMode === 'fountain'
-                ? 'Fountain Plain'
-                : activeMode === 'writers-room'
-                ? "Writer's Room"
-                : 'Production Reports'}
-            </span>
-            <span className="text-gray-700">|</span>
-            <span className="flex items-center gap-1.5 font-mono">
-              {localSaveNotification ? (
-                <span className="flex items-center gap-1.5 text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Saved to {localSaveNotification}</span>
-                </span>
-              ) : syncStatus === 'local-only' || !authToken ? (
-                <span className="flex items-center gap-1.5 text-amber-400/90" title="Saved safely in browser storage">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Local Only</span>
-                </span>
-              ) : isSaved && syncStatus === 'synced' ? (
-                <span className="flex items-center gap-1.5 text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Cloud Synced</span>
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 text-amber-400">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Saving changes...</span>
-                </span>
-              )}
-            </span>
-          </div>
-          </footer>
-        )}
-      </main>
+          {/* Studio Status Bar (28px, h-7) */}
+          {!focusMode && (
+            <StudioFooter
+              activeMode={activeMode}
+              setZoomHost={setZoomHost}
+              currentPage={currentPage}
+              totalPages={documentTotalPages || metrics.estimatedPages}
+              scenesCount={scenes.length}
+              wordCount={metrics.words}
+              estimatedMinutes={metrics.estimatedPages}
+              isTypewriterMode={isTypewriterMode}
+              onDisableTypewriterMode={() => setIsTypewriterMode(false)}
+              isolatedCharacter={isolatedCharacter}
+              onClearIsolatedCharacter={() => setIsolatedCharacter(null)}
+              isScriptLocked={isScriptLocked}
+              onUnlockScript={() => setIsScriptLocked(false)}
+              localSaveNotification={localSaveNotification}
+              syncStatus={syncStatus}
+              isSaved={isSaved}
+              authToken={authToken}
+              onEnterFocusMode={() => toggleFocusMode(true)}
+              focusToggleSlot={
+                <button
+                  type="button"
+                  data-testid="focus-mode-toggle"
+                  onClick={() => toggleFocusMode(true)}
+                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                  title="Distraction-Free Fullscreen Mode (Alt+F or double-click outside paper)"
+                >
+                  <span>Focus</span>
+                </button>
+              }
+            />
+          )}
+        </main>
+      </div>
 
       {/* Local Disk Save Notification Toast */}
       {localSaveNotification && (
         <aside
           aria-label="Local disk save notification"
-          className="fixed bottom-12 right-6 z-50 bg-[#141720]/95 backdrop-blur-md border border-emerald-500/50 text-white px-4 py-2.5 rounded-xl shadow-2xl shadow-black/80 flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-200"
+          className="no-print fixed bottom-12 right-5 z-50 bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface px-4 py-2 rounded-md shadow-lg flex items-center gap-2"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <div className="text-xs font-mono">
-            <span className="text-emerald-400 font-bold">Saved to Local Disk: </span>
-            <span className="text-gray-200">{localSaveNotification}</span>
+          <CheckCircle2 className="w-4 h-4 text-success" />
+          <div className="font-label text-label-sm">
+            <span>Saved to Local Disk: {localSaveNotification}</span>
           </div>
         </aside>
       )}
@@ -4989,7 +4664,6 @@ export default function App() {
         defaultMode={authModalMode}
         initialResetToken={authResetToken}
       />
-      </div>
     </div>
   );
 }

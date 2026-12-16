@@ -249,17 +249,31 @@ export const memStore = new MemoryStore();
 
 let dbAvailable = true;
 let lastDbError = 0;
+let dbUnavailablePermanent = false;
 
 function isDbActive(): boolean {
   if (process.env.NODE_ENV === 'test' && !process.env.DATABASE_URL) return false;
+  if (dbUnavailablePermanent) return false;
   if (!dbAvailable && Date.now() - lastDbError < 20000) return false;
   return true;
 }
 
 function handleDbErr(err: any) {
-  const code = String(err?.code || '');
-  const msg = String(err?.message || code);
+  const cause = err?.cause ?? err;
+  const code = String(cause?.code || err?.code || '');
+  const msg = String(cause?.message || err?.message || code);
+  const isConfigOrAuthErr =
+    code === '28000' ||
+    code === '28P01' ||
+    code === '3D000' ||
+    code === '42P01' ||
+    (msg.includes('role ') && msg.includes('does not exist')) ||
+    (msg.includes('database ') && msg.includes('does not exist')) ||
+    msg.includes('password authentication failed') ||
+    msg.includes('no pg_hba.conf entry');
+
   if (
+    isConfigOrAuthErr ||
     code === 'ECONNREFUSED' ||
     code === 'ENOTFOUND' ||
     code === 'EAI_AGAIN' ||
@@ -271,6 +285,9 @@ function handleDbErr(err: any) {
   ) {
     dbAvailable = false;
     lastDbError = Date.now();
+    if (isConfigOrAuthErr && !process.env.DATABASE_URL) {
+      dbUnavailablePermanent = true;
+    }
   }
 }
 

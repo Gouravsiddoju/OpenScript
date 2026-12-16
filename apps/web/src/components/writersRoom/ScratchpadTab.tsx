@@ -12,10 +12,10 @@ interface ScratchpadTabProps {
 }
 
 const CATEGORY_META: Record<ScratchpadCategory, { label: string; badge: string }> = {
-  idea: { label: 'Idea', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  cut_snippet: { label: 'Cut Snippet', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
-  research: { label: 'Research', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  dialogue_alt: { label: 'Alt Dialogue', badge: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  idea: { label: 'Idea', badge: 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary' },
+  cut_snippet: { label: 'Cut Snippet', badge: 'bg-revision-pink/15 text-revision-pink' },
+  research: { label: 'Research', badge: 'bg-collab-1/10 text-collab-1' },
+  dialogue_alt: { label: 'Alt Dialogue', badge: 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-secondary dark:text-dark-secondary' },
 };
 
 export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
@@ -82,10 +82,10 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
     <div className="space-y-4">
       {/* Info Banner separating Scratchpad from inline Comments */}
       {!compact && (
-        <div className="px-4 py-2.5 rounded-xl bg-[#131519] border border-[#23262f] text-xs text-gray-400 flex items-center gap-2">
-          <StickyNote className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="px-4 py-2.5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-2">
+          <StickyNote className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" />
           <span>
-            Private project <strong className="text-gray-200">Scratchpad &amp; Cuts Bin</strong> for stray scene ideas, alternate lines, and research — kept separate from inline team collaboration threads.
+            Private project <strong className="text-light-on-surface dark:text-dark-on-surface">Scratchpad &amp; Cuts Bin</strong> for stray scene ideas, alternate lines, and research — kept separate from inline team collaboration threads.
           </span>
         </div>
       )}
@@ -98,10 +98,10 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
               key={cat}
               type="button"
               onClick={() => setCategoryFilter(cat)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                 categoryFilter === cat
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                  : 'bg-[#131519] border-[#23262f] text-gray-400 hover:text-gray-200'
+                  ? 'bg-light-primary-container dark:bg-dark-primary-container border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary font-semibold'
+                  : 'bg-light-surface-container-lowest dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
               {cat === 'all' ? `All (${notes.length})` : CATEGORY_META[cat].label}
@@ -110,13 +110,13 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
         </div>
 
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search scratchpad..."
-            className="pl-8 pr-3 py-1.5 rounded-lg bg-[#131519] border border-[#23262f] text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/60 w-full sm:w-48"
+            className="pl-8 pr-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary w-full sm:w-48"
           />
         </div>
       </div>
@@ -125,13 +125,13 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
       {canEdit && (
         <form
           onSubmit={handleCreate}
-          className="p-4 rounded-xl bg-[#131519] border border-[#23262f] space-y-2.5"
+          className="p-4 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant studio-card-shadow space-y-2.5"
         >
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value as ScratchpadCategory)}
-              className="rounded-lg bg-[#0d0e12] border border-[#262933] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none"
+              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface focus:outline-none"
             >
               {Object.entries(CATEGORY_META).map(([k, meta]) => (
                 <option key={k} value={k}>
@@ -144,7 +144,7 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Note title..."
-              className="flex-1 rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+              className="flex-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
             />
           </div>
           <AutoResizeTextarea
@@ -152,12 +152,12 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
             onChange={(e) => setNewBody(e.target.value)}
             rows={compact ? 2 : 3}
             placeholder="Jot down a stray scene beat, cut dialogue block, or research snippet..."
-            className="w-full rounded-lg bg-[#0d0e12] border border-[#262933] px-3 py-2 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500/60"
+            className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
           />
           <div className="flex justify-end">
             <button
               type="submit"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold shadow-sm cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Save to Scratchpad
@@ -168,7 +168,7 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
 
       {/* Notes Grid */}
       {filtered.length === 0 ? (
-        <div className="p-8 rounded-xl bg-[#131519] border border-dashed border-[#262933] text-center text-xs text-gray-500">
+        <div className="p-8 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
           No scratchpad notes match your filter yet.
         </div>
       ) : (
@@ -178,12 +178,12 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
             return (
               <div
                 key={note.id}
-                className={`p-4 rounded-xl bg-[#131519] border space-y-2 ${
-                  note.pinned ? 'border-amber-500/50' : 'border-[#23262f]'
+                className={`p-4 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container border studio-card-shadow space-y-2 ${
+                  note.pinned ? 'border-light-primary dark:border-dark-primary' : 'border-light-outline-variant dark:border-dark-outline-variant'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${cat.badge}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${cat.badge}`}>
                     {cat.label}
                   </span>
 
@@ -191,18 +191,18 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopy(note)}
-                      className="p-1 rounded text-gray-400 hover:text-white hover:bg-[#1e2129]"
+                      className="p-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high cursor-pointer"
                       title="Copy text"
                     >
-                      {copiedId === note.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedId === note.id ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                     {canEdit && (
                       <>
                         <button
                           type="button"
                           onClick={() => updateNote(note.id, { pinned: !note.pinned })}
-                          className={`p-1 rounded hover:bg-[#1e2129] ${
-                            note.pinned ? 'text-amber-400' : 'text-gray-500 hover:text-gray-200'
+                          className={`p-1 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high cursor-pointer ${
+                            note.pinned ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                           }`}
                           title={note.pinned ? 'Unpin' : 'Pin note'}
                         >
@@ -211,7 +211,7 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onChange(notes.filter((n) => n.id !== note.id))}
-                          className="p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-[#1e2129]"
+                          className="p-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-red-500 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high cursor-pointer"
                           title="Delete note"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -226,14 +226,14 @@ export const ScratchpadTab: React.FC<ScratchpadTabProps> = ({
                   value={note.title}
                   onChange={(e) => updateNote(note.id, { title: e.target.value })}
                   readOnly={!canEdit}
-                  className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none"
+                  className="w-full bg-transparent text-xs font-semibold text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                 />
                 <AutoResizeTextarea
                   value={note.body}
                   onChange={(e) => updateNote(note.id, { body: e.target.value })}
                   readOnly={!canEdit}
                   rows={3}
-                  className="w-full rounded-lg bg-[#0d0e12] border border-[#22252e] px-2.5 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-amber-500/60"
+                  className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
                 />
               </div>
             );

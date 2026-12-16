@@ -10,7 +10,14 @@ const memoryStore: Record<string, string> = {};
   },
 };
 
-import { createProject, listProjects, getProject, deleteProject } from '../projectStore';
+import {
+  createProject,
+  createDefaultStartingProject,
+  listProjects,
+  getProject,
+  deleteProject,
+  LEGACY_UNTITLED_PLACEHOLDER_LINE,
+} from '../projectStore';
 
 describe('Screenplay Project Templates & Store', () => {
   beforeEach(() => {
@@ -61,5 +68,60 @@ describe('Screenplay Project Templates & Store', () => {
     expect(fetched?.title).toBe('Midnight Station');
     expect(fetched?.scriptHtml).toContain('EXT. LONELY HIGHWAY - TWILIGHT');
     expect(fetched?.scriptHtml).not.toContain('THE LAST DOWNLOAD');
+  });
+
+  it('seeds real classic scripts instead of UNTITLED SCREENPLAY on initial load and upgrades untouched placeholders', () => {
+    const starter = createDefaultStartingProject();
+    expect(starter.title).toBe('HIS GIRL FRIDAY');
+    expect(starter.title).not.toContain('UNTITLED');
+    expect(starter.scriptHtml).toContain('INT. MORNING POST ANTEROOM - DAY');
+    expect(starter.sceneCount).toBeGreaterThanOrEqual(3);
+
+    const initialLibrary = listProjects();
+    expect(initialLibrary.map((p) => p.title)).toEqual([
+      'HIS GIRL FRIDAY',
+      'NIGHT OF THE LIVING DEAD',
+      'CHARADE',
+    ]);
+
+    localStorage.setItem(
+      'openscript_studio_projects',
+      JSON.stringify([
+        {
+          id: 'legacy-untitled-1',
+          title: 'UNTITLED SCREENPLAY',
+          author: 'Screenwriter',
+          credit: 'written by',
+          draftLabel: 'First Draft',
+          draftColor: 'white',
+          scriptHtml: '<div class="script-scene-heading">EXT. CITY STREET - DAY</div>',
+          fountainText: `EXT. CITY STREET - DAY\n\nWRITER\n${LEGACY_UNTITLED_PLACEHOLDER_LINE}`,
+          sceneCount: 1,
+          wordCount: 12,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: 'user-edited-1',
+          title: 'UNTITLED SCREENPLAY',
+          author: 'Screenwriter',
+          credit: 'written by',
+          draftLabel: 'First Draft',
+          draftColor: 'white',
+          scriptHtml: '<div class="script-scene-heading">INT. LAB - NIGHT</div>',
+          fountainText: 'INT. LAB - NIGHT\n\nCustom user scene.',
+          sceneCount: 1,
+          wordCount: 8,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ])
+    );
+
+    const migrated = listProjects();
+    expect(migrated[0].id).toBe('legacy-untitled-1');
+    expect(migrated[0].title).toBe('HIS GIRL FRIDAY');
+    expect(migrated[1].id).toBe('user-edited-1');
+    expect(migrated[1].fountainText).toContain('Custom user scene.');
   });
 });

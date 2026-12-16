@@ -42,23 +42,23 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0e12] p-6 text-white font-sans">
-          <div className="max-w-md w-full bg-[#161820] border border-amber-500/40 rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-4 shadow-lg shadow-amber-500/10">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-light-surface dark:bg-dark-surface p-6 text-light-on-surface dark:text-dark-on-surface font-sans">
+          <div className="max-w-md w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl p-6 studio-dialog-shadow flex flex-col items-center text-center">
+            <div className="w-14 h-14 rounded-2xl bg-warning/15 border border-warning/30 flex items-center justify-center text-warning mb-4">
               <AlertTriangle className="w-7 h-7" />
             </div>
             
-            <h2 className="text-lg font-bold text-white font-serif mb-1">
+            <h2 className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface font-serif mb-1">
               Studio Screenplay Recovered
             </h2>
-            <p className="text-xs text-gray-400 mb-5 leading-relaxed">
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mb-5 leading-relaxed">
               OpenScript detected a render interruption. Your script drafts are safely preserved in local storage.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3 w-full">
               <button
                 onClick={this.handleReload}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary font-semibold text-xs shadow-sm transition-opacity flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Reload Screenplay</span>
@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
               
               <button
                 onClick={this.handleRestoreSafetyDraft}
-                className="py-2.5 px-4 rounded-xl bg-[#212530] hover:bg-[#2b3040] text-gray-200 font-mono text-xs border border-white/10 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="py-2.5 px-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-mono text-xs border border-light-outline-variant dark:border-dark-outline-variant transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <FileText className="w-4 h-4" />
                 <span>Copy Safety Text</span>

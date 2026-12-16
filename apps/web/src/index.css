@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap');
 @import '../../../packages/editor/src/styles.css';
 
 /* Official Screenplay Courier Prime Local Font Faces */
@@ -34,20 +34,91 @@
   src: url('/fonts/CourierPrime-BoldItalic.ttf') format('truetype');
 }
 
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --studio-desk-bg: #F0EEE7;
+    --studio-paper-border: #C3C7CD;
+  }
+
+  .dark {
+    --studio-desk-bg: #131410;
+    --studio-paper-border: #43474C;
+  }
+
   body {
     font-family: 'Inter', system-ui, sans-serif;
-    background-color: #0c0d0e;
-    color: #e5e5e5;
+    background-color: #FCF9F3;
+    color: #1C1C18;
+  }
+
+  .dark body {
+    background-color: #131410;
+    color: #E5E2DC;
   }
 }
 
-/* Custom Sleek Studio Scrollbar (replaces chunky OS scrollbars) */
+/* Google Material Symbols alignment */
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Editorial Elevation & Surface Shadows */
+.studio-card-shadow {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.dark .studio-card-shadow {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.studio-dialog-shadow {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.dark .studio-dialog-shadow {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.paper-sheet-shadow {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+.dark .paper-sheet-shadow {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.25);
+}
+
+.screenplay-page {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.04);
+  border: 1px solid #C3C7CD;
+  border-radius: 4px;
+}
+.dark .screenplay-page {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.28);
+  border-color: #43474C;
+}
+
+.dot-grid-canvas {
+  background-image: radial-gradient(rgba(116, 119, 127, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.dark .dot-grid-canvas {
+  background-image: radial-gradient(rgba(196, 198, 207, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Custom Sleek Studio Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -56,11 +127,17 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #23262f;
+  background: #C3C7CD;
   border-radius: 9999px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #353531;
+}
 ::-webkit-scrollbar-thumb:hover {
-  background: #373b47;
+  background: #73777D;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #5D656E;
 }
 
 /* Hide scrollbar utility */
@@ -126,6 +203,8 @@
 
   .screenplay-page {
     box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
     margin: 0 auto !important;
     width: 8.5in !important;
     max-width: 8.5in !important;
@@ -211,95 +290,19 @@
   }
 }
 
-
-/* React Bits Cinematic Aurora & Mesh Animations */
-@keyframes aurora-1 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1) rotate(0deg);
-  }
-  33% {
-    transform: translate(40px, -50px) scale(1.15) rotate(12deg);
-  }
-  66% {
-    transform: translate(-30px, 35px) scale(0.9) rotate(-10deg);
-  }
-}
-
-@keyframes aurora-2 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1) rotate(0deg);
-  }
-  33% {
-    transform: translate(-45px, 40px) scale(1.12) rotate(-15deg);
-  }
-  66% {
-    transform: translate(35px, -35px) scale(0.92) rotate(12deg);
-  }
-}
-
-@keyframes aurora-3 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-    opacity: 0.15;
-  }
-  50% {
-    transform: translate(25px, 20px) scale(1.25);
-    opacity: 0.3;
-  }
-}
-
-@keyframes shimmer-sweep {
-  0% {
-    transform: translateX(-150%);
-  }
-  100% {
-    transform: translateX(250%);
-  }
-}
-
-@keyframes float-gentle {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.animate-aurora-1 {
-  animation: aurora-1 18s ease-in-out infinite;
-}
-
-.animate-aurora-2 {
-  animation: aurora-2 22s ease-in-out infinite;
-}
-
-.animate-aurora-3 {
-  animation: aurora-3 14s ease-in-out infinite;
-}
-
-.animate-shimmer-sweep {
-  animation: shimmer-sweep 3.5s ease-in-out infinite;
-}
-
-.animate-float-gentle {
-  animation: float-gentle 7s ease-in-out infinite;
-}
-
-.bg-studio-grid {
-  background-image: radial-gradient(rgba(245, 158, 11, 0.14) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-
 /* Act Break Styling on Screenplay Desk */
 [data-act-break]::after {
   content: "ACT BREAK • PAGE " attr(data-page-break) !important;
-  background: #1e1b4b !important;
-  color: #c7d2fe !important;
-  border-color: #4338ca !important;
+  background: #DBE3EE !important;
+  color: #263B4E !important;
+  border-color: #C3C7CD !important;
   font-weight: 700 !important;
   letter-spacing: 0.05em !important;
+}
+.dark [data-act-break]::after {
+  background: #2A2A26 !important;
+  color: #B3C9E1 !important;
+  border-color: #43474C !important;
 }
 
 @media print {
@@ -309,7 +312,6 @@
     padding-top: 1.0in !important;
   }
 }
-
 
 /* Prevent iOS WebKit auto-zoom on input focus while keeping desktop typography */
 @media screen and (max-width: 768px) {
@@ -323,13 +325,7 @@
   }
 }
 
-
-/* ==========================================================================
-   Word / Google Docs Style Real-Time Collaborative Cursors
-   ========================================================================== */
-/* =========================================================================
-   Word-Grade Real-Time Collaboration Cursors & Selection Styles
-   ========================================================================= */
+/* Word-Grade Real-Time Collaboration Cursors & Selection Styles */
 @keyframes collab-caret-blink {
   0%, 100% {
     border-left-color: currentColor;
@@ -369,14 +365,14 @@
   padding: 2px 7px;
   font-size: 11px;
   font-weight: 700;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 14px;
   color: #ffffff !important;
   border-radius: 4px 4px 4px 0;
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   z-index: 1000 !important;
   opacity: 1 !important;
   transform-origin: bottom left;
@@ -430,7 +426,59 @@
 .paper-zoom-controls button {
   display: grid; place-items: center; height: 26px; min-width: 26px; padding: 0 5px;
   border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-size: 11px; font-weight: 500;
+  color: #43474C;
 }
-.paper-zoom-controls button:hover, .paper-zoom-controls button:focus-visible { background: #242630; color: white; }
-.paper-zoom-controls button[aria-pressed="true"] { background: #332814; color: #fbbf24; }
+.dark .paper-zoom-controls button {
+  color: #C3C7CD;
+}
+.paper-zoom-controls button:hover, .paper-zoom-controls button:focus-visible {
+  background: #EBE8E2;
+  color: #1C1C18;
+}
+.dark .paper-zoom-controls button:hover, .dark .paper-zoom-controls button:focus-visible {
+  background: #2A2A26;
+  color: #E5E2DC;
+}
+.paper-zoom-controls button[aria-pressed="true"] {
+  background: #DBE3EE;
+  color: #263B4E;
+}
+.dark .paper-zoom-controls button[aria-pressed="true"] {
+  background: #424A52;
+  color: #B3C9E1;
+}
 .paper-zoom-controls button:disabled { opacity: .35; }
+
+@keyframes studio-float-slow {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 6px -10px;
+  }
+}
+
+@keyframes studio-float-reverse {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: -8px 9px;
+  }
+}
+
+.animate-studio-float {
+  animation: studio-float-slow 9s ease-in-out infinite;
+}
+
+.animate-studio-float-reverse {
+  animation: studio-float-reverse 11s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-studio-float,
+  .animate-studio-float-reverse {
+    animation: none;
+  }
+}

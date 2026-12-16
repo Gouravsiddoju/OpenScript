@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { shouldMountScreenplayEditor } from '../screenplayEditorMount';
 
@@ -41,5 +43,12 @@ describe('screenplay editor collaboration mount gate', () => {
       hasYdoc: true,
       hasCollabProvider: true,
     })).toBe(false);
+  });
+
+  it('preserves or re-initializes Y.Doc/provider when reopening the active project from the dashboard', () => {
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('const isSwitchingDocument = proj.id !== documentId;');
+    expect(appSrc).toContain('setCollabSessionKey((k) => k + 1);');
+    expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey]);');
   });
 });
