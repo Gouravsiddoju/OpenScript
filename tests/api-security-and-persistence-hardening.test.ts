@@ -7,6 +7,7 @@ import { createCollabServer, Y } from '../apps/api/src/collab/server';
 import { CloudStorageService } from '../apps/api/src/services/cloudStorage.service';
 import { ResilientStore } from '../apps/api/src/services/store.service';
 import { passwordResets } from '../packages/database/src/schema';
+import { createTestUser, generateTestPassword } from './utils/test-credentials';
 
 describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
   let server: FastifyInstance;
@@ -29,12 +30,14 @@ describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
     server = buildServer();
     await server.ready();
 
-    const ts = Date.now();
+    const strongPassword = generateTestPassword();
     const registerUser = async (prefix: string, name: string) => {
+      const credentials = createTestUser(prefix, name);
+      credentials.password = strongPassword;
       const res = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: `${prefix}_${ts}@hardening.test`, password: 'StrongPassword123!', displayName: name },
+        payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName },
       });
       return JSON.parse(res.body);
     };
@@ -389,7 +392,8 @@ describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
     });
 
     it('enforces StrongPasswordSchema on invited collaborator activation & reuses existing userId', async () => {
-      const invitedEmail = `invited_hardening_${Date.now()}@studio.test`;
+      const invitedCredentials = createTestUser('invited_hardening');
+      const invitedEmail = invitedCredentials.email;
       await server.inject({
         method: 'POST',
         url: `/api/v1/projects/${projectId}/collaborators`,
@@ -420,10 +424,12 @@ describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
       await expect(authHook({ token: 'invalid-token', documentName: documentId })).rejects.toThrow();
 
       // Clean out stranger joined earlier or use a fresh unrelated user
+      const outsiderCredentials = createTestUser('outsider', 'Outsider');
+      outsiderCredentials.password = generateTestPassword();
       const fresh = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: `outsider_${Date.now()}@test.com`, password: 'StrongPassword123!', displayName: 'Outsider' },
+        payload: { email: outsiderCredentials.email, password: outsiderCredentials.password, displayName: outsiderCredentials.displayName },
       });
       const outsiderToken = JSON.parse(fresh.body).token;
       await expect(authHook({ token: outsiderToken, documentName: documentId })).rejects.toThrow(/Forbidden/);

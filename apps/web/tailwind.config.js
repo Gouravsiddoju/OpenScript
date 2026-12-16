@@ -9,7 +9,18 @@ export default {
     extend: {
       colors: {
         'success': '#2E6F40',
+        'success-container': '#DCFCE7',
         'warning': '#9A6700',
+        'warning-container': '#FEF3C7',
+        'admin-accent': '#B45309',
+        'admin-accent-light': '#D97706',
+        'admin-ink': '#1B2A3D',
+        'admin-muted': '#5A6778',
+        'admin-bg': '#FAF8F3',
+        'admin-panel': '#F3F0E8',
+        'admin-border': '#E4DFD3',
+        'admin-danger': '#B91C1C',
+        'admin-danger-container': '#FEE2E2',
         'collab-cobalt': '#2B6CB0',
         'collab-sage': '#2F855A',
         'collab-ochre': '#B7791F',
@@ -112,6 +123,7 @@ export default {
         'script': ['"Courier Prime"', '"Courier New"', 'monospace'],
         'screenplay': ['"Courier Prime"', '"Courier New"', 'monospace'],
         'editorial': ['"Playfair Display"', 'Georgia', 'serif'],
+        'mono': ['"JetBrains Mono"', 'IBM Plex Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       fontSize: {
         'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '600' }],

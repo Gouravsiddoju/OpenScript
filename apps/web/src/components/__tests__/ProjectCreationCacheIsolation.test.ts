@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   createProject,
   getProject,
   listProjects,
   duplicateProject,
   deleteProject,
+  getActiveProjectId,
+  setActiveProjectId,
   ScreenplayProjectTemplate,
 } from '../../utils/projectStore';
 
@@ -173,5 +177,26 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
     expect(parseUrlDocId('/doc/proj-999-spec')).toBe('proj-999-spec');
     expect(parseUrlDocId('/join/collab-room-456')).toBe('collab-room-456');
     expect(parseUrlDocId('/invalid/abc-123')).toBeNull();
+  });
+
+  it('7. Does not overwrite activeProjectId on createProject so outgoing project saves cannot clobber the new title', () => {
+    const oldProj = createProject('THE LAST DOWNLOAD', 'Imported screenplay', 'blank');
+    setActiveProjectId(oldProj.id);
+
+    const newProj = createProject('BRAND NEW FEATURE', 'Gourav', 'feature');
+
+    // createProject must not mutate openscript_active_project_id before App switches documents
+    expect(getActiveProjectId()).toBe(oldProj.id);
+    expect(getProject(newProj.id)?.title).toBe('BRAND NEW FEATURE');
+    expect(getProject(newProj.id)?.author).toBe('Gourav');
+  });
+
+  it('8. App.tsx saveCurrentProject targets documentIdRef instead of localStorage activeProjectId and guards unsynced empty collab wipes', () => {
+    const appSource = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+    const saveMatch = appSource.match(/const saveCurrentProject[\s\S]*?saveProject\(/);
+    expect(saveMatch?.[0]).toBeTruthy();
+    expect(saveMatch?.[0]).not.toContain('getActiveProjectId()');
+    expect(saveMatch?.[0]).toContain('documentIdRef.current');
+    expect(appSource).toContain('!clean && collabProviderRef.current && !collabProviderRef.current.isSynced');
   });
 });

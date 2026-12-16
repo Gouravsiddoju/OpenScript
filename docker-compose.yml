@@ -29,6 +29,12 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://openscript:openscript_secure_password@postgres:5432/openscript
       CORS_ORIGIN: https://openscript.ssnpictures.in
+      ADMIN_BOOTSTRAP_EMAILS: ${ADMIN_BOOTSTRAP_EMAILS:-gourav.siddu@gmail.com}
+      ADMIN_ENV_NAME: ${ADMIN_ENV_NAME:-production}
+      ADMIN_ALLOW_INBOUND_BRIDGE: "false"
+      ADMIN_REMOTE_DEV_API_URL: ${ADMIN_REMOTE_DEV_API_URL:-}
+      ADMIN_TARGETS_JSON: ${ADMIN_TARGETS_JSON:-}
+      ADMIN_BRIDGE_SECRET: ${ADMIN_BRIDGE_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:

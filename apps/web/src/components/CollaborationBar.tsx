@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, MessageSquare, Shield, Edit3, Eye, User } from 'lucide-react';
+import { Users, MessageSquare, Shield, Edit3, Eye, User, GitBranch } from 'lucide-react';
 import { CollaboratorRole, LivePresence } from '@openscript/screenplay-schema';
 import { UserProfileData } from './UserProfileModal';
 
@@ -11,6 +11,7 @@ interface CollaborationBarProps {
   isNotesPanelOpen: boolean;
   onToggleNotesPanel: () => void;
   onOpenShareModal: () => void;
+  onOpenRevisionsDrawer?: () => void;
   onOpenProfileModal?: () => void;
   onSelectPeerProfile?: (peer: LivePresence) => void;
 }
@@ -23,6 +24,7 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
   isNotesPanelOpen,
   onToggleNotesPanel,
   onOpenShareModal,
+  onOpenRevisionsDrawer,
   onOpenProfileModal,
   onSelectPeerProfile,
 }) => {
@@ -75,6 +77,18 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
           </span>
         )}
       </button>
+
+      {/* Scene Revisions (Takes) Button */}
+      {onOpenRevisionsDrawer && (
+        <button
+          onClick={onOpenRevisionsDrawer}
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#181a1f] hover:bg-[#22252c] text-xs font-mono text-gray-300 hover:text-white border border-[#2b2e36] transition-colors shrink-0"
+          title="Scene Revisions (Takes) & Rollback"
+        >
+          <GitBranch className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="hidden xl:inline">Takes</span>
+        </button>
+      )}
 
       {/* Team / Share Button */}
       <button

@@ -15,7 +15,8 @@ import {
   ProjectCardMetrics,
 } from '../utils/projectCardMetrics';
 import { provisionProjectAndDocumentOnServer } from '../utils/projectSync';
-import { CollaboratorRole, StructureTemplateType } from '@openscript/screenplay-schema';
+import { CollaboratorRole, PlatformRole, StructureTemplateType, isPlatformAdminRole } from '@openscript/screenplay-schema';
+import { ShieldCheck } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { OpenScriptLogo } from './OpenScriptLogo';
@@ -24,11 +25,12 @@ import { BottomSheetModal } from './BottomSheetModal';
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string) => void;
   onOpenImportModal: () => void;
-  currentUser: { id?: string; displayName: string; role: CollaboratorRole };
+  currentUser: { id?: string; displayName: string; role: CollaboratorRole; platformRole?: PlatformRole };
   isAuthenticated?: boolean;
   onLogout?: () => void;
   onOpenAuthModal?: (mode: 'login' | 'register') => void;
   onOpenProfileModal?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 type CategoryFilter = 'ALL' | 'Feature' | 'TV' | 'Short';
@@ -63,6 +65,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onLogout,
   onOpenAuthModal,
   onOpenProfileModal,
+  onOpenAdmin,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const [projects, setProjects] = useState<ScreenplayProject[]>(() => listProjects());
@@ -259,6 +262,17 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               <span className="hidden sm:inline">Import Script</span>
             </button>
 
+            {isAuthenticated && isPlatformAdminRole(currentUser.platformRole) && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-warning-container/60 dark:bg-amber-500/15 border border-warning/30 dark:border-amber-500/30 font-label text-label-lg text-warning dark:text-amber-300 hover:bg-warning-container dark:hover:bg-amber-500/25 transition-colors duration-state-change"
+                title="Open Platform Admin Console"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span className="hidden sm:inline">Admin</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsNewProjectModalOpen(true)}

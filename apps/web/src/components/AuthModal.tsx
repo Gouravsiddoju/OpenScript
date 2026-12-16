@@ -126,6 +126,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     triggerPenAnimation();
   };
 
+  useEffect(() => {
+    if (initialResetToken) {
+      setResetToken(initialResetToken);
+      setMode('reset-password');
+    }
+  }, [initialResetToken]);
+
   // Fetch server public auth config (e.g. Google Client ID configured in Render / server environment)
   useEffect(() => {
     fetch('/api/v1/auth/config')
@@ -351,7 +358,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error(data.error || 'Failed to reset password');
       }
 
-      if (data?.user && data?.token) {
+      if (data?.user && data?.token && !data?.requireLogin) {
         const userProfile: UserProfileData = {
           id: data.user.id,
           email: data.user.email,
@@ -363,7 +370,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onAuthSuccess(userProfile, data.token, false);
         onClose();
       } else {
-        setSuccessMessage('Password successfully changed! You can now sign in.');
+        if (data?.user?.email) {
+          setEmail(data.user.email);
+        }
+        setPassword('');
+        setConfirmPassword('');
+        setSuccessMessage(data?.message || 'Password set successfully! Please sign in with your new password.');
         setMode('login');
       }
     } catch (err: any) {

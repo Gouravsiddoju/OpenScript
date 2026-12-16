@@ -498,6 +498,188 @@ export function buildCuratedPrEventEmbed({
   return null;
 }
 
+function collectIssueMentionUsers({ logins = [], excludeLogin = '', userMap = new Map() }) {
+  const seen = new Set();
+  const discordIds = [];
+  const excluded = String(excludeLogin || '').trim().toLowerCase();
+
+  for (const login of logins) {
+    const clean = String(login || '').trim().replace(/^@/, '');
+    const lower = clean.toLowerCase();
+    if (!clean || lower === excluded || seen.has(lower)) continue;
+    seen.add(lower);
+    const discordId = userMap.get(lower);
+    if (discordId && !discordIds.includes(discordId)) {
+      discordIds.push(discordId);
+    }
+  }
+  return discordIds;
+}
+
+function extractAtMentions(text = '') {
+  const matches = new Set();
+  const regex = /(^|[^a-zA-Z0-9_-])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)/g;
+  let match;
+  while ((match = regex.exec(String(text || ''))) !== null) {
+    matches.add(match[2]);
+  }
+  return Array.from(matches);
+}
+
+export function buildCuratedIssueEventEmbed({
+  repo = 'Gouravsiddoju/OpenScript',
+  eventName = 'issues',
+  action = 'opened',
+  issue = {},
+  comment = null,
+  sender = null,
+  assignee = null,
+  userMap = parseDiscordUserMap(),
+  timestamp = new Date().toISOString(),
+} = {}) {
+  if (!issue || !issue.number || issue.pull_request) return null;
+
+  const assignees = Array.isArray(issue.assignees) && issue.assignees.length > 0
+    ? issue.assignees
+    : issue.assignee
+      ? [issue.assignee]
+      : [];
+  const assignedLogins = assignees.map((a) => a?.login).filter(Boolean);
+  const assignedDisplay = assignees.length
+    ? assignees.map((a) => formatPersonLink(a, userMap)).join(', ')
+    : 'Unassigned';
+  const labelsList = (issue.labels || []).map((l) => `\`${l.name}\``).slice(0, 6).join(' ');
+
+  if (eventName === 'issue_comment') {
+    if (action !== 'created' || !comment || !String(comment.body || '').trim()) {
+      return null;
+    }
+    const actorUser = comment.user || sender || issue.user;
+    const actorLogin = actorUser?.login || 'someone';
+    const bodyText = String(comment.body).trim();
+    const targetLogins = [
+      ...(assignedLogins.length ? assignedLogins : issue.user?.login ? [issue.user.login] : []),
+      ...extractAtMentions(bodyText),
+    ];
+    const pingIds = collectIssueMentionUsers({
+      logins: targetLogins,
+      excludeLogin: actorLogin,
+      userMap,
+    });
+    const pingPrefix = pingIds.length
+      ? `${pingIds.map((id) => `<@${id}>`).join(' ')} — **@${actorLogin}** commented on **#${issue.number}**`
+      : '';
+    const fields = [
+      { name: 'Commenter', value: formatPersonLink(actorUser, userMap), inline: true },
+      { name: 'Assigned To', value: assignedDisplay, inline: true },
+    ];
+    if (labelsList) {
+      fields.push({ name: 'Labels', value: labelsList, inline: false });
+    }
+    const linkUrl = comment.html_url || issue.html_url;
+    return {
+      shouldPingMaintainers: false,
+      mentionContent: pingPrefix || undefined,
+      components: linkUrl
+        ? [{ type: 1, components: [{ type: 2, style: 5, label: 'View Comment', url: linkUrl }] }]
+        : [],
+      embed: {
+        ...(buildAuthorHeader(actorUser) ? { author: buildAuthorHeader(actorUser) } : {}),
+        title: `💬 [${repo}] Comment on Issue #${issue.number}: ${issue.title}`.slice(0, 250),
+        description: truncateText(bodyText, 1500),
+        url: linkUrl,
+        color: EMBED_COLOR_INFO,
+        fields,
+        timestamp,
+        footer: { text: `Issue Comment · ${formatIstTimestamp(timestamp)}` },
+      },
+    };
+  }
+
+  if (eventName === 'issues') {
+    if (!['opened', 'reopened', 'assigned', 'closed'].includes(action)) {
+      return null;
+    }
+    const actorUser = sender || issue.user;
+    const actorLogin = actorUser?.login || 'someone';
+    const targetLogins =
+      action === 'assigned' && assignee?.login
+        ? [assignee.login]
+        : assignedLogins.length
+          ? assignedLogins
+          : issue.user?.login
+            ? [issue.user.login]
+            : [];
+    const pingIds = action === 'closed'
+      ? []
+      : collectIssueMentionUsers({
+          logins: targetLogins,
+          excludeLogin: action === 'assigned' ? '' : actorLogin,
+          userMap,
+        });
+
+    const isReopened = action === 'reopened';
+    const isClosed = action === 'closed';
+    const isAssigned = action === 'assigned';
+    const badge = isReopened
+      ? '🔄 Issue Reopened'
+      : isClosed
+        ? '✅ Issue Closed'
+        : isAssigned
+          ? '📌 Issue Assigned'
+          : '🎫 New Issue';
+    const color = isReopened
+      ? EMBED_COLOR_RED
+      : isClosed
+        ? EMBED_COLOR_GREEN
+        : isAssigned
+          ? EMBED_COLOR_INFO
+          : EMBED_COLOR_AMBER;
+
+    const actionVerb = isReopened
+      ? 'reopened'
+      : isClosed
+        ? 'closed'
+        : isAssigned
+          ? 'assigned'
+          : 'opened';
+    const mentionContent = pingIds.length
+      ? `${pingIds.map((id) => `<@${id}>`).join(' ')} — **@${actorLogin}** ${actionVerb} **#${issue.number}**`
+      : undefined;
+
+    const fields = [
+      { name: isReopened ? 'Reopened By' : isClosed ? 'Closed By' : isAssigned ? 'Assigned By' : 'Opened By', value: formatPersonLink(actorUser, userMap), inline: true },
+      { name: 'Assigned To', value: assignedDisplay, inline: true },
+    ];
+    if (labelsList) {
+      fields.push({ name: 'Labels', value: labelsList, inline: false });
+    }
+    const issueDesc = (action === 'opened' || isReopened) && String(issue.body || '').trim()
+      ? truncateText(String(issue.body).trim(), 600)
+      : undefined;
+
+    return {
+      shouldPingMaintainers: action === 'opened' && !assignedLogins.length && !pingIds.length,
+      mentionContent,
+      components: issue.html_url
+        ? [{ type: 1, components: [{ type: 2, style: 5, label: 'View Issue', url: issue.html_url }] }]
+        : [],
+      embed: {
+        ...(buildAuthorHeader(actorUser) ? { author: buildAuthorHeader(actorUser) } : {}),
+        title: `${badge} #${issue.number}: ${issue.title}`.slice(0, 250),
+        description: issueDesc,
+        url: issue.html_url,
+        color,
+        fields,
+        timestamp,
+        footer: { text: `Issue ${action} · ${formatIstTimestamp(timestamp)}` },
+      },
+    };
+  }
+
+  return null;
+}
+
 export function parsePnpmAuditAdvisories(auditData = {}) {
   const advisoriesObj = auditData?.advisories || {};
   const list = [];
@@ -1102,6 +1284,41 @@ export async function main(argv = process.argv.slice(2)) {
       components: built.components,
     });
     console.log(`[discord-digest] Sent curated PR notification for #${payload.pull_request?.number}.`);
+    return { dryRun: false };
+  }
+
+  if (mode === 'issue-event') {
+    const eventPath = getArg('--event-file') || process.env.GITHUB_EVENT_PATH;
+    const eventName = getArg('--event-name') || process.env.GITHUB_EVENT_NAME || 'issues';
+    if (!eventPath) {
+      throw new Error('issue-event mode requires GITHUB_EVENT_PATH or --event-file');
+    }
+    const payload = JSON.parse(readFileSync(eventPath, 'utf-8'));
+    const built = buildCuratedIssueEventEmbed({
+      repo,
+      eventName,
+      action: payload.action,
+      issue: payload.issue,
+      comment: payload.comment,
+      sender: payload.sender,
+      assignee: payload.assignee,
+      userMap,
+    });
+    if (!built) {
+      console.log('[discord-digest] Issue event filtered out (PR comment or non-notifiable action).');
+      return { skipped: true };
+    }
+    if (isDryRun) {
+      console.log(JSON.stringify({ mode, built }, null, 2));
+      return { dryRun: true, built };
+    }
+    const issuesWebhook = process.env.DISCORD_ISSUES_WEBHOOK || process.env.DISCORD_DEV_WEBHOOK;
+    const content = built.mentionContent || (built.shouldPingMaintainers && roleMaintainers ? roleMaintainers : undefined);
+    await postDiscordWebhook(issuesWebhook, [built.embed], {
+      content,
+      components: built.components,
+    });
+    console.log(`[discord-digest] Sent curated Issue notification for #${payload.issue?.number}.`);
     return { dryRun: false };
   }
 

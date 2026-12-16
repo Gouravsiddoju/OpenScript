@@ -25,6 +25,7 @@ import { createScreenplayBlock } from '../packages/screenplay-schema/src';
 import { createProject, getProject } from '../apps/web/src/utils/projectStore';
 import { getBeatSceneKeys } from '../apps/web/src/components/BeatBoard';
 import { importScreenplayFile } from '../apps/web/src/utils/importer';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
   let server: FastifyInstance;
@@ -36,14 +37,16 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
     server = buildServer();
     await server.ready();
 
-    const ts = Date.now();
+    const userACredentials = createTestUser('owner_a', 'Owner A');
+    const userBCredentials = createTestUser('stranger_b', 'Stranger B');
+
     const resA = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `owner_a_${ts}@openscript.test`,
-        password: 'StrongPassword123!',
-        displayName: 'Owner A',
+        email: userACredentials.email,
+        password: userACredentials.password,
+        displayName: userACredentials.displayName,
       },
     });
     const dataA = JSON.parse(resA.body);
@@ -54,9 +57,9 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `stranger_b_${ts}@openscript.test`,
-        password: 'StrongPassword123!',
-        displayName: 'Stranger B',
+        email: userBCredentials.email,
+        password: userBCredentials.password,
+        displayName: userBCredentials.displayName,
       },
     });
     const dataB = JSON.parse(resB.body);

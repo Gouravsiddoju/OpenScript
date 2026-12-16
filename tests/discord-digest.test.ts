@@ -10,6 +10,7 @@ import {
   extractLogFailureSnippet,
   buildDevOpsFailureEmbed,
   buildCuratedPrEventEmbed,
+  buildCuratedIssueEventEmbed,
   parsePnpmAuditAdvisories,
   buildSecurityAuditEmbed,
   buildReleaseNotesEmbed,
@@ -449,5 +450,63 @@ describe('Discord Daily Digest & DevOps Failure Alerts (scripts/discord-digest.m
       review: { state: 'changes_requested', body: 'Fix null check', user: { login: 'Gouravsiddoju' } },
     });
     expect(changesRequested?.components?.[0].components.map((c) => c.label)).toEqual(['View PR']);
+  });
+
+  it('mentions assigned developers in Discord when an issue is reopened or commented on', () => {
+    const userMap = parseDiscordUserMap(
+      JSON.stringify({
+        poshalanavateja: '111222333444',
+        shriyabhavana: '555666777888',
+        Gouravsiddoju: '999000111222',
+      })
+    );
+
+    const reopened = buildCuratedIssueEventEmbed({
+      eventName: 'issues',
+      action: 'reopened',
+      issue: {
+        number: 32,
+        title: 'feat(mobile): PWA manifest, touch icons, and standalone app display shell',
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/issues/32',
+        assignees: [{ login: 'poshalanavateja' }],
+        user: { login: 'Gouravsiddoju' },
+      },
+      sender: { login: 'shriyabhavana', avatar_url: 'https://avatars.githubusercontent.com/u/2?v=4' },
+      userMap,
+    });
+    expect(reopened?.mentionContent).toContain('<@111222333444>');
+    expect(reopened?.mentionContent).not.toContain('<@555666777888>');
+    expect(reopened?.embed.title).toContain('Issue Reopened #32');
+
+    const commented = buildCuratedIssueEventEmbed({
+      eventName: 'issue_comment',
+      action: 'created',
+      issue: {
+        number: 32,
+        title: 'feat(mobile): PWA manifest, touch icons, and standalone app display shell',
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/issues/32',
+        assignees: [{ login: 'poshalanavateja' }],
+        user: { login: 'Gouravsiddoju' },
+      },
+      comment: {
+        body: 'Test update: manifest lacks 192x192 icon. cc @Gouravsiddoju',
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/issues/32#issuecomment-1',
+        user: { login: 'shriyabhavana' },
+      },
+      userMap,
+    });
+    expect(commented?.mentionContent).toContain('<@111222333444>');
+    expect(commented?.mentionContent).toContain('<@999000111222>');
+    expect(commented?.embed.description).toContain('manifest lacks 192x192 icon');
+    expect(commented?.components?.[0].components[0].label).toBe('View Comment');
+
+    const prComment = buildCuratedIssueEventEmbed({
+      eventName: 'issue_comment',
+      action: 'created',
+      issue: { number: 205, title: 'PR #205', pull_request: { url: 'https://api.github.com/pulls/205' } },
+      comment: { body: 'LGTM', user: { login: 'Gouravsiddoju' } },
+      userMap,
+    });
+    expect(prComment).toBeNull();
   });
 });

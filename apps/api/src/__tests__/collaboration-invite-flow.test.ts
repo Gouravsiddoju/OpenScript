@@ -2,12 +2,19 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { buildServer } from '../server';
 import { FastifyInstance } from 'fastify';
 import { EmailService } from '../services/email.service';
+import { createTestUser, generateIncorrectPassword, generateTestEmail } from './utils/test-credentials';
 
 describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
   let server: FastifyInstance;
   let ownerToken: string;
   let ownerId: string;
   let projectId: string;
+
+  let ownerCredentials: ReturnType<typeof createTestUser>;
+  let navatejaCredentials: ReturnType<typeof createTestUser>;
+  let editorCredentials: ReturnType<typeof createTestUser>;
+  let strangerCredentials: ReturnType<typeof createTestUser>;
+  let guestCredentials: ReturnType<typeof createTestUser>;
 
   beforeAll(async () => {
     // Mock external email delivery for fast, hermetic test runs
@@ -16,6 +23,13 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
 
     server = buildServer();
     await server.ready();
+
+    // Generate all test credentials upfront
+    ownerCredentials = createTestUser('director', 'Christopher Nolan');
+    navatejaCredentials = createTestUser('navateja', 'Navateja');
+    editorCredentials = createTestUser('editor', 'Thelma Schoonmaker');
+    strangerCredentials = createTestUser('stranger', 'Stranger');
+    guestCredentials = createTestUser('guest', 'Guest Writer');
   });
 
   afterAll(async () => {
@@ -24,20 +38,19 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
   });
 
   it('1. Owner registers and creates a screenplay project', async () => {
-    const ownerEmail = `director-${Date.now()}@studio.com`;
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: ownerEmail,
-        password: 'DirectorPassword123!',
-        displayName: 'Christopher Nolan',
+        email: ownerCredentials.email,
+        password: ownerCredentials.password,
+        displayName: ownerCredentials.displayName,
       },
     });
 
     expect(regRes.statusCode).toBe(201);
     const regData = JSON.parse(regRes.body);
-    expect(regData.user.email).toBe(ownerEmail);
+    expect(regData.user.email).toBe(ownerCredentials.email);
     expect(regData.token).toBeDefined();
 
     ownerToken = regData.token;
@@ -71,7 +84,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         authorization: `Bearer ${ownerToken}`,
       },
       payload: {
-        email: 'poshalanavateja-test@gmail.com',
+        email: navatejaCredentials.email,
         role: 'co-writer',
       },
     });
@@ -79,7 +92,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     expect(inviteRes.statusCode).toBe(201);
     const inviteData = JSON.parse(inviteRes.body);
     expect(inviteData.collaborator).toBeDefined();
-    expect(inviteData.collaborator.email).toBe('poshalanavateja-test@gmail.com');
+    expect(inviteData.collaborator.email).toBe(navatejaCredentials.email);
     expect(inviteData.collaborator.role).toBe('co-writer');
     expect(inviteData.isDuplicate).toBe(false);
 
@@ -91,7 +104,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         authorization: `Bearer ${ownerToken}`,
       },
       payload: {
-        email: 'poshalanavateja-test@gmail.com',
+        email: navatejaCredentials.email,
         role: 'co-writer',
       },
     });
@@ -106,15 +119,15 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/login',
       payload: {
-        email: 'poshalanavateja-test@gmail.com',
-        password: 'NavatejaSecretPassword123!',
+        email: navatejaCredentials.email,
+        password: navatejaCredentials.password,
       },
     });
 
     // Should succeed with 200, activate account, and issue session token!
     expect(loginRes.statusCode).toBe(200);
     const loginData = JSON.parse(loginRes.body);
-    expect(loginData.user.email).toBe('poshalanavateja-test@gmail.com');
+    expect(loginData.user.email).toBe(navatejaCredentials.email);
     expect(loginData.token).toBeDefined();
     expect(loginData.message).toContain('activated');
 
@@ -125,8 +138,8 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/login',
       payload: {
-        email: 'poshalanavateja-test@gmail.com',
-        password: 'NavatejaSecretPassword123!',
+        email: navatejaCredentials.email,
+        password: navatejaCredentials.password,
       },
     });
     expect(secondLoginRes.statusCode).toBe(200);
@@ -136,8 +149,8 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/login',
       payload: {
-        email: 'poshalanavateja-test@gmail.com',
-        password: 'WrongPassword!',
+        email: navatejaCredentials.email,
+        password: generateIncorrectPassword(navatejaCredentials.password),
       },
     });
     expect(wrongPassRes.statusCode).toBe(401);
@@ -167,8 +180,6 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
   });
 
   it('4. Owner invites second collaborator who activates via Register tab', async () => {
-    const editorEmail = `editor-${Date.now()}@studio.com`;
-
     // Owner invites editor
     const inviteRes = await server.inject({
       method: 'POST',
@@ -177,7 +188,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         authorization: `Bearer ${ownerToken}`,
       },
       payload: {
-        email: editorEmail,
+        email: editorCredentials.email,
         role: 'commenter',
       },
     });
@@ -188,17 +199,17 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: editorEmail,
-        password: 'EditorPassword456!',
-        displayName: 'Thelma Schoonmaker',
+        email: editorCredentials.email,
+        password: editorCredentials.password,
+        displayName: editorCredentials.displayName,
       },
     });
 
     // Should NOT return 409 Conflict! Should activate and return 200 with session!
     expect(registerRes.statusCode).toBe(200);
     const registerData = JSON.parse(registerRes.body);
-    expect(registerData.user.email).toBe(editorEmail);
-    expect(registerData.user.displayName).toBe('Thelma Schoonmaker');
+    expect(registerData.user.email).toBe(editorCredentials.email);
+    expect(registerData.user.displayName).toBe(editorCredentials.displayName);
     expect(registerData.token).toBeDefined();
 
     // Verify collaborator can access the project
@@ -214,14 +225,13 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
   });
 
   it('5. Uninvited stranger is denied access to private project', async () => {
-    const strangerEmail = `stranger-${Date.now()}@otherstudio.com`;
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: strangerEmail,
-        password: 'StrangerPass123!',
-        displayName: 'Stranger',
+        email: strangerCredentials.email,
+        password: strangerCredentials.password,
+        displayName: strangerCredentials.displayName,
       },
     });
     expect(regRes.statusCode).toBe(201);
@@ -269,7 +279,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     expect(ownerMember).toBeDefined();
 
     const navatejaMember = rosterData.collaborators.find(
-      (c: any) => c.email === 'poshalanavateja-test@gmail.com'
+      (c: any) => c.email === navatejaCredentials.email
     );
     expect(navatejaMember).toBeDefined();
     expect(navatejaMember.status).toBe('active');
@@ -283,7 +293,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         authorization: `Bearer ${ownerToken}`,
       },
       payload: {
-        email: 'editor-collab@studio.com',
+        email: editorCredentials.email,
         role: 'co-writer',
       },
     });
@@ -300,9 +310,9 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: 'guest-writer@studio.com',
-        password: 'GuestPassword123!',
-        displayName: 'Guest Writer',
+        email: guestCredentials.email,
+        password: guestCredentials.password,
+        displayName: guestCredentials.displayName,
       },
     });
     expect(guestRes.statusCode).toBe(201);

@@ -94,6 +94,13 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(403).send({ error: 'Forbidden: Read-only collaborators cannot modify screenplay content' });
     }
 
+    const existingDoc = await ResilientStore.getDocument(id);
+    if (existingDoc && (existingDoc.collabMode || 'revisions') === 'revisions' && request.userRole !== 'owner') {
+      return reply.status(403).send({
+        error: 'Forbidden: Canonical screenplay is read-only for co-writers in Revisions Mode. Create a Scene Revision (Take) instead.',
+      });
+    }
+
     // Bound untrusted collections before schema validation traverses the payload.
     if (containsOversizedArray(content)) {
       return reply.status(413).send({

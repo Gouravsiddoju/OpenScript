@@ -1,11 +1,16 @@
+import './env';
 import { buildServer } from './server';
 import { createCollabServer } from './collab/server';
+import { ResilientStore } from './services/store.service';
+import { seedInternalAdminAccounts } from './services/adminBootstrap.service';
 
 const port = Number(process.env.PORT) || 3000;
 const host = '0.0.0.0';
 const collabPort = Number(process.env.COLLAB_PORT) || 3002;
 
 async function start() {
+  await ResilientStore.ensureAdminSchema();
+  await seedInternalAdminAccounts();
   const server = buildServer();
   try {
     const collabServer = createCollabServer(collabPort);

@@ -44,6 +44,8 @@ interface WordShareSidebarProps {
   currentUserRole: CollaboratorRole;
   documentTitle: string;
   documentId?: string;
+  collabMode?: 'revisions' | 'live';
+  onChangeCollabMode?: (nextMode: 'revisions' | 'live') => Promise<void> | void;
 }
 
 const ROLE_OPTIONS: { role: CollaboratorRole; label: string; desc: string }[] = [
@@ -64,6 +66,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   currentUserRole,
   documentTitle,
   documentId,
+  collabMode = 'revisions',
+  onChangeCollabMode,
 }) => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<CollaboratorRole>('co-writer');
@@ -275,13 +279,54 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
             </div>
           )}
 
-          {/* Real-time Collaboration Mode Indicator */}
-          <div className="flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant py-1.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <span>Automatically share changes</span>
-            <span className="font-semibold text-success flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-              Always
-            </span>
+          {/* Collaboration Mode Selector (Owner-controlled) */}
+          <div className="space-y-1.5 py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-light-on-surface dark:text-dark-on-surface font-medium">Collaboration Mode</span>
+              <span
+                className={`font-semibold flex items-center gap-1.5 ${
+                  collabMode === 'live' ? 'text-success' : 'text-warning'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    collabMode === 'live' ? 'bg-success animate-pulse' : 'bg-warning'
+                  }`}
+                />
+                {collabMode === 'live' ? 'Live Co-Writing' : 'Revisions (Takes)'}
+              </span>
+            </div>
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
+              {collabMode === 'live'
+                ? 'Co-writers can edit unlocked scenes live on the main paper.'
+                : 'Co-writers submit Scene Takes for Owner approval; main script stays protected.'}
+            </p>
+            {isOwner && onChangeCollabMode && (
+              <div className="flex items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => collabMode !== 'revisions' && onChangeCollabMode('revisions')}
+                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
+                    collabMode === 'revisions'
+                      ? 'bg-warning-container/60 dark:bg-amber-500/20 text-warning dark:text-amber-300 border-warning/50 dark:border-amber-500/50'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  Revisions (Safe)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => collabMode !== 'live' && onChangeCollabMode('live')}
+                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
+                    collabMode === 'live'
+                      ? 'bg-success-container/60 dark:bg-emerald-500/20 text-success dark:text-emerald-300 border-success/50 dark:border-emerald-500/50'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  Live Co-Writing
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Collaborators List (Word-Style Real-Time Presence) */}

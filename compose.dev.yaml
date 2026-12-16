@@ -38,6 +38,11 @@ services:
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-auto}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      ADMIN_BOOTSTRAP_EMAILS: ${ADMIN_BOOTSTRAP_EMAILS:-gourav.siddu@gmail.com}
+      ADMIN_ENV_NAME: ${ADMIN_ENV_NAME:-dev}
+      ADMIN_ALLOW_INBOUND_BRIDGE: ${ADMIN_ALLOW_INBOUND_BRIDGE:-true}
+      ADMIN_BRIDGE_SECRET: ${ADMIN_BRIDGE_SECRET:-}
+      ADMIN_TARGETS_JSON: ${ADMIN_TARGETS_JSON:-}
     volumes:
       - openscript_dev_data:/var/lib/openscript
     depends_on:

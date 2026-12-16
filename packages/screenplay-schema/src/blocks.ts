@@ -51,6 +51,7 @@ export const ScreenplayBlockSchema = z.object({
   type: ScreenplayBlockTypeSchema,
   text: z.string(),
   marks: z.array(InlineMarkSchema).optional().default([]),
+  sceneId: z.string().guid().optional(),
   sceneNumber: z.string().optional(),
   isOmitted: z.boolean().optional().default(false),
   revisionColor: RevisionColorSchema.optional(),

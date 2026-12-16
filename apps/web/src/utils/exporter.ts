@@ -34,6 +34,8 @@ export function htmlToBlocks(html: string): ScreenplayBlock[] {
       else if (el.classList.contains('script-transition')) type = 'transition';
       else if (el.classList.contains('script-action')) type = 'action';
 
+      const rawSceneId = el.getAttribute('data-scene-id');
+      const sceneId = rawSceneId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawSceneId) ? rawSceneId : undefined;
       const sceneNumber = el.getAttribute('data-scene-number') || undefined;
       const revisionMark = el.getAttribute('data-revision-mark') === 'true' || el.classList.contains('revision-marker');
       const revisionColor = (el.getAttribute('data-revision-color') as RevisionColor) || undefined;
@@ -45,6 +47,7 @@ export function htmlToBlocks(html: string): ScreenplayBlock[] {
           id: isUuid ? rawId : crypto.randomUUID(),
           type,
           text,
+          ...(type === 'sceneHeading' && sceneId ? { sceneId } : {}),
           sceneNumber,
           revisionMark,
           revisionColor,
@@ -73,6 +76,8 @@ export function htmlToBlocks(html: string): ScreenplayBlock[] {
     else if (classNames.includes('script-dialogue')) type = 'dialogue';
     else if (classNames.includes('script-transition')) type = 'transition';
 
+    const sceneIdMatch = attrs.match(/data-scene-id="([^"]*)"/i);
+    const sceneId = sceneIdMatch && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sceneIdMatch[1]) ? sceneIdMatch[1] : undefined;
     const sceneNumMatch = attrs.match(/data-scene-number="([^"]*)"/i);
     const revMarkMatch = attrs.match(/data-revision-mark="true"/i) || classNames.includes('revision-marker');
     const revColorMatch = attrs.match(/data-revision-color="([^"]*)"/i);
@@ -82,6 +87,7 @@ export function htmlToBlocks(html: string): ScreenplayBlock[] {
         id: crypto.randomUUID(),
         type,
         text,
+        ...(type === 'sceneHeading' && sceneId ? { sceneId } : {}),
         sceneNumber: sceneNumMatch ? sceneNumMatch[1] : undefined,
         revisionMark: !!revMarkMatch,
         revisionColor: revColorMatch ? (revColorMatch[1] as RevisionColor) : undefined,

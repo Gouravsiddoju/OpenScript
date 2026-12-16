@@ -3,6 +3,7 @@ import { buildServer } from '../apps/api/src/server';
 import { FastifyInstance } from 'fastify';
 import { ResilientStore } from '../apps/api/src/services/store.service';
 import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
+import { createTestUser } from './utils/test-credentials';
 
 describe('Backend API: Production Reports & Breakdowns', () => {
   let server: FastifyInstance;
@@ -14,13 +15,15 @@ describe('Backend API: Production Reports & Breakdowns', () => {
     server = buildServer();
     await server.ready();
 
+    const ownerCredentials = createTestUser('reports_owner', 'Lead Writer');
+
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: {
-        email: `reports_owner_${Date.now()}@studio.test`,
-        password: 'Password123!',
-        displayName: 'Lead Writer',
+        email: ownerCredentials.email,
+        password: ownerCredentials.password,
+        displayName: ownerCredentials.displayName,
       },
     });
     ownerToken = JSON.parse(regRes.body).token;

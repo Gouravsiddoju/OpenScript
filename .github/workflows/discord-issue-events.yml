@@ -1,0 +1,38 @@
+name: Discord Curated Issue Notifications
+
+on:
+  issues:
+    types:
+      - opened
+      - reopened
+      - assigned
+      - closed
+  issue_comment:
+    types:
+      - created
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  notify-discord-issue:
+    if: ${{ github.event_name != 'issue_comment' || !github.event.issue.pull_request }}
+    name: Post Curated Issue Alert (#openscript-issues)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Post Curated Issue Embed
+        env:
+          DISCORD_ISSUES_WEBHOOK: ${{ secrets.DISCORD_ISSUES_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_MAINTAINERS: ${{ secrets.DISCORD_ROLE_MAINTAINERS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+        run: node scripts/discord-digest.mjs --mode issue-event

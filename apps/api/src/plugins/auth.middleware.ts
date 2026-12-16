@@ -1,12 +1,19 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { PlatformRole, isPlatformAdminRole } from '@openscript/screenplay-schema';
 import { AuthService } from '../services/auth.service';
 import { ResilientStore, InMemUser } from '../services/store.service';
+import {
+  BRIDGE_HEADERS,
+  BridgedActorIdentity,
+  verifyBridgeHeaders,
+} from '../services/adminTargets.service';
 
 declare module 'fastify' {
   interface FastifyRequest {
     user?: InMemUser;
     userRole?: string;
     noteRecord?: any;
+    bridgedActor?: BridgedActorIdentity;
   }
 }
 
@@ -29,7 +36,84 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
     return reply.status(401).send({ error: 'Unauthorized: User not found' });
   }
 
+  if (user.status === 'suspended') {
+    return reply.status(403).send({
+      error: 'Account suspended. Contact OpenScript support.',
+      code: 'ACCOUNT_SUSPENDED',
+    });
+  }
+
+  if (user.mustChangePassword) {
+    return reply.status(403).send({
+      error: 'Mandatory step: Please set your permanent password using the setup link sent to your email before accessing OpenScript.',
+      code: 'PASSWORD_SETUP_REQUIRED',
+    });
+  }
+
   request.user = user;
+}
+
+export function requireAdmin(allowedRoles?: Exclude<PlatformRole, 'user'>[]) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const hasBridgeSig = Boolean(request.headers[BRIDGE_HEADERS.signature]);
+    if (hasBridgeSig) {
+      const verified = verifyBridgeHeaders({
+        headers: request.headers as Record<string, string | string[] | undefined>,
+        method: request.method,
+        pathWithQuery: request.url,
+      });
+      if (!verified.valid) {
+        return reply.status(403).send({
+          error: `Forbidden: ${verified.reason}`,
+          code: 'ADMIN_BRIDGE_REJECTED',
+        });
+      }
+
+      if (
+        allowedRoles &&
+        allowedRoles.length > 0 &&
+        !allowedRoles.includes(verified.actor.platformRole)
+      ) {
+        return reply.status(403).send({ error: 'Forbidden: Insufficient platform administrator role' });
+      }
+
+      const localUser = await ResilientStore.findUserByEmail(verified.actor.actorEmail);
+      request.bridgedActor = verified.actor;
+      request.user = {
+        id: localUser?.id || verified.actor.actorId,
+        email: verified.actor.actorEmail,
+        displayName: localUser?.displayName || verified.actor.actorDisplayName,
+        passwordHash: '',
+        role: 'owner',
+        platformRole: verified.actor.platformRole,
+        status: 'active',
+        suspendedReason: null,
+        planTier: localUser?.planTier || 'studio',
+        planExpiresAt: null,
+        bonusAiCredits: 0,
+        mustChangePassword: false,
+        lastLoginAt: null,
+        createdAt: new Date(),
+      };
+      return;
+    }
+
+    await authenticateToken(request, reply);
+    if (reply.sent || !request.user) return;
+
+    const platformRole = request.user.platformRole || 'user';
+    if (!isPlatformAdminRole(platformRole)) {
+      return reply.status(403).send({ error: 'Forbidden: Platform administrator privileges required' });
+    }
+
+    if (
+      allowedRoles &&
+      allowedRoles.length > 0 &&
+      !allowedRoles.includes(platformRole as Exclude<PlatformRole, 'user'>)
+    ) {
+      return reply.status(403).send({ error: 'Forbidden: Insufficient platform administrator role' });
+    }
+  };
 }
 
 export function requireProjectAccess(allowedRoles?: string[]) {
