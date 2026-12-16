@@ -1929,6 +1929,19 @@ export default function App() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch {}
 
+    setCurrentUser(user);
+    setAuthToken(token);
+    setAuthResetToken(null);
+    setAuthModalMode('login');
+    setIsAuthModalOpen(false);
+    setCurrentUserRole(user.role);
+    localStorage.setItem('openscript_current_user', JSON.stringify(user));
+    localStorage.setItem('openscript_auth_token', token);
+    localStorage.setItem('openscript_user_role', user.role);
+    if (user.id) {
+      localStorage.setItem('openscript_session_user_id', user.id);
+    }
+
     // Fetch and reconcile authenticated user's server projects
     let reconciledProjects: ScreenplayProject[] = [];
     const reconcileAndNavigate = async () => {
@@ -1945,6 +1958,10 @@ export default function App() {
         console.warn('Failed to fetch server projects during login reconciliation:', err);
         reconciledProjects = reconcileAuthenticatedProjects(user.id || '', []);
       }
+
+      try {
+        window.dispatchEvent(new CustomEvent('openscript:projects-reconciled'));
+      } catch {}
 
       // Determine initial view: Dashboard by default unless explicit valid document target
       const explicitTarget = getExplicitDocumentTarget(window.location.pathname, window.location.search);
@@ -1965,19 +1982,6 @@ export default function App() {
 
     if (!hasExplicitEditorTarget(window.location.pathname, window.location.search)) {
       openDashboardView();
-    }
-
-    setCurrentUser(user);
-    setAuthToken(token);
-    setAuthResetToken(null);
-    setAuthModalMode('login');
-    setIsAuthModalOpen(false);
-    setCurrentUserRole(user.role);
-    localStorage.setItem('openscript_current_user', JSON.stringify(user));
-    localStorage.setItem('openscript_auth_token', token);
-    localStorage.setItem('openscript_user_role', user.role);
-    if (user.id) {
-      localStorage.setItem('openscript_session_user_id', user.id);
     }
 
     setCollaborators([{

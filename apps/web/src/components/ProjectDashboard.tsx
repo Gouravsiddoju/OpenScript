@@ -5,9 +5,8 @@ import {
   listProjects,
   deleteProject,
   createProject,
-  getProject,
-  saveProject,
   isProjectDeleted,
+  reconcileAuthenticatedProjects,
 } from '../utils/projectStore';
 import {
   computeProjectCardMetrics,
@@ -89,50 +88,40 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   useEffect(() => {
     refreshProjects();
 
+    const handleReconciled = () => refreshProjects();
+    window.addEventListener('openscript:projects-reconciled', handleReconciled);
+
     const token = localStorage.getItem('openscript_auth_token');
-    if (!token) return;
+    if (!token) {
+      return () => {
+        window.removeEventListener('openscript:projects-reconciled', handleReconciled);
+      };
+    }
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     fetch('/api/v1/projects', { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.projects && Array.isArray(data.projects)) {
-          let hasNew = false;
-          for (const srvProj of data.projects) {
-            if (
-              srvProj.id === '00000000-0000-0000-0000-000000000000' ||
-              srvProj.description === 'Default Studio Project'
-            ) {
-              continue;
-            }
-            if (isProjectDeleted(srvProj.id)) continue;
-            const existing = getProject(srvProj.id);
-            if (!existing) {
-              const currentList = listProjects();
-              const duplicate = currentList.find(
-                (p) => p.title.trim().toLowerCase() === (srvProj.name || '').trim().toLowerCase()
-              );
-              if (duplicate) continue;
-              saveProject({
-                id: srvProj.id,
-                title: srvProj.name || 'Screenplay Project',
-                author: srvProj.description || 'Collaborative Screenplay',
-                credit: 'written by',
-                draftLabel: 'First Draft',
-                draftColor: 'white',
-                scriptHtml: '',
-                fountainText: '',
-                sceneCount: 1,
-                wordCount: 0,
-                createdAt: srvProj.createdAt || new Date().toISOString(),
-                updatedAt: srvProj.updatedAt || new Date().toISOString(),
-              });
-              hasNew = true;
-            }
-          }
-          if (hasNew) refreshProjects();
+          const validServerProjects = data.projects.filter(
+            (srvProj: any) =>
+              srvProj.id &&
+              srvProj.id !== '00000000-0000-0000-0000-000000000000' &&
+              srvProj.description !== 'Default Studio Project' &&
+              !isProjectDeleted(srvProj.id)
+          );
+          const sessionUserId =
+            (currentUser.id && currentUser.id !== 'default-owner' ? currentUser.id : '') ||
+            localStorage.getItem('openscript_session_user_id') ||
+            '';
+          reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
+          refreshProjects();
         }
       })
       .catch(() => {});
+
+    return () => {
+      window.removeEventListener('openscript:projects-reconciled', handleReconciled);
+    };
   }, [currentUser.id, currentUser.displayName, isAuthenticated]);
 
   const sortedProjects = [...projects].sort(
