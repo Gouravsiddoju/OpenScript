@@ -84,6 +84,7 @@ import {
   listProjects,
   getProject,
   saveProject,
+  removeProjectFromLocalCache,
   createProject,
   createDefaultStartingProject,
   clearActiveWorkspaceSelection,
@@ -1398,6 +1399,7 @@ export default function App() {
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
           newProj.syncedToServer = true;
+          removeProjectFromLocalCache(newProj.id);
         },
         saveInitialDocument: async () => {
           if (!token) return;
@@ -1961,7 +1963,11 @@ export default function App() {
       }
 
       try {
-        window.dispatchEvent(new CustomEvent('openscript:projects-reconciled'));
+        window.dispatchEvent(
+          new CustomEvent('openscript:projects-reconciled', {
+            detail: { projects: reconciledProjects },
+          })
+        );
       } catch {}
 
       // Determine initial view: Dashboard by default unless explicit valid document target
@@ -2751,7 +2757,12 @@ export default function App() {
           isDirtyRef.current = false;
           setIsSaved(true);
           setSyncStatus('synced');
-          syncLocalProjectStore();
+          removeProjectFromLocalCache(documentId);
+        } else if (res.status === 404) {
+          removeProjectFromLocalCache(documentId);
+          isDirtyRef.current = false;
+          setIsSaved(true);
+          setSyncStatus('local-only');
         } else if (res.ok) {
           const data = await res.json();
           const newRev = data.newRevisionNumber || curRev + 1;
@@ -2762,7 +2773,7 @@ export default function App() {
           isDirtyRef.current = false;
           setIsSaved(true);
           setSyncStatus('synced');
-          syncLocalProjectStore();
+          removeProjectFromLocalCache(documentId);
         } else {
           // Preserve locally when backend rejects (e.g. expired auth 401 / forbidden 403 / 5xx) without spinning forever
           syncLocalProjectStore();

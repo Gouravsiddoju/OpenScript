@@ -5,7 +5,7 @@ import {
   listProjects,
   deleteProject,
   createProject,
-  saveProject,
+  removeProjectFromLocalCache,
   isProjectDeleted,
   reconcileAuthenticatedProjects,
 } from '../utils/projectStore';
@@ -89,7 +89,14 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   useEffect(() => {
     refreshProjects();
 
-    const handleReconciled = () => refreshProjects();
+    const handleReconciled = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ projects?: ScreenplayProject[] }>)?.detail;
+      if (detail?.projects && Array.isArray(detail.projects)) {
+        setProjects(detail.projects);
+      } else {
+        refreshProjects();
+      }
+    };
     window.addEventListener('openscript:projects-reconciled', handleReconciled);
 
     const token = localStorage.getItem('openscript_auth_token');
@@ -115,9 +122,9 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             localStorage.getItem('openscript_session_user_id') ||
             '';
           const reconciled = reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
-          refreshProjects();
+          setProjects(reconciled);
 
-          // Sync any offline-created local projects (!syncedToServer) up to the server now that we're online
+          // Sync any offline-created local projects up to the server, then remove them from local cache
           const unsynced = reconciled.filter((p) => !p.syncedToServer && !isProjectDeleted(p.id));
           if (unsynced.length > 0) {
             Promise.all(
@@ -128,12 +135,16 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     token,
                     localProj.author || 'Screenplay Project'
                   );
-                  saveProject({ ...localProj, syncedToServer: true });
+                  removeProjectFromLocalCache(localProj.id);
+                  return { ...localProj, syncedToServer: true };
                 } catch {
-                  // Keep local-only if provisioning still fails
+                  return localProj;
                 }
               })
-            ).then(() => refreshProjects());
+            ).then((updatedUnsynced) => {
+              const serverOnly = reconciled.filter((p) => p.syncedToServer);
+              setProjects([...serverOnly, ...updatedUnsynced]);
+            });
           }
         }
       })
@@ -194,7 +205,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           `Screenplay by ${author} (${selectedTemplate})`,
           controller?.signal
         );
-        saveProject({ ...created, syncedToServer: true });
+        removeProjectFromLocalCache(created.id);
       } catch (err) {
         console.warn('Server project/document registration skipped/offline:', err);
       } finally {
