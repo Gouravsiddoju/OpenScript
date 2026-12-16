@@ -1798,7 +1798,11 @@ export default function App() {
 
   // 0. Auto-sync authenticated profile from backend
   useEffect(() => {
-    if (!authToken || !shouldVerifySessionWithServer(authToken)) return;
+    if (!authToken) return;
+    if (!shouldVerifySessionWithServer(authToken)) {
+      setIsWorkspaceReconciled(true);
+      return;
+    }
 
     let isCancelled = false;
     fetch('/api/v1/auth/me', {
@@ -1830,6 +1834,7 @@ export default function App() {
         if (data.user.id) {
           localStorage.setItem('openscript_session_user_id', data.user.id);
         }
+        setIsWorkspaceReconciled(true);
       })
       .catch(() => {});
 
@@ -1892,11 +1897,26 @@ export default function App() {
     const freshStarter = createDefaultStartingProject();
     saveProject(freshStarter);
     setActiveProjectId(freshStarter.id);
+    documentIdRef.current = freshStarter.id;
     setDocumentId(freshStarter.id);
     setScriptHtml(freshStarter.scriptHtml);
     setFountainText(freshStarter.fountainText);
+    fountainTextRef.current = freshStarter.fountainText;
     lastSavedFountainRef.current = freshStarter.fountainText;
     isDirtyRef.current = false;
+    setTitleMetadata({
+      title: freshStarter.title,
+      credit: freshStarter.credit,
+      author: freshStarter.author,
+      basedOn: '',
+      contact: freshStarter.contact || '',
+      draftLabel: freshStarter.draftLabel,
+      draftDate: '',
+      showTitlePage: true,
+    });
+    const starterColor = normalizeRevisionColor(freshStarter.draftColor);
+    setActiveRevisionColor(starterColor);
+    activeRevisionColorRef.current = starterColor;
     setRevisionNumber(1);
     revisionNumberRef.current = 1;
     setNotes([]);
@@ -1926,6 +1946,8 @@ export default function App() {
       color: '#f59e0b',
     });
     setCurrentUserRole('owner');
+    setIsWorkspaceReconciled(false);
+    setIsDocumentHydrated(true);
     setAuthToken(null);
     setAuthResetToken(null);
     setIsAuthModalOpen(false);
@@ -1950,6 +1972,32 @@ export default function App() {
     }
     setEditorInstance(null);
     clearSessionWorkspaceCache();
+
+    // Reset unauthenticated starter/editor state before activating the authenticated session
+    // so stale documentId/fountainText/titleMetadata from logout cannot be flushed to the server.
+    setIsWorkspaceReconciled(false);
+    setIsDocumentHydrated(false);
+    documentIdRef.current = '';
+    setDocumentId('');
+    setFountainText('');
+    fountainTextRef.current = '';
+    setScriptHtml('');
+    lastSavedFountainRef.current = '';
+    isDirtyRef.current = false;
+    setTitleMetadata({
+      title: 'Untitled Screenplay',
+      credit: 'written by',
+      author: user.displayName || 'Screenwriter',
+      basedOn: '',
+      contact: '',
+      draftLabel: 'First Draft',
+      draftDate: '',
+      showTitlePage: true,
+    });
+    setActiveRevisionColor('white');
+    activeRevisionColorRef.current = 'white';
+    setRevisionNumber(1);
+    revisionNumberRef.current = 1;
 
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -1997,11 +2045,17 @@ export default function App() {
       const explicitTarget = getExplicitDocumentTarget(window.location.pathname, window.location.search);
       const hasValidExplicitTarget = explicitTarget && reconciledProjects.some(p => p.id === explicitTarget);
 
-      if (hasValidExplicitTarget) {
+      if (hasValidExplicitTarget && explicitTarget) {
         // Open the explicitly targeted document
+        setActiveProjectId(explicitTarget);
+        documentIdRef.current = explicitTarget;
+        setDocumentId(explicitTarget);
+        localStorage.setItem('openscript_doc_id', explicitTarget);
         openEditorView(explicitTarget, false);
       } else {
         // Default to Project Dashboard for clean post-login experience
+        documentIdRef.current = '';
+        setDocumentId('');
         openDashboardView();
       }
 
@@ -2419,7 +2473,7 @@ export default function App() {
 
   // Sync document revision with server when documentId changes
   useEffect(() => {
-    if (!authToken || !documentId) {
+    if (!authToken || !documentId || isDashboardOpen) {
       setIsInitialDocLoading(false);
       setIsDocumentHydrated(!authToken);
       return;
@@ -2594,21 +2648,23 @@ export default function App() {
                   ? (titleMetadata.draftLabel || existingLocalProj?.draftLabel || 'First Draft')
                   : (serverDoc.contentJson?.metadata?.draftLabel || existingLocalProj?.draftLabel || 'First Draft');
 
-                saveProject({
-                  id: documentId,
-                  title: docTitle,
-                  author: docAuthor,
-                  credit: serverDoc.contentJson?.metadata?.credit || 'written by',
-                  draftLabel: resolvedDraftLabel,
-                  draftColor: resolvedDraftColor,
-                  isLocked: existingLocalProj?.isLocked,
-                  scriptHtml: newHtml,
-                  fountainText: sFountain,
-                  sceneCount: (newHtml.match(/class="script-scene-heading"/g) || []).length || 1,
-                  wordCount: sFountain.trim().split(/\s+/).filter(Boolean).length,
-                  createdAt: existingLocalProj?.createdAt || serverDoc.createdAt || new Date().toISOString(),
-                  updatedAt: serverDoc.updatedAt || new Date().toISOString(),
-                });
+                if (!authToken) {
+                  saveProject({
+                    id: documentId,
+                    title: docTitle,
+                    author: docAuthor,
+                    credit: serverDoc.contentJson?.metadata?.credit || 'written by',
+                    draftLabel: resolvedDraftLabel,
+                    draftColor: resolvedDraftColor,
+                    isLocked: existingLocalProj?.isLocked,
+                    scriptHtml: newHtml,
+                    fountainText: sFountain,
+                    sceneCount: (newHtml.match(/class="script-scene-heading"/g) || []).length || 1,
+                    wordCount: sFountain.trim().split(/\s+/).filter(Boolean).length,
+                    createdAt: existingLocalProj?.createdAt || serverDoc.createdAt || new Date().toISOString(),
+                    updatedAt: serverDoc.updatedAt || new Date().toISOString(),
+                  });
+                }
                 setActiveProjectId(documentId);
               } catch (e) {
                 console.warn('Failed to save project to local list:', e);
@@ -2665,13 +2721,8 @@ export default function App() {
             setIsDocumentHydrated(true);
           }
         } else if (res.status === 404 && authToken && isMounted) {
-          // If the project was created locally/offline or only the parent row exists, provision the initial document
-          // Only do this if workspace is reconciled and there's actual content to sync
-          const currentText = stripConflictMarkers(fountainTextRef.current || '');
-          if (isWorkspaceReconciled && currentText.trim().length > 0) {
-            await flushDocumentToServer(documentId);
-          }
-          // Still mark as hydrated even if 404 (no server doc to fetch)
+          // Do NOT auto-create/flush missing documents during read hydration:
+          // deleted server projects and stale logout starter IDs would otherwise be created in DB.
           setIsDocumentHydrated(true);
         } else {
           // Mark as hydrated even on error to unblock autosave gate
@@ -2685,7 +2736,7 @@ export default function App() {
     }
     syncDocumentRevision();
     return () => { isMounted = false; };
-  }, [documentId, editorInstance, authToken, isWorkspaceReconciled]);
+  }, [documentId, editorInstance, authToken, isWorkspaceReconciled, isDashboardOpen]);
 
   // Debounced API concurrency autosave (800ms)
   useEffect(() => {
