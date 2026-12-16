@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
   ArrowRight,
@@ -208,7 +208,7 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
       {/* Dark overlay backdrop with click to skip */}
       <div 
         onClick={handleSkip}
-        className="absolute inset-0 bg-black/75 backdrop-blur-[2px] transition-all"
+        className="absolute inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-[2px] transition-all"
       />
 
       {/* Spotlight cutout border over the active element */}
@@ -223,7 +223,7 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
             pointerEvents: 'none',
             zIndex: 62,
           }}
-          className="rounded-2xl border-2 border-amber-400 ring-8 ring-amber-500/20 shadow-[0_0_50px_rgba(245,158,11,0.35)] transition-all duration-300 ease-out"
+          className="rounded-2xl border-2 border-light-primary dark:border-dark-primary ring-8 ring-light-primary/20 dark:ring-dark-primary/20 shadow-lg transition-all duration-300 ease-out"
         />
       )}
 
@@ -231,19 +231,19 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
       <div
         style={tooltipStyle}
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#12141a]/98 backdrop-blur-xl border border-amber-500/50 rounded-2xl p-5 shadow-2xl shadow-black flex flex-col gap-3.5 transition-all duration-300 ease-out animate-in zoom-in-95"
+        className="bg-light-surface-container-lowest/98 dark:bg-dark-surface-container-high/98 backdrop-blur-xl border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl p-5 studio-dialog-shadow flex flex-col gap-3.5 transition-all duration-300 ease-out animate-fadeIn text-light-on-surface dark:text-dark-on-surface"
       >
         {/* Header row */}
-        <div className="flex items-center justify-between border-b border-[#242838] pb-3">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400">
+        <div className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-3">
+          <div className="flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary">
               <StepIcon className="w-4 h-4" />
             </span>
             <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-light-primary dark:text-dark-primary font-bold block">
                 {step.badge} • Step {currentStepIndex + 1} of {TOUR_STEPS.length}
               </span>
-              <h3 className="text-sm font-bold text-white tracking-wide">
+              <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                 {step.title}
               </h3>
             </div>
@@ -251,7 +251,7 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={handleSkip}
-            className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-[#202433] transition-colors"
+            className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface p-1 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors cursor-pointer"
             title="Close Tour (Esc)"
           >
             <X className="w-4 h-4" />
@@ -259,19 +259,19 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
         </div>
 
         {/* Content body */}
-        <p className="text-xs text-gray-300 leading-relaxed font-sans">
+        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed font-sans">
           {step.description}
         </p>
 
         {step.tip && (
-          <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[11px] font-mono text-amber-300 flex items-start gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="p-2.5 rounded-xl bg-light-primary-container/60 dark:bg-dark-primary-container/60 border border-light-primary/20 dark:border-dark-primary/20 text-[11px] font-mono text-light-primary dark:text-dark-primary flex items-start gap-2">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{step.tip}</span>
           </div>
         )}
 
         {/* Footer controls & step dots */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#242838]">
+        <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
           {/* Step dots */}
           <div className="flex items-center gap-1.5">
             {TOUR_STEPS.map((_, idx) => (
@@ -279,10 +279,10 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
                 key={idx}
                 className={`w-2 h-2 rounded-full transition-all ${
                   idx === currentStepIndex
-                    ? 'bg-amber-400 w-5'
+                    ? 'bg-light-primary dark:bg-dark-primary w-5'
                     : idx < currentStepIndex
-                    ? 'bg-amber-500/40'
-                    : 'bg-[#2b3040]'
+                    ? 'bg-light-primary/40 dark:bg-dark-primary/40'
+                    : 'bg-light-outline-variant dark:bg-dark-outline-variant'
                 }`}
               />
             ))}
@@ -294,7 +294,7 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
               <button
                 type="button"
                 onClick={handlePrev}
-                className="px-2.5 py-1.5 rounded-xl bg-[#181a22] hover:bg-[#222530] border border-[#2b303d] text-xs font-mono text-gray-300 hover:text-white transition-all flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs font-mono text-light-on-surface dark:text-dark-on-surface transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-3 h-3" />
                 <span>Back</span>
@@ -304,7 +304,7 @@ export const InteractiveTour: React.FC<InteractiveTourProps> = ({ isOpen, onClos
             <button
               type="button"
               onClick={handleNext}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-mono font-bold transition-all shadow-md flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-xl bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-mono font-semibold transition-opacity shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               {currentStepIndex === TOUR_STEPS.length - 1 ? (
                 <>

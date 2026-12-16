@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { PaperZoomControls } from './PaperZoomControls';
 import { LETTER_HEIGHT } from '../utils/paperZoom';
@@ -10,7 +10,9 @@ import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoice
 import { htmlToBlocks } from '../utils/exporter';
 import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
+import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock } from 'lucide-react';
+import { DEFAULT_STARTER_SCRIPT_HTML, DEFAULT_STARTER_TITLE } from '../utils/projectStore';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 // Soft haptic feedback helper for mobile touch interaction (Issue #33)
@@ -44,18 +46,18 @@ export function getNextBlockAfterSmartTypeAccept(
 const getSuggestionIcon = (type: string) => {
   switch (type) {
     case 'Character Match':
-      return <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      return <User className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" />;
     case 'Scene Heading Prefix':
     case 'Scene Location':
-      return <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
+      return <MapPin className="w-3.5 h-3.5 text-collab-1 shrink-0" />;
     case 'Time of Day':
-      return <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
+      return <Clock className="w-3.5 h-3.5 text-collab-1 shrink-0" />;
     case 'Transition Match':
-      return <ArrowRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+      return <ArrowRight className="w-3.5 h-3.5 text-success shrink-0" />;
     case 'Shot Match':
-      return <Camera className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+      return <Camera className="w-3.5 h-3.5 text-light-secondary dark:text-dark-secondary shrink-0" />;
     default:
-      return <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      return <Sparkles className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" />;
   }
 };
 
@@ -104,12 +106,7 @@ interface ScreenplayEditorProps {
   onShowHeader?: () => void;
 }
 
-const DEFAULT_SCRIPT_HTML = `
-  <div class="script-scene-heading">EXT. CITY STREET - DAY</div>
-  <div class="script-action">A quiet morning. Sunlight filters through the skyscrapers as the city begins to move.</div>
-  <div class="script-character">WRITER</div>
-  <div class="script-dialogue">Every story begins with a blank page.</div>
-`;
+const DEFAULT_SCRIPT_HTML = DEFAULT_STARTER_SCRIPT_HTML;
 
 const STANDARD_TRANSITIONS = [
   'CUT TO:',
@@ -299,13 +296,21 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   };
 
 
-  // Floating Selection -> Comment trigger
+  // Floating Selection -> Comment trigger & Collapsible Element Dock
   const [selectedTextSnippet, setSelectedTextSnippet] = useState<string>('');
   const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
   const [isCommentInputOpen, setIsCommentInputOpen] = useState(false);
   const [inlineCommentCategory, setInlineCommentCategory] = useState<ScriptNoteCategory>('general');
   const [inlineCommentText, setInlineCommentText] = useState('');
+  const [isElementPaletteOpen, setIsElementPaletteOpen] = useState(false);
+  const elementDockRef = useRef<HTMLDivElement>(null);
   const paperContainerRef = useRef<HTMLDivElement>(null);
+
+  useDismissibleMenu(
+    isElementPaletteOpen,
+    () => setIsElementPaletteOpen(false),
+    [elementDockRef]
+  );
 
   // Mobile Viewport & Virtual Keyboard Accessory Toolbar State (Issue #33)
   const [isMobile, setIsMobile] = useState<boolean>(() => {
@@ -1428,6 +1433,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const currentSelectionParent = editor.state.selection.$from.parent;
   const activeNodeType = currentSelectionParent.type.name;
   const isCurrentBlockMarked = Boolean(currentSelectionParent.attrs.revisionMark);
+  const elementOptions = [
+    { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
+    { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
+    { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
+    { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
+    { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
+    { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
+    { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
+  ];
+  const activeElementLabel = elementOptions.find((el) => el.type === activeNodeType)?.label ?? 'Action';
 
   return (
     <div
@@ -1457,17 +1472,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           .isolating-active .script-dialogue.isolated-match,
           .isolating-active .script-parenthetical.isolated-match,
           .isolating-active [data-speaker="${isolatedCharacter.replace(/["\\]/g, '\\$&')}"],
-          .isolating-active .isolated-match {')}"],
           .isolating-active .isolated-match {
             opacity: 1.0 !important;
             filter: none !important;
-            background-color: rgba(245, 158, 11, 0.08);
+            background-color: rgba(180, 83, 9, 0.08);
             border-radius: 4px;
           }
         `}</style>
       )}
 
-      {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Island (Issue #33) */}
+      {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Element Pill (Stitch Spec) */}
       {canEditScreenplay(currentUserRole) && !isFocusMode && (
         isMobile ? (
           <div 
@@ -1484,18 +1498,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
               transition: 'bottom 0.15s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
             }}
-            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-[#272b38] shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 pt-2 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
+            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-light-outline-variant dark:border-dark-outline-variant shadow-[0_-8px_24px_rgba(24,24,27,0.12)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
           >
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 px-1 touch-pan-x">
-              {[
-                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
-                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
-                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
-                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
-                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
-                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
-                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
-              ].map(({ type, label, short, shortcut }) => {
+              {elementOptions.map(({ type, label, short, shortcut }) => {
                 const isActive = activeNodeType === type;
                 return (
                   <button
@@ -1508,10 +1514,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                       setTimeout(scrollActiveLineIntoView, 50);
                     }}
                     title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                    className={`min-h-[44px] min-w-[50px] px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
+                    className={`min-h-[44px] min-w-[50px] px-3.5 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
                       isActive
-                        ? 'bg-gradient-to-r from-amber-500 to-amber-400 text-black font-extrabold shadow-lg shadow-amber-500/30 border border-amber-300 ring-1 ring-amber-400/50'
-                        : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold shadow-sm'
+                        : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
                     }`}
                   >
                     <span>{short}</span>
@@ -1519,7 +1525,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 );
               })}
 
-              <div className="h-6 w-[1px] bg-[#272b3a] mx-1 shrink-0" />
+              <div className="h-6 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-1 shrink-0" />
 
               {/* Dual Dialogue Quick Insert */}
               <button
@@ -1530,10 +1536,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                   handleInsertDualDialogue();
                   setTimeout(scrollActiveLineIntoView, 50);
                 }}
-                className="min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 shrink-0 cursor-pointer active:scale-95 touch-manipulation"
+                className="min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-center gap-1.5 bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shrink-0 cursor-pointer active:scale-95 touch-manipulation"
                 title="Insert Dual Dialogue (Simultaneous Speech Columns)"
               >
-                <Columns className="w-3.5 h-3.5 text-amber-400" />
+                <Columns className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                 <span>Dual</span>
               </button>
 
@@ -1550,94 +1556,126 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 }}
                 className={`min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
                   isCurrentBlockMarked
-                    ? 'bg-red-500/25 text-red-300 border border-red-500/50 shadow-md font-bold'
-                    : 'bg-[#1a1d28] text-gray-300 hover:text-white border border-white/5 active:bg-[#252a3a]'
+                    ? 'bg-revision-pink/15 text-revision-pink border border-revision-pink/40 shadow-sm font-bold'
+                    : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
                 }`}
                 title="Toggle revision asterisk (*) on current block"
               >
-                <span className="text-red-400 font-bold text-base leading-none">*</span>
+                <span className="text-revision-pink font-bold text-base leading-none">*</span>
                 <span>Rev</span>
               </button>
             </div>
           </div>
         ) : (
-          <div 
-            data-tour="format-bar" 
+          <div
+            ref={elementDockRef}
+            id="desktop-element-dock"
+            data-tour="format-bar"
             style={{
               position: 'fixed',
-              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-              top: isHeaderVisible ? 66 : 14,
+              left: '50%',
+              top: isHeaderVisible ? 54 : 14,
               transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
-              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
+              transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.22s ease',
               zIndex: 35,
             }}
             className="no-print select-none"
           >
-            <div className="bg-[#13151b]/95 backdrop-blur-md border border-[#272b38] rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 flex items-center gap-1 max-w-[96vw] overflow-x-auto scrollbar-none">
-              {[
-                { type: 'sceneHeading', label: 'Scene Heading', short: 'Scene', shortcut: '1' },
-                { type: 'action', label: 'Action', short: 'Action', shortcut: '2' },
-                { type: 'character', label: 'Character', short: 'Char', shortcut: '3' },
-                { type: 'parenthetical', label: 'Parenthetical', short: 'Paren', shortcut: '4' },
-                { type: 'dialogue', label: 'Dialogue', short: 'Dial', shortcut: '5' },
-                { type: 'transition', label: 'Transition', short: 'Trans', shortcut: '6' },
-                { type: 'shot', label: 'Shot', short: 'Shot', shortcut: '7' },
-              ].map(({ type, label, short, shortcut }) => {
-                const isActive = activeNodeType === type;
-                return (
-                  <button
-                    key={type}
-                    onClick={() => editor.chain().focus().setNode(type).run()}
-                    title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1 sm:gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
-                      isActive
-                        ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/50 shadow-sm'
-                        : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
+            <div className="relative flex flex-col items-center">
+              <div className="h-8 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant rounded-full px-1.5 flex items-center gap-0.5 studio-card-shadow">
+                <button
+                  type="button"
+                  id="element-dock-toggle"
+                  onClick={() => setIsElementPaletteOpen((prev) => !prev)}
+                  title="Change active screenplay element (Ctrl/Alt+1..7 or Tab)"
+                  aria-expanded={isElementPaletteOpen}
+                  className="h-6 pl-2.5 pr-1.5 rounded-full flex items-center gap-1 text-label-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>{activeElementLabel}</span>
+                  <span
+                    className={`material-symbols-outlined text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant transition-transform duration-150 ${
+                      isElementPaletteOpen ? 'rotate-180' : ''
                     }`}
                   >
-                    <span className={isActive ? 'text-amber-400 font-semibold' : 'text-gray-300'}>
-                      <span className="hidden sm:inline">{label}</span>
-                      <span className="sm:hidden">{short}</span>
-                    </span>
-                    <span className="hidden sm:inline text-[10px] text-gray-500 font-sans opacity-70">
-                      Γîÿ{shortcut}
-                    </span>
+                    expand_more
+                  </span>
+                </button>
+                <span className="h-3.5 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    editor.chain().focus().updateAttributes(activeNodeType, {
+                      revisionMark: !isCurrentBlockMarked,
+                      revisionColor: activeRevisionColor,
+                    }).run();
+                  }}
+                  className={`h-6 px-2.5 rounded-full text-[11px] font-mono transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                    isCurrentBlockMarked
+                      ? 'bg-revision-pink/15 text-revision-pink font-semibold'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container'
+                  }`}
+                  title="Toggle revision asterisk (*) on current block (Alt+T)"
+                >
+                  <span className="text-revision-pink font-bold leading-none">*</span>
+                  <span>Rev</span>
+                </button>
+              </div>
+
+              {/* Expanded Element Palette Popover */}
+              {isElementPaletteOpen && (
+                <div
+                  id="element-palette"
+                  className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-1.5 studio-dialog-shadow flex items-center gap-1 whitespace-nowrap animate-fadeIn z-40"
+                >
+                  {elementOptions.map(({ type, label, short, shortcut }) => {
+                    const isActive = activeNodeType === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().setNode(type).run();
+                          setIsElementPaletteOpen(false);
+                        }}
+                        title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut})`}
+                        className={`px-2.5 py-1.5 rounded-lg text-label-sm font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                          isActive
+                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container'
+                        }`}
+                      >
+                        <span>{short === 'Paren' ? 'Parenthetical' : label}</span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            isActive
+                              ? 'text-light-on-primary/75 dark:text-dark-on-primary/75'
+                              : 'text-light-on-surface-variant/65 dark:text-dark-on-surface-variant/65'
+                          }`}
+                        >
+                          ⌘{shortcut}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="h-4 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-0.5" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleInsertDualDialogue();
+                      setIsElementPaletteOpen(false);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-label-sm font-medium transition-colors flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container whitespace-nowrap cursor-pointer"
+                    title="Insert Dual Dialogue (Simultaneous Speech Columns)"
+                  >
+                    <Columns className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+                    <span>Dual</span>
                   </button>
-                );
-              })}
-
-              <div className="h-4 w-[1px] bg-[#272b3a] mx-1" />
-
-              {/* Dual Dialogue Quick Insert */}
-              <button
-                onClick={handleInsertDualDialogue}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-[#1a1d26] whitespace-nowrap"
-                title="Insert Dual Dialogue (Simultaneous Speech Columns)"
-              >
-                <Columns className="w-3.5 h-3.5 text-amber-500/80" />
-                <span>Dual</span>
-              </button>
-
-              {/* Revision Asterisk Toggle */}
-              <button
-                onClick={() => {
-                  editor.chain().focus().updateAttributes(activeNodeType, {
-                    revisionMark: !isCurrentBlockMarked,
-                    revisionColor: activeRevisionColor,
-                  }).run();
-                }}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                  isCurrentBlockMarked
-                    ? 'bg-red-500/20 text-red-300 border border-red-500/40 shadow-sm font-semibold'
-                    : 'text-gray-400 hover:text-white hover:bg-[#1a1d26]'
-                }`}
-                title="Toggle revision asterisk (*) on current block (Alt+T)"
-              >
-                <span className="text-red-400 font-bold text-sm leading-none">*</span>
-                <span>Revision</span>
-              </button>
+                </div>
+              )}
             </div>
           </div>
         )
@@ -1656,10 +1694,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
               bottom: '2rem',
               zIndex: 40,
             }}
-            className="no-print select-none bg-[#11131a]/95 backdrop-blur-xl border-t border-amber-500/30 shadow-2xl px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
+            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-warning/35 shadow-lg px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
           >
-            <Eye className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-xs font-mono font-semibold text-amber-300">
+            <Eye className="w-4 h-4 text-warning shrink-0" />
+            <span className="text-xs font-mono font-semibold text-warning">
               Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
             </span>
           </div>
@@ -1667,22 +1705,22 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           <div data-tour="format-bar"
             style={{
               position: 'fixed',
-              left: typeof window !== 'undefined' && window.innerWidth >= 1024 && isSidebarOpen ? 'calc(50% + 160px)' : '50%',
-              top: isHeaderVisible ? 66 : 14,
+              left: '50%',
+              top: isHeaderVisible ? 54 : 14,
               transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
-              transition: 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.25s ease, left 0.3s ease',
+              transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, top 0.22s ease',
               zIndex: 35,
             }}
             className="no-print select-none"
           >
-            <div className="bg-[#13151b]/95 backdrop-blur-md border border-amber-500/30 rounded-2xl px-4 py-2 shadow-2xl shadow-black/80 flex items-center gap-2.5">
-              <Eye className="w-4 h-4 text-amber-400" />
-              <span className="text-xs font-mono font-semibold text-amber-300">
+            <div className="bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-warning/35 rounded-full px-4 py-1.5 studio-card-shadow flex items-center gap-2.5">
+              <Eye className="w-4 h-4 text-warning" />
+              <span className="text-xs font-mono font-semibold text-warning">
                 Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
               </span>
-              <span className="text-[11px] text-gray-400 font-sans border-l border-white/10 pl-2.5">
+              <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-sans border-l border-light-outline-variant dark:border-dark-outline-variant pl-2.5">
                 {currentUserRole === 'commenter' ? 'You can highlight text to add Comments & feedback' : 'Document editing is restricted'}
               </span>
             </div>
@@ -1690,7 +1728,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         )
       )}
 
-      {/* Mobile Horizontal SmartType Suggestion Ribbon (Figma Artboard 4:83 - Issue #34) */}
+      {/* Mobile Horizontal SmartType Suggestion Ribbon (Issue #34) */}
       {isMobile && activeSuggestion && matchedSuggestions.length > 0 && (
         <div
           data-testid="mobile-smarttype-ribbon"
@@ -1702,13 +1740,13 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             zIndex: 42,
             transition: 'bottom 0.15s ease-out',
           }}
-          className="no-print select-none bg-[#10131d]/95 backdrop-blur-xl border-t border-b border-amber-500/25 shadow-[0_-6px_25px_rgba(0,0,0,0.7)] px-2 py-1.5"
+          className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-b border-light-outline-variant dark:border-dark-outline-variant shadow-md px-2 py-1.5"
         >
           <div className="flex items-center gap-1.5">
             {/* Suggestion Type Badge & Dismiss */}
-            <div className="flex items-center gap-1 shrink-0 pl-1 pr-1.5 border-r border-white/10">
-              <span className="flex items-center gap-1 text-[10px] font-mono font-semibold text-amber-400">
-                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
+            <div className="flex items-center gap-1 shrink-0 pl-1 pr-1.5 border-r border-light-outline-variant dark:border-dark-outline-variant">
+              <span className="flex items-center gap-1 text-[10px] font-mono font-semibold text-light-primary dark:text-dark-primary">
+                <Sparkles className="w-3 h-3 text-light-primary dark:text-dark-primary" />
                 <span className="hidden xs:inline">{currentSuggestionType.replace(' Match', '')}</span>
               </span>
               <button
@@ -1718,7 +1756,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                   triggerHaptic(5);
                   clearSmartTypeSuggestions();
                 }}
-                className="p-1 rounded-full text-gray-400 hover:text-white active:bg-white/10 cursor-pointer"
+                className="p-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"
                 title="Dismiss suggestions"
               >
                 <X className="w-3 h-3" />
@@ -1739,8 +1777,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                   }}
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation whitespace-nowrap shadow-sm ${
                     idx === 0
-                      ? 'bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-amber-500/15 text-amber-200 border border-amber-400/60 shadow-amber-500/10 font-bold ring-1 ring-amber-400/30'
-                      : 'bg-[#1a1e2b] text-gray-200 border border-white/10 hover:border-white/20 active:bg-[#252c3f]'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-bold'
+                      : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
                   }`}
                 >
                   {getSuggestionIcon(currentSuggestionType)}
@@ -1766,15 +1804,15 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           }}
           className="no-print animate-fadeIn select-none"
         >
-          <div className="bg-[#141720]/95 backdrop-blur-md border border-amber-500/50 rounded-xl shadow-2xl p-1.5 flex flex-col gap-1 min-w-[220px]">
-            <div className="flex items-center justify-between px-2 py-0.5 border-b border-[#252836] text-[10px] font-mono text-gray-400">
-              <span className="flex items-center gap-1 text-amber-400 font-semibold">
-                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" /> {currentSuggestionType}
+          <div className="bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-high/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant rounded-xl studio-dialog-shadow p-1.5 flex flex-col gap-1 min-w-[230px]">
+            <div className="flex items-center justify-between px-2 py-1 border-b border-light-outline-variant dark:border-dark-outline-variant text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="flex items-center gap-1 text-light-primary dark:text-dark-primary font-semibold">
+                <Sparkles className="w-3 h-3" /> {currentSuggestionType}
               </span>
               <div className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 bg-[#0d0e13] rounded border border-[#2e3342] text-amber-300 text-[9px] shadow-sm">Tab ΓçÑ</kbd>
-                <span className="text-[9px] text-gray-500">or</span>
-                <kbd className="px-1.5 py-0.5 bg-[#0d0e13] rounded border border-[#2e3342] text-amber-300 text-[9px] shadow-sm">Enter ΓÅÄ</kbd>
+                <kbd className="px-1.5 py-0.5 bg-light-surface-container-low dark:bg-dark-surface-container rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface text-[9px]">Tab ⇥</kbd>
+                <span className="text-[9px] opacity-60">or</span>
+                <kbd className="px-1.5 py-0.5 bg-light-surface-container-low dark:bg-dark-surface-container rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface text-[9px]">Enter ⏎</kbd>
               </div>
             </div>
 
@@ -1787,15 +1825,15 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                     e.preventDefault();
                     handleApplySuggestion(suggestion);
                   }}
-                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all text-left ${
+                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors text-left cursor-pointer ${
                     idx === selectedSuggestionIndex
-                      ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm'
-                      : 'text-gray-300 hover:bg-[#1e222d] hover:text-white'
+                      ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-bold'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
                   <span className="font-semibold">{suggestion}</span>
                   {idx === selectedSuggestionIndex && (
-                    <span className="text-[10px] text-amber-400/90 font-sans">press Enter ΓÅÄ</span>
+                    <span className="text-[10px] text-light-primary dark:text-dark-primary font-sans">Enter ⏎</span>
                   )}
                 </button>
               ))}
@@ -1812,7 +1850,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           )}
           <div className="mt-[3.5in] flex flex-col items-center gap-6 text-center w-full">
             <h1 className="text-xl font-bold uppercase tracking-wider font-screenplay text-black">
-              {metadata.title || 'UNTITLED SCREENPLAY'}
+              {metadata.title || DEFAULT_STARTER_TITLE}
             </h1>
             <div className="text-sm italic text-gray-700">
               {metadata.credit || 'written by'}
@@ -1850,16 +1888,16 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {!isFocusMode && currentUserRole === 'reader' && (
-        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between text-xs text-red-300 font-mono no-print">
+        <div className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between text-xs text-red-600 dark:text-red-300 font-mono no-print">
           <div className="flex items-center gap-2">
-            <Eye className="w-4 h-4 text-red-400" />
-            <span>Viewing in Read-Only Mode (Reader Role) ΓÇö Editing and formatting controls are disabled.</span>
+            <Eye className="w-4 h-4 text-red-500 dark:text-red-400" />
+            <span>Viewing in Read-Only Mode (Reader Role) — Editing and formatting controls are disabled.</span>
           </div>
         </div>
       )}
 
       {showOfflinePreview && (
-        <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-mono">
+        <div role="status" className="w-full max-w-[8.5in] mb-3 px-4 py-2 bg-warning/10 border border-warning/30 rounded-xl text-xs text-warning font-mono">
           Collaboration is not synced. This cached screenplay preview is read-only and will not modify the shared document.
         </div>
       )}
@@ -1868,11 +1906,12 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       
       {/* Active Act Focus Banner */}
       {selectedActId && (
-        <div className="no-print w-full max-w-[8.5in] mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-between text-xs font-mono shadow-xl shadow-amber-500/5 select-none animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-2.5 text-amber-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-md shadow-amber-400/50" />
+        <div className="no-print w-full max-w-[8.5in] mb-4 px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-primary/30 dark:border-dark-primary/30 flex items-center justify-between text-xs font-mono studio-card-shadow select-none">
+          <div className="flex items-center gap-2.5 text-light-primary dark:text-dark-primary">
+            <span className="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary animate-pulse" />
             <span>
-              Focused View: <strong className="text-white uppercase font-bold tracking-wide">
+              Focused View:{' '}
+              <strong className="text-light-on-surface dark:text-dark-on-surface uppercase font-bold tracking-wide">
                 {folders.find((f: { id: string; name: string }) => f.id === selectedActId)?.name || (selectedActId === 'unassigned' ? 'Unassigned Scenes' : selectedActId)}
               </strong>
             </span>
@@ -1880,7 +1919,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           {onClearActFilter && (
             <button
               onClick={onClearActFilter}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#181a22] hover:bg-[#232736] text-amber-400 hover:text-amber-300 border border-amber-500/40 text-xs font-bold transition-all shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold transition-colors cursor-pointer"
               title="Return to viewing the full screenplay across all acts"
             >
               <span>Show All Acts</span>
@@ -1911,21 +1950,21 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           paddingBottom: isMobile ? (activeSuggestion && matchedSuggestions.length > 0 ? 'calc(9.5rem + env(safe-area-inset-bottom, 16px))' : 'calc(6rem + env(safe-area-inset-bottom, 16px))') : undefined,
         }}
         data-tour="paper-canvas"
-        className={`screenplay-page font-screenplay select-text relative shrink-0 shadow-2xl ${isolatedCharacter ? 'isolating-active' : ''} ${selectedActId ? 'act-filter-active' : ''}`}
+        className={`screenplay-page font-screenplay select-text relative shrink-0 paper-sheet-shadow rounded-[2px] ${isolatedCharacter ? 'isolating-active' : ''} ${selectedActId ? 'act-filter-active' : ''}`}
       >
         {(metadata?.showWatermark && metadata?.watermarkText) ? (
           <div className="screenplay-watermark">{metadata.watermarkText}</div>
         ) : isWatermarkRequired(currentUserRole) ? (
-          <div className="screenplay-watermark">CONFIDENTIAL ΓÇó FOR CAST/CREW READING ONLY</div>
+          <div className="screenplay-watermark">CONFIDENTIAL • FOR CAST/CREW READING ONLY</div>
         ) : null}
 
         {/* Page Top Running Header */}
         {!isFocusMode && (
-          <div className="text-right text-[10pt] text-gray-400 mb-6 border-b border-gray-100 pb-2 select-none no-print flex justify-between items-center">
-            <span className="italic uppercase">
-              {metadata?.title ? `${metadata.title} ΓÇö ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT ΓÇö FIRST DRAFT'}
+          <div className="text-right text-[10pt] text-light-on-surface-variant/70 mb-6 border-b border-light-outline-variant/60 pb-2 select-none no-print flex justify-between items-center">
+            <span className="italic uppercase tracking-wider">
+              {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
             </span>
-            <span className="font-mono text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded border border-gray-200">
+            <span className="font-mono text-xs font-medium text-light-on-surface-variant bg-light-surface-container-low px-2.5 py-0.5 rounded border border-light-outline-variant">
               Page {currentPage} of {totalPages}
             </span>
           </div>
@@ -1964,19 +2003,19 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 e.preventDefault();
                 setIsCommentInputOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#12141a] hover:bg-[#1c1f28] text-amber-300 border border-amber-500/50 rounded-full shadow-2xl text-xs font-mono font-bold tracking-wide transition-transform hover:scale-105 active:scale-95 ring-2 ring-black/50"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary rounded-full studio-card-shadow text-xs font-medium tracking-wide transition-transform hover:scale-105 active:scale-95 cursor-pointer"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
+              <MessageSquare className="w-3.5 h-3.5" />
               <span>Add Comment</span>
             </button>
           ) : (
             <div 
               onMouseDown={(e) => e.stopPropagation()}
-              className="w-80 p-3.5 bg-[#12141a]/95 backdrop-blur-md border border-amber-500/50 rounded-2xl shadow-2xl flex flex-col gap-2.5 animate-in fade-in duration-150"
+              className="w-80 p-3.5 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-high/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant rounded-xl studio-dialog-shadow flex flex-col gap-2.5 animate-fadeIn"
             >
-              <div className="flex items-center justify-between border-b border-[#222530] pb-2">
-                <span className="text-[11px] font-mono font-bold text-amber-400 flex items-center gap-1">
-                  <MessageSquare className="w-3.5 h-3.5" />
+              <div className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-2">
+                <span className="text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-1.5">
+                  <MessageSquare className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                   <span>ScriptNote on Selection</span>
                 </span>
                 <button
@@ -1985,24 +2024,24 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                     setIsCommentInputOpen(false);
                     setSelectionCoords(null);
                   }}
-                  className="text-gray-400 hover:text-white text-xs px-1"
+                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-xs px-1 cursor-pointer"
                 >
-                  Γ£ò
+                  ✕
                 </button>
               </div>
 
               {/* Quoted Text Preview */}
-              <div className="text-[11px] font-mono text-gray-300 italic bg-[#0c0d11] p-2 rounded-lg border border-[#232733] max-h-16 overflow-y-auto line-clamp-2">
+              <div className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant italic bg-light-surface-container-low dark:bg-dark-surface-container p-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant max-h-16 overflow-y-auto line-clamp-2">
                 "{selectedTextSnippet}"
               </div>
 
               {/* Category Selector */}
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-mono text-gray-400">Category:</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Category:</span>
                 <select
                   value={inlineCommentCategory}
                   onChange={(e) => setInlineCommentCategory(e.target.value as ScriptNoteCategory)}
-                  className="px-2 py-0.5 bg-[#0e1014] border border-[#2b303d] rounded text-[11px] text-amber-300 font-mono focus:outline-none"
+                  className="px-2 py-1 bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md text-[11px] text-light-on-surface dark:text-dark-on-surface font-medium focus:outline-none"
                 >
                   <option value="general">General</option>
                   <option value="dialogue">Dialogue</option>
@@ -2030,11 +2069,11 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 autoFocus
                 placeholder="Type your note or feedback (Enter to post)..."
                 rows={2}
-                className="w-full px-2.5 py-1.5 bg-[#0e1014] border border-[#2b303d] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/60 resize-none font-sans"
+                className="w-full px-2.5 py-1.5 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary resize-none font-sans"
               />
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[9px] text-gray-500 font-mono">Press Enter to save</span>
+                <span className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Press Enter to save</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -2042,7 +2081,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                       setIsCommentInputOpen(false);
                       setSelectionCoords(null);
                     }}
-                    className="px-2 py-1 text-xs text-gray-400 hover:text-white rounded"
+                    className="px-2.5 py-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface rounded-md cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -2050,7 +2089,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                     type="button"
                     onClick={() => handlePostInlineNote()}
                     disabled={!inlineCommentText.trim()}
-                    className="px-3 py-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-black text-xs font-mono font-bold rounded-lg shadow transition-all"
+                    className="px-3 py-1 bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-medium rounded-lg shadow-sm transition-opacity cursor-pointer"
                   >
                     Post Comment
                   </button>

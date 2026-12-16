@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   isDashboardLocation,
+  hasExplicitEditorTarget,
   resolveInitialView,
   buildDashboardUrl,
   buildEditorUrl,
@@ -15,6 +16,29 @@ describe('Issues #60 & #51: Preserve Dashboard view across browser refresh', () 
     expect(isDashboardLocation('/', '?doc=123&view=dashboard')).toBe(true);
     expect(isDashboardLocation('/', '?doc=123')).toBe(false);
     expect(isDashboardLocation('/', '')).toBe(false);
+  });
+
+  it('defaults to the Project Dashboard on fresh root/login visits without an explicit editor target', () => {
+    expect(
+      resolveInitialView({
+        pathname: '/',
+        search: '',
+        storedView: null,
+      })
+    ).toBe('dashboard');
+
+    expect(
+      resolveInitialView({
+        pathname: '/login',
+        search: '',
+        storedView: null,
+      })
+    ).toBe('dashboard');
+
+    expect(hasExplicitEditorTarget('/', '')).toBe(false);
+    expect(hasExplicitEditorTarget('/login', '')).toBe(false);
+    expect(hasExplicitEditorTarget('/', '?doc=abc-123')).toBe(true);
+    expect(hasExplicitEditorTarget('/join/proj-1', '')).toBe(true);
   });
 
   it('keeps the user on the Project Dashboard on refresh when dashboard URL or stored view is active', () => {

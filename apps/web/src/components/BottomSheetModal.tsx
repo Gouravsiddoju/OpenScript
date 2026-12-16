@@ -162,8 +162,8 @@ interface BottomSheetModalProps {
 export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   onClose,
   dismissible = true,
-  backdropClassName = 'bg-black/80 backdrop-blur-sm',
-  sheetClassName = 'max-w-lg bg-[#12141a]',
+  backdropClassName = 'bg-black/45 dark:bg-black/75 backdrop-blur-sm',
+  sheetClassName = 'max-w-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high',
   children,
 }) => {
   const { sheetRef, handleTouchHandlers, sheetTouchHandlers, sheetStyle } = useBottomSheetSwipe({
@@ -184,7 +184,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
         {...sheetTouchHandlers}
-        className={`fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full rounded-t-3xl sm:rounded-2xl border-t sm:border border-[#2b2f3a] bg-[#12141a] max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col pb-[env(safe-area-inset-bottom,0px)] ${sheetClassName}`}
+        className={`fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full rounded-t-3xl sm:rounded-2xl border-t sm:border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface max-h-[90vh] overflow-y-auto studio-dialog-shadow flex flex-col pb-[env(safe-area-inset-bottom,0px)] ${sheetClassName}`}
       >
         <MobileSheetHandle touchHandlers={dismissible ? handleTouchHandlers : undefined} />
         {children}

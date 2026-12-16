@@ -37,7 +37,7 @@ const GUIDE_STEPS: GuideStep[] = [
     title: 'Custom Folders & Binder',
     badge: 'Organization',
     icon: Folder,
-    iconColor: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+    iconColor: 'text-light-primary dark:text-dark-primary bg-light-primary-container dark:bg-dark-primary-container border-light-primary/25 dark:border-dark-primary/25',
     headline: 'Organize your script with custom folders and isolated scene editing.',
     description:
       'Unlike rigid software that forces strict formats, OpenScript lets you create your own arbitrary folders, sequences, acts, or chapters. Click any folder on the left to edit only those scenes.',
@@ -160,25 +160,25 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
   const IconComponent = currentStep.icon;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 dark:bg-black/75 backdrop-blur-sm animate-fadeIn">
       <div 
-        className="w-full max-w-2xl bg-[#111318] border border-[#262a36] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+        className="w-full max-w-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl studio-dialog-shadow overflow-hidden flex flex-col animate-fadeIn text-light-on-surface dark:text-dark-on-surface"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#1f232e] flex items-center justify-between bg-[#0e1014]">
+        <div className="px-6 py-4 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <div className="w-8 h-8 rounded-lg bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary">
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
                 <span>OpenScript Studio Tour</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold">
                   {currentStep.badge}
                 </span>
               </h2>
-              <p className="text-[11px] text-gray-400 font-mono">
+              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
                 Step {currentStepIndex + 1} of {GUIDE_STEPS.length} • Quick Feature Walkthrough
               </p>
             </div>
@@ -186,7 +186,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1d26] transition-colors"
+            className="p-1.5 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
             title="Close guide"
           >
             <X className="w-4 h-4" />
@@ -201,10 +201,10 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
               onClick={() => setCurrentStepIndex(idx)}
               className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
                 idx === currentStepIndex
-                  ? 'bg-amber-400 shadow-sm shadow-amber-400/50'
+                  ? 'bg-light-primary dark:bg-dark-primary'
                   : idx < currentStepIndex
-                  ? 'bg-amber-500/40 hover:bg-amber-500/60'
-                  : 'bg-[#222634] hover:bg-[#2d3244]'
+                  ? 'bg-light-primary/40 dark:bg-dark-primary/40'
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container'
               }`}
               title={`Jump to ${step.title}`}
             />
@@ -219,13 +219,13 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
               <IconComponent className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white leading-tight">
+              <h3 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface leading-tight">
                 {currentStep.title}
               </h3>
-              <p className="text-xs text-amber-300/90 font-medium mt-1">
+              <p className="text-xs text-light-primary dark:text-dark-primary font-medium mt-1">
                 {currentStep.headline}
               </p>
-              <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 leading-relaxed">
                 {currentStep.description}
               </p>
             </div>
@@ -236,12 +236,12 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
             {currentStep.bullets.map((b) => (
               <div 
                 key={b.title}
-                className="p-3 rounded-xl bg-[#151821] border border-[#212634] flex items-start gap-3 transition-colors hover:border-amber-500/30"
+                className="p-3 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-start gap-3 transition-colors"
               >
-                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-xs font-bold text-gray-200 font-mono">{b.title}</div>
-                  <div className="text-xs text-gray-400 mt-0.5 leading-relaxed">{b.detail}</div>
+                  <div className="text-xs font-bold text-light-on-surface dark:text-dark-on-surface font-mono">{b.title}</div>
+                  <div className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 leading-relaxed">{b.detail}</div>
                 </div>
               </div>
             ))}
@@ -249,18 +249,18 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
 
           {/* Pro Tip Callout (if available) */}
           {currentStep.tip && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-300">
-              <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="p-3 rounded-xl bg-light-primary-container/60 dark:bg-dark-primary-container/60 border border-light-primary/25 dark:border-dark-primary/25 flex items-center gap-2.5 text-xs text-light-primary dark:text-dark-primary">
+              <Zap className="w-4 h-4 shrink-0" />
               <span><strong>Pro Tip:</strong> {currentStep.tip}</span>
             </div>
           )}
         </div>
 
         {/* Modal Footer Controls */}
-        <div className="px-6 py-4 border-t border-[#1f232e] bg-[#0e1014] flex items-center justify-between">
+        <div className="px-6 py-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between">
           <button
             onClick={onClose}
-            className="text-xs font-mono text-gray-400 hover:text-white transition-colors"
+            className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors cursor-pointer"
           >
             Skip Tour
           </button>
@@ -269,7 +269,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
             {!isFirstStep && (
               <button
                 onClick={handlePrev}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1a1d26] hover:bg-[#242834] text-gray-300 hover:text-white text-xs font-mono transition-colors border border-[#2c3242]"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-xs font-mono transition-colors border border-light-outline-variant dark:border-dark-outline-variant cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Previous</span>
@@ -278,7 +278,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({ isOpen, onCl
 
             <button
               onClick={handleNext}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:brightness-110 active:scale-95 text-black font-bold text-xs shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-light-primary dark:bg-dark-primary hover:opacity-90 active:scale-95 text-light-on-primary dark:text-dark-on-primary font-semibold text-xs shadow-sm transition-opacity cursor-pointer"
             >
               <span>{isLastStep ? 'Start Writing' : 'Next Step'}</span>
               <ArrowRight className="w-3.5 h-3.5" />

@@ -152,32 +152,32 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 dark:bg-black/75 backdrop-blur-sm animate-fadeIn">
       <div 
-        className="w-full max-w-2xl bg-[#0f1118] border border-[#232736] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl studio-dialog-shadow overflow-hidden flex flex-col max-h-[85vh] text-light-on-surface dark:text-dark-on-surface"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#1f2433] flex items-center justify-between bg-[#131620]">
+        <div className="px-6 py-4 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <div className="w-10 h-10 rounded-xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary">
               <Cloud className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white tracking-wide">Cloud Storage & Backups</h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold uppercase">
+                <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface tracking-tight">Cloud Storage &amp; Backups</h2>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold uppercase">
                   {status?.provider || 'Active'}
                 </span>
               </div>
-              <p className="text-xs text-gray-400 mt-0.5">
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
                 Automated multi-cloud backups (S3, Cloudflare R2, MinIO, or Local Storage)
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+            className="p-1.5 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -186,37 +186,37 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {message && (
-            <div className={`p-3.5 rounded-xl border text-xs font-mono flex items-center gap-2.5 animate-in fade-in ${
+            <div className={`p-3.5 rounded-xl border text-xs font-mono flex items-center gap-2.5 animate-fadeIn ${
               message.type === 'success' 
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' 
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
+                ? 'bg-success/10 border-success/30 text-success' 
+                : 'bg-red-500/10 border-red-500/30 text-red-500'
             }`}>
               {message.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 shrink-0" />
               )}
               <span>{message.text}</span>
             </div>
           )}
 
           {/* Active Provider Card */}
-          <div className="p-4 rounded-xl bg-[#141722] border border-[#232838] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-collab-1/10 flex items-center justify-center text-collab-1 shrink-0">
                 <Server className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white">
+                  <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                     {status?.provider === 's3' ? 'AWS S3 Object Storage'
                       : status?.provider === 'r2' ? 'Cloudflare R2 Object Storage'
                       : status?.provider === 'minio' ? 'MinIO S3 Compatible Storage'
                       : 'Local Persistent Storage Volume'}
                   </span>
-                  <span className={`w-2 h-2 rounded-full ${status?.configured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                  <span className={`w-2 h-2 rounded-full ${status?.configured ? 'bg-success animate-pulse' : 'bg-warning'}`} />
                 </div>
-                <p className="text-[11px] text-gray-400 mt-0.5 font-mono truncate max-w-sm">
+                <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 font-mono truncate max-w-sm">
                   {status?.configured 
                     ? `Bucket: ${status.bucket} • Endpoint: ${status.endpoint || 'AWS Standard'}` 
                     : `Path: ${status?.localPath || '/var/lib/openscript/backups'}`}
@@ -227,7 +227,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
             <button
               onClick={handleCreateBackup}
               disabled={isBackingUp}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary font-semibold text-xs shadow-sm transition-opacity disabled:opacity-50 cursor-pointer"
             >
               <CloudUpload className="w-4 h-4" />
               <span>{isBackingUp ? 'Backing Up...' : 'Create Cloud Snapshot'}</span>
@@ -237,13 +237,13 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
           {/* Cloud Backups History */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
-              <h3 className="text-xs font-bold text-gray-300 font-mono flex items-center gap-1.5 uppercase tracking-wider">
-                <FolderArchive className="w-3.5 h-3.5 text-amber-400" />
-                <span>Snapshots & Backups ({backups.length})</span>
+              <h3 className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono flex items-center gap-1.5 uppercase tracking-wider">
+                <FolderArchive className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+                <span>Snapshots &amp; Backups ({backups.length})</span>
               </h3>
               <button
                 onClick={loadBackups}
-                className="text-[11px] text-gray-400 hover:text-white flex items-center gap-1 transition-colors font-mono"
+                className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface flex items-center gap-1 transition-colors font-mono cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -251,11 +251,11 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
             </div>
 
             {backups.length === 0 ? (
-              <div className="p-8 rounded-xl bg-[#12141c] border border-dashed border-[#232736] text-center text-gray-500 space-y-2">
-                <Cloud className="w-8 h-8 text-gray-600 mx-auto stroke-1" />
+              <div className="p-8 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-center text-light-on-surface-variant dark:text-dark-on-surface-variant space-y-2">
+                <Cloud className="w-8 h-8 opacity-40 mx-auto stroke-1" />
                 <p className="text-xs">No cloud snapshots created yet.</p>
-                <p className="text-[11px] text-gray-600">
-                  Click "Create Cloud Snapshot" to store an encrypted studio backup.
+                <p className="text-[11px] opacity-75">
+                  Click &quot;Create Cloud Snapshot&quot; to store an encrypted studio backup.
                 </p>
               </div>
             ) : (
@@ -263,16 +263,16 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 {backups.map((b) => (
                   <div
                     key={b.key}
-                    className="p-3 rounded-xl bg-[#12141c] border border-[#202433] hover:border-[#2f354a] transition-all flex items-center justify-between gap-3 text-xs"
+                    className="p-3 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant transition-colors flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-200 truncate">{b.filename}</span>
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                        <span className="font-semibold text-light-on-surface dark:text-dark-on-surface truncate">{b.filename}</span>
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold">
                           {b.provider.toUpperCase()}
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-[10px] text-gray-500 font-mono mt-0.5">
+                      <div className="flex items-center gap-3 text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono mt-0.5">
                         <span>{new Date(b.lastModified).toLocaleString()}</span>
                         <span>•</span>
                         <span>{(b.size / 1024).toFixed(1)} KB</span>
@@ -298,7 +298,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                           URL.revokeObjectURL(url);
                         } catch {}
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#1a1e2b] hover:bg-[#252b3d] text-gray-300 hover:text-white font-mono text-[11px] flex items-center gap-1.5 border border-[#2e354a] transition-colors shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-mono text-[11px] flex items-center gap-1.5 border border-light-outline-variant dark:border-dark-outline-variant transition-colors shrink-0 cursor-pointer"
                       title="Download backup file"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -311,20 +311,20 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
           </div>
 
           {/* Security & Backup Retention Guarantee */}
-          <div className="p-3.5 rounded-xl bg-[#121520] border border-[#222736] flex items-center gap-3 text-xs">
-            <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
-            <p className="text-[11px] text-gray-400 font-mono">
+          <div className="p-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-3 text-xs">
+            <ShieldCheck className="w-5 h-5 text-success shrink-0" />
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
               All screenplay snapshots are securely encrypted at rest with automated revision hashing and multi-region redundancy.
             </p>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#1f2433] bg-[#12141e] flex items-center justify-between text-xs text-gray-400 font-mono">
+        <div className="px-6 py-3.5 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
           <span>Project ID: {projectId.slice(0, 8)}...</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#1a1e2a] hover:bg-[#242938] text-gray-300 hover:text-white transition-colors"
+            className="px-4 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface transition-colors cursor-pointer"
           >
             Close
           </button>

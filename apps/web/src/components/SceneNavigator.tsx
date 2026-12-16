@@ -1,23 +1,13 @@
 import { HoldButton } from './HoldButton';
 import React, { useState, useMemo } from 'react';
 import { CollaboratorRole, canReorderScenes } from '@openscript/screenplay-schema';
-import { 
-  Film, 
-  Folder, 
-  FolderPlus, 
-  Plus, 
-  ChevronDown, 
-  ChevronRight, 
-  CheckSquare, 
-  Square, 
-  Download, 
-  Search, 
-  Filter, 
-  Layers, 
-  Users, 
-  ListOrdered,
+import {
+  Film,
+  Plus,
+  CheckSquare,
+  Square,
+  Download,
   Trash2,
-  GripVertical
 } from 'lucide-react';
 
 export interface SceneItem {
@@ -41,12 +31,19 @@ export interface SceneFolder {
   color: string;
 }
 
+interface SceneTakeSummary {
+  id?: string;
+  sceneId: number;
+}
+
 interface SceneNavigatorProps {
   scenes: SceneItem[];
+  sceneTakes?: SceneTakeSummary[];
   onSelectScene: (sceneIndex: number) => void;
   onAddScene: (insertAfterSceneIndex?: number) => void;
   onDeleteScene: (sceneIndex: number) => void;
   onExportSelectedScenes: (selectedScenes: SceneItem[]) => void;
+  onCloseDrawer?: () => void;
   currentUserRole?: CollaboratorRole;
   onOpenTakes?: (scene: SceneItem) => void;
   selectedActId?: string | null;
@@ -57,14 +54,28 @@ interface SceneNavigatorProps {
   onFolderMapChange?: (map: Record<number, string>) => void;
 }
 
+function formatSceneMetric(eighths?: string): string {
+  if (!eighths) return '';
+  const trimmed = eighths.trim();
+  const mixed = trimmed.match(/^(\d+)\s+(\d+)\/8$/);
+  if (mixed) return `${mixed[1]}.${mixed[2]}`;
+  const frac = trimmed.match(/^(\d+)\/8$/);
+  if (frac) return `0.${frac[1]}`;
+  const whole = trimmed.match(/^(\d+)$/);
+  if (whole) return `${whole[1]}.0`;
+  return trimmed;
+}
+
 const DEFAULT_FOLDERS: SceneFolder[] = [];
 
 export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
   scenes,
+  sceneTakes = [],
   onSelectScene,
   onAddScene,
   onDeleteScene,
   onExportSelectedScenes,
+  onCloseDrawer,
   currentUserRole = 'owner',
   onOpenTakes,
   selectedActId = null,
@@ -295,146 +306,108 @@ export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
   }, [filteredScenes, folders, sceneFolderMap]);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden text-xs bg-[#090a0c]">
-      {/* 1. View Mode Switcher Header: Clean Choice Between Scenes or Acts / Folders */}
-      <div className="p-2.5 border-b border-[#1c1e24] flex items-center justify-between gap-2 bg-[#0d0e12]">
-        <div className="flex items-center bg-[#15171e] p-0.5 rounded-lg border border-[#232631]">
-          <button
-            onClick={() => handleSetViewMode('flat')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-mono transition-all ${
-              viewMode === 'flat'
-                ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm'
-                : 'text-gray-400 hover:text-white'
-            }`}
-            title="Clean chronological scenes list"
-          >
-            <ListOrdered className="w-3.5 h-3.5" />
-            <span>Scenes</span>
-          </button>
-          <button
-            onClick={() => handleSetViewMode('acts')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-mono transition-all ${
-              viewMode === 'acts'
-                ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm'
-                : 'text-gray-400 hover:text-white'
-            }`}
-            title="Organize scenes into Acts and Folders via Drag and Drop"
-          >
-            <Folder className="w-3.5 h-3.5" />
-            <span>Acts / Folders</span>
-          </button>
+    <div className="flex flex-col h-full overflow-hidden gap-3 bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface">
+      {/* 1. Minimal Stitch Header: Story Outline + + Scene */}
+      <div className="flex items-center justify-between px-1 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            Story Outline
+          </h2>
+          {selectedActId && onSelectAct && (
+            <button
+              type="button"
+              onClick={() => onSelectAct(null)}
+              className="px-1.5 py-0.5 rounded bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-[10px] hover:opacity-80 cursor-pointer shrink-0"
+              title="Clear act filter and show all scenes"
+            >
+              All
+            </button>
+          )}
         </div>
-
-        {canManageScenes && (viewMode === 'flat' ? (
-          <button
-            onClick={() => onAddScene()}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold font-mono text-[11px] transition-all shadow-sm shadow-amber-500/20 active:scale-95"
-            title="Add a new Scene Heading to script"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span>New Scene</span>
-          </button>
-        ) : (
-          <button
-            onClick={() => setIsAddingFolder(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 font-mono text-[11px] font-semibold transition-all"
-            title="Create a new Act / Folder"
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>New Act</span>
-          </button>
-        ))}
+        <div className="flex items-center gap-0.5 shrink-0">
+          {canManageScenes && (
+            <button
+              type="button"
+              onClick={() => {
+                handleSetViewMode('acts');
+                setIsAddingFolder((prev) => !prev);
+              }}
+              className="p-1 rounded text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70 hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
+              title="Add Act / Folder"
+              aria-label="Add Act folder"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
+                create_new_folder
+              </span>
+            </button>
+          )}
+          {canManageScenes && (
+            <button
+              id="add-scene-btn"
+              type="button"
+              onClick={() => onAddScene()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-sm text-light-primary dark:text-dark-primary cursor-pointer"
+              title="Add a new scene to script"
+            >
+              <span>+ Scene</span>
+            </button>
+          )}
+          {onCloseDrawer && (
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label="Close Story Outline"
+              className="sm:hidden inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+                close
+              </span>
+            </button>
+          )}
+        </div>
       </div>
-      {/* Act Filter Pills Bar: Instantly focus on Act 1, Act 2, Act 3 or All */}
-      {viewMode === 'acts' && (
-        <div className="px-2.5 pt-2 pb-1 border-b border-[#1c1e24] bg-[#0c0d10] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            onClick={() => onSelectAct && onSelectAct(null)}
-            className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[10px] transition-all ${
-              !selectedActId
-                ? 'bg-amber-500 text-black font-bold shadow-sm'
-                : 'bg-[#15171e] text-gray-400 hover:text-white border border-[#232733]'
-            }`}
-            title="Show complete script across all acts"
+
+      {/* 2. Search Scenes */}
+      <label className="flex flex-col gap-1 shrink-0">
+        <span className="sr-only font-label text-label-sm">Search scenes</span>
+        <div className="relative flex items-center">
+          <span
+            className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 pointer-events-none"
+            style={{ fontSize: 16 }}
+            aria-hidden="true"
           >
-            All Acts ({scenes.length})
-          </button>
-          {folders.map((f) => {
-            const count = scenesByFolder[f.id]?.length || 0;
-            const isActive = selectedActId === f.id;
-            return (
-              <button
-                key={f.id}
-                onClick={() => onSelectAct && onSelectAct(isActive ? null : f.id)}
-                className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[10px] transition-all flex items-center gap-1 ${
-                  isActive
-                    ? 'bg-amber-500 text-black font-bold shadow-sm'
-                    : 'bg-[#15171e] text-gray-400 hover:text-white border border-[#232733]'
-                }`}
-                title={`Focus on ${f.name} only on main screen`}
-              >
-                <span>{f.name.split(' —')[0]}</span>
-                <span className={isActive ? 'text-black/70' : 'text-gray-500'}>({count})</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-
-      {/* 2. Search & Filter Bar */}
-      <div className="p-2.5 border-b border-[#1a1c22] space-y-2 bg-[#0c0d0f]">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-gray-500" />
+            search
+          </span>
           <input
-            type="text"
-            placeholder={viewMode === 'flat' ? "Search scenes, characters, or text..." : "Filter scenes or drag across acts..."}
+            type="search"
+            placeholder="Search scenes..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-2 py-1 bg-[#14161a] border border-[#23262e] rounded-lg text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500/50 text-[11px]"
+            className="w-full pl-8 pr-2.5 py-1.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
           />
         </div>
-
-        <div className="flex items-center justify-between text-[10px] font-mono">
-          <span className="text-gray-500 flex items-center gap-1">
-            <Filter className="w-3 h-3" /> Filter:
-          </span>
-          <div className="flex items-center gap-1">
-            {(['ALL', 'INT', 'EXT', 'INT/EXT'] as const).map((setting) => (
-              <button
-                key={setting}
-                onClick={() => setFilterSetting(setting)}
-                className={`px-1.5 py-0.5 rounded transition-colors ${
-                  filterSetting === setting
-                    ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {setting}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      </label>
 
       {/* 3. Selective Export Floating Bar (when scenes are checked) */}
       {selectedSceneIds.length > 0 && (
-        <div className="p-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between">
-          <span className="text-[11px] font-mono text-amber-300 font-semibold">
-            {selectedSceneIds.length} scene{selectedSceneIds.length > 1 ? 's' : ''} selected
+        <div className="px-2 py-1.5 rounded bg-light-secondary-container dark:bg-dark-secondary-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
+          <span className="font-label text-label-sm text-light-on-secondary-container dark:text-dark-on-secondary-container">
+            {selectedSceneIds.length} selected
           </span>
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={handleExportSelected}
-              className="flex items-center gap-1 px-2 py-0.5 bg-amber-500 hover:bg-amber-400 text-black font-semibold text-[11px] rounded transition-all"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm cursor-pointer"
               title="Download only the selected scenes as Fountain"
             >
               <Download className="w-3 h-3" />
               <span>Export</span>
             </button>
             <button
+              type="button"
               onClick={() => setSelectedSceneIds([])}
-              className="px-1.5 py-0.5 text-gray-400 hover:text-white text-[10px]"
+              className="px-1.5 py-0.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface cursor-pointer"
             >
               Clear
             </button>
@@ -444,128 +417,85 @@ export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
 
       {/* 4. New Folder Input Form */}
       {isAddingFolder && (
-        <div className="p-2 border-b border-purple-500/40 bg-purple-950/20 flex items-center gap-1.5">
+        <div className="p-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container flex items-center gap-1.5 shrink-0">
           <input
             type="text"
-            placeholder="Act / Folder Name (e.g. Act IV — The Epilogue)"
+            placeholder="Act / Folder Name"
             value={newFolderName}
             onChange={(e) => setNewFolderName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleAddFolder()}
             autoFocus
-            className="flex-1 px-2.5 py-1 bg-[#14161a] border border-purple-500/50 rounded text-gray-200 text-[11px] focus:outline-none"
+            className="flex-1 min-w-0 px-2 py-1 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded text-light-on-surface dark:text-dark-on-surface font-body text-body-sm focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
           />
           <button
+            type="button"
             onClick={handleAddFolder}
-            className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded font-mono text-[10px] font-bold"
+            className="px-2 py-1 bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary rounded font-label text-label-sm cursor-pointer"
           >
             Add
           </button>
           <button
+            type="button"
             onClick={() => setIsAddingFolder(false)}
-            className="px-2 py-1 text-gray-400 hover:text-white text-[10px]"
+            className="px-1.5 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm cursor-pointer"
           >
-            Cancel
+            ✕
           </button>
         </div>
       )}
 
-      {/* 5. Scenes Sequence or Acts View */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
+      {/* 5. Quiet Editorial Scene List (grouped by Acts when folders exist) */}
+      <nav className="flex-1 flex flex-col gap-1 overflow-y-auto pr-0.5">
         {filteredScenes.length === 0 ? (
-          <div className="h-48 flex flex-col items-center justify-center text-center p-4 text-gray-500">
-            <Film className="w-8 h-8 text-gray-600 mb-2 stroke-1" />
-            <p className="text-xs font-medium text-gray-400">No scenes in outline</p>
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <Film className="w-7 h-7 opacity-40 mb-2 stroke-1" />
+            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">No scenes in outline</p>
             <button
+              type="button"
               onClick={() => onAddScene()}
-              className="mt-3 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs font-mono font-medium transition-all"
+              className="mt-2.5 px-2.5 py-1 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high cursor-pointer"
             >
               + Create First Scene
             </button>
           </div>
-        ) : viewMode === 'flat' ? (
-          /* ========================================================== */
-          /* PURE SCENES LIST (Simple, Direct, Scene Deletion Support)  */
-          /* ========================================================== */
-          <div className="space-y-1.5">
-            {filteredScenes.map((scene) => (
-              <SceneCardItem
-                key={scene.id}
-                scene={scene}
-                isActive={activeSceneId === scene.id}
-                isSelected={selectedSceneIds.includes(scene.id)}
-                isDraggable={false}
-                isDragging={false}
-                confirmingDelete={confirmingDeleteSceneId === scene.id}
-                onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
-                onCancelDelete={() => setConfirmingDeleteSceneId(null)}
-                onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
-                canDelete={canManageScenes}
-                onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
-                onToggleSelect={() => toggleSelectScene(scene.id)}
-                onSelect={() => {
-                  setActiveSceneId(scene.id);
-                  onSelectScene(scene.id - 1);
-                }}
-              />
-            ))}
+        ) : folders.length === 0 ? (
+          <div className="flex flex-col gap-1">
+            {filteredScenes.map((scene) => {
+              const takesCount = sceneTakes.filter((t) => t.sceneId === scene.id).length;
+              return (
+                <SceneCardItem
+                  key={scene.id}
+                  scene={scene}
+                  takesCount={takesCount}
+                  isActive={activeSceneId === scene.id}
+                  isSelected={selectedSceneIds.includes(scene.id)}
+                  isDraggable={false}
+                  isDragging={false}
+                  confirmingDelete={confirmingDeleteSceneId === scene.id}
+                  onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
+                  onCancelDelete={() => setConfirmingDeleteSceneId(null)}
+                  onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
+                  canDelete={canManageScenes}
+                  onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
+                  onToggleSelect={() => toggleSelectScene(scene.id)}
+                  onSelect={() => {
+                    setActiveSceneId(scene.id);
+                    onSelectScene(scene.id - 1);
+                  }}
+                />
+              );
+            })}
           </div>
         ) : (
-          /* ========================================================== */
-          /* ACTS & FOLDERS VIEW (Drag & Drop Between Acts & Folders)    */
-          /* ========================================================== */
-          <div className="space-y-3">
-            {folders.length === 0 ? (
-              <div className="space-y-3">
-                <div className="p-4 rounded-xl border border-dashed border-[#232733] bg-[#101217] text-center space-y-2.5 my-2">
-                  <FolderPlus className="w-6 h-6 text-amber-400/80 mx-auto" />
-                  <div className="text-xs font-semibold text-gray-200">No Custom Folders Yet</div>
-                  <p className="text-[11px] text-gray-400 leading-relaxed">
-                    Create custom folders or acts to organize scenes into your own structure (e.g. Sequences, Chapters, Acts).
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingFolder(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-[11px] font-mono font-bold transition-all cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Create Folder / Act</span>
-                  </button>
-                </div>
-
-                {/* All Scenes List when no folders are created */}
-                <div className="space-y-1">
-                  {scenes.map((scene) => (
-                    <SceneCardItem
-                      key={scene.id}
-                      scene={scene}
-                      canDelete={canManageScenes}
-                      onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
-                      isActive={activeSceneId === scene.id}
-                      isSelected={selectedSceneIds.includes(scene.id)}
-                      isDraggable={false}
-                      confirmingDelete={confirmingDeleteSceneId === scene.id}
-                      onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
-                      onCancelDelete={() => setConfirmingDeleteSceneId(null)}
-                      onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
-                      onToggleSelect={() => toggleSelectScene(scene.id)}
-                      onSelect={() => {
-                        setActiveSceneId(scene.id);
-                        onSelectScene(scene.id - 1);
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : (
-              folders.map((folder) => {
+          <div className="flex flex-col gap-1">
+            {folders.map((folder, folderIndex) => {
               const folderScenes = scenesByFolder[folder.id] || [];
               const isCollapsed = collapsedFolders[folder.id];
-              const isCustom = true;
               const isDropTarget = dragOverFolderId === folder.id;
 
               return (
-                <div 
-                  key={folder.id} 
+                <div
+                  key={folder.id}
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
@@ -574,10 +504,8 @@ export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
                     }
                   }}
                   onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                      if (dragOverFolderId === folder.id) {
-                        setDragOverFolderId(null);
-                      }
+                    if (!e.currentTarget.contains(e.relatedTarget as Node) && dragOverFolderId === folder.id) {
+                      setDragOverFolderId(null);
                     }
                   }}
                   onDrop={(e) => {
@@ -590,278 +518,208 @@ export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
                     setDragOverFolderId(null);
                     setDraggedSceneId(null);
                   }}
-                  className={`space-y-1 p-2 rounded-xl border transition-all duration-200 ${
-                    selectedActId === folder.id
-                      ? 'bg-amber-500/10 border-amber-500/80 ring-1 ring-amber-500/40 shadow-lg shadow-amber-500/5'
-                      : isDropTarget
-                      ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/50 shadow-lg shadow-amber-500/10'
-                      : 'bg-[#101216]/60 border-[#1e2128] hover:border-[#282d38]'
+                  className={`flex flex-col gap-1 rounded transition-colors ${
+                    isDropTarget ? 'bg-light-primary-container/25 dark:bg-dark-primary-container/25' : ''
                   }`}
                 >
-                  {/* Folder / Act Header */}
-                  <div className="flex items-center justify-between gap-1 group">
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFolderCollapse(folder.id);
-                        }}
-                        className="p-0.5 text-gray-500 hover:text-white rounded cursor-pointer"
-                        title={isCollapsed ? "Expand folder" : "Collapse folder"}
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight className="w-3.5 h-3.5 flex-shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5 flex-shrink-0" />
-                        )}
-                      </button>
+                  {/* Clean Stitch Act / Folder Header */}
+                  <div className={`group px-2 ${folderIndex > 0 ? 'pt-3 pb-1' : 'py-1'} flex items-center justify-between gap-1`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onSelectAct) {
+                          onSelectAct(selectedActId === folder.id ? null : folder.id);
+                        }
+                      }}
+                      className={`font-label text-label-sm truncate text-left cursor-pointer transition-colors ${
+                        selectedActId === folder.id
+                          ? 'text-light-primary dark:text-dark-primary font-semibold'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                      }`}
+                      title={selectedActId === folder.id ? `Show all acts` : `Focus only ${folder.name}`}
+                    >
+                      {folder.name}
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onSelectAct) {
-                            onSelectAct(selectedActId === folder.id ? null : folder.id);
-                          }
-                        }}
-                        className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-gray-300 hover:text-white truncate flex-1 text-left cursor-pointer"
-                        title={selectedActId === folder.id ? `Exit ${folder.name} focus (show all scenes)` : `Focus only ${folder.name} on main screen`}
-                      >
-                        <Folder className={`w-3.5 h-3.5 flex-shrink-0 ${isDropTarget ? 'text-amber-400 animate-bounce' : selectedActId === folder.id ? 'text-amber-400' : 'text-amber-500/80'}`} />
-                        <span className={`truncate ${selectedActId === folder.id ? 'text-amber-300 font-bold' : ''}`}>{folder.name}</span>
-                        <span className="text-[10px] font-normal text-gray-500 font-mono">
-                          ({folderScenes.length})
-                        </span>
-                      </button>
-                    </div>
-
-                    {/* Act Controls: Create Scene directly in Act + Delete custom folder */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onSelectAct) {
-                            onSelectAct(selectedActId === folder.id ? null : folder.id);
-                          }
-                        }}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                          selectedActId === folder.id
-                            ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
-                            : 'bg-[#181a22] hover:bg-[#232736] text-gray-400 hover:text-amber-300 border border-[#232733]'
-                        }`}
-                        title={selectedActId === folder.id ? "Exit focused Act view" : `Focus only ${folder.name} on main screen`}
-                      >
-                        {selectedActId === folder.id ? 'Active' : 'Focus'}
-                      </button>
-                      <button
-                        onClick={() => handleCreateSceneInFolder(folder.id)}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-mono font-semibold transition-all"
-                        title={`Add a new scene directly into ${folder.name}`}
-                      >
-                        <Plus className="w-3 h-3 stroke-[2.5]" />
-                        <span>Scene</span>
-                      </button>
-
-                      {isCustom && (
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {canManageScenes && (
+                        <button
+                          type="button"
+                          onClick={() => handleCreateSceneInFolder(folder.id)}
+                          className="hidden group-hover:inline-flex p-0.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary cursor-pointer"
+                          title={`Add scene into ${folder.name}`}
+                          aria-label={`Add scene into ${folder.name}`}
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      )}
+                      {canManageScenes && (
                         confirmingDeleteFolderId === folder.id ? (
-                          <div className="flex items-center gap-1 bg-red-950/80 border border-red-500/50 rounded px-1 py-0.2">
-                            <span className="text-[9px] text-red-300">Delete?</span>
-                            <button
-                              onClick={() => handleDeleteFolder(folder.id)}
-                              className="px-1 bg-red-600 text-white rounded text-[9px] font-bold"
-                            >
-                              Yes
-                            </button>
-                            <button
-                              onClick={() => setConfirmingDeleteFolderId(null)}
-                              className="text-gray-400 hover:text-white text-[9px]"
-                            >
-                              X
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFolder(folder.id)}
+                            className="px-1 bg-light-error text-white rounded text-[9px] font-bold cursor-pointer"
+                            title="Confirm delete folder"
+                          >
+                            Del
+                          </button>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => setConfirmingDeleteFolderId(folder.id)}
-                            className="p-1 text-gray-500 hover:text-red-400 transition-colors rounded"
-                            title="Delete this custom Act folder (scenes stay safe in script)"
+                            className="hidden group-hover:inline-flex p-0.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error cursor-pointer"
+                            title="Delete folder"
+                            aria-label={`Delete ${folder.name}`}
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
                         )
                       )}
+                      <button
+                        type="button"
+                        onClick={() => toggleFolderCollapse(folder.id)}
+                        className="inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"
+                        title={isCollapsed ? 'Expand folder' : 'Collapse folder'}
+                        aria-label={isCollapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+                          {isCollapsed ? 'folder' : 'folder_open'}
+                        </span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Folder Scenes or Empty Drop Zone */}
                   {!isCollapsed && (
-                    <div className="pt-1 pl-1 space-y-1">
+                    <div className="flex flex-col gap-1">
                       {folderScenes.length === 0 ? (
-                        <div
-                          className={`w-full text-center text-[11px] font-mono py-3 px-2 rounded-lg border border-dashed transition-all ${
-                            isDropTarget
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-400 font-semibold'
-                              : 'bg-[#13151b] text-gray-500 border-[#242834]'
-                          }`}
+                        <button
+                          type="button"
+                          onClick={() => handleCreateSceneInFolder(folder.id)}
+                          className="px-2 py-1.5 rounded border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary text-left cursor-pointer"
                         >
-                          {isDropTarget ? (
-                            <span>Release to drop scene into {folder.name}</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleCreateSceneInFolder(folder.id)}
-                              className="text-amber-400/80 hover:text-amber-300 flex items-center justify-center gap-1.5 w-full"
-                            >
-                              <Plus className="w-3.5 h-3.5 text-amber-500" />
-                              <span>Drag scene here or click to create</span>
-                            </button>
-                          )}
-                        </div>
+                          + Add scene to {folder.name}
+                        </button>
                       ) : (
-                        folderScenes.map((scene) => (
-                          <SceneCardItem
-                            key={scene.id}
-                            scene={scene}
-                            isActive={activeSceneId === scene.id}
-                            isSelected={selectedSceneIds.includes(scene.id)}
-                            isDraggable={canManageScenes}
-                        canDelete={canManageScenes}
-                        onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
-                            isDragging={draggedSceneId === scene.id}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData('text/plain', String(scene.id));
-                              e.dataTransfer.effectAllowed = 'move';
-                              setDraggedSceneId(scene.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedSceneId(null);
-                              setDragOverFolderId(null);
-                            }}
-                            confirmingDelete={confirmingDeleteSceneId === scene.id}
-                            onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
-                            onCancelDelete={() => setConfirmingDeleteSceneId(null)}
-                            onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
-                            onToggleSelect={() => toggleSelectScene(scene.id)}
-                            onSelect={() => {
-                              setActiveSceneId(scene.id);
-                              onSelectScene(scene.id - 1);
-                            }}
-                          />
-                        ))
-                      )}
-
-                      {/* Drop cue banner when dragging over an act that already has scenes */}
-                      {isDropTarget && folderScenes.length > 0 && (
-                        <div className="py-1 px-2 rounded border border-dashed border-amber-500/80 bg-amber-500/15 text-center text-amber-300 text-[10px] font-mono animate-pulse">
-                          Drop to move scene into {folder.name}
-                        </div>
+                        folderScenes.map((scene) => {
+                          const takesCount = sceneTakes.filter((t) => t.sceneId === scene.id).length;
+                          return (
+                            <SceneCardItem
+                              key={scene.id}
+                              scene={scene}
+                              takesCount={takesCount}
+                              isActive={activeSceneId === scene.id}
+                              isSelected={selectedSceneIds.includes(scene.id)}
+                              isDraggable={canManageScenes}
+                              canDelete={canManageScenes}
+                              onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
+                              isDragging={draggedSceneId === scene.id}
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData('text/plain', String(scene.id));
+                                e.dataTransfer.effectAllowed = 'move';
+                                setDraggedSceneId(scene.id);
+                              }}
+                              onDragEnd={() => {
+                                setDraggedSceneId(null);
+                                setDragOverFolderId(null);
+                              }}
+                              confirmingDelete={confirmingDeleteSceneId === scene.id}
+                              onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
+                              onCancelDelete={() => setConfirmingDeleteSceneId(null)}
+                              onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
+                              onToggleSelect={() => toggleSelectScene(scene.id)}
+                              onSelect={() => {
+                                setActiveSceneId(scene.id);
+                                onSelectScene(scene.id - 1);
+                              }}
+                            />
+                          );
+                        })
                       )}
                     </div>
                   )}
                 </div>
               );
-            })
-          )}
+            })}
 
-            {/* Unassigned Category Drop Target in Acts View */}
-            {folders.length > 0 && (
-            <div 
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                if (dragOverFolderId !== 'unassigned') {
-                  setDragOverFolderId('unassigned');
-                }
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                  if (dragOverFolderId === 'unassigned') {
+            {/* Unassigned Scenes (if any remain outside custom folders) */}
+            {(scenesByFolder['unassigned']?.length || 0) > 0 && (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverFolderId !== 'unassigned') setDragOverFolderId('unassigned');
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node) && dragOverFolderId === 'unassigned') {
                     setDragOverFolderId(null);
                   }
-                }
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const sceneIdStr = e.dataTransfer.getData('text/plain');
-                const targetId = Number(sceneIdStr || draggedSceneId);
-                if (!isNaN(targetId) && targetId > 0) {
-                  handleMoveSceneToFolder(targetId, 'unassigned');
-                }
-                setDragOverFolderId(null);
-                setDraggedSceneId(null);
-              }}
-              className={`space-y-1 p-2 rounded-xl border transition-all duration-200 ${
-                dragOverFolderId === 'unassigned'
-                  ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/40'
-                  : 'bg-[#101216]/40 border-[#1b1d24]'
-              }`}
-            >
-              <div className="p-1 font-mono text-[11px] text-gray-400 font-semibold flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-gray-500" />
-                  <span>Unassigned Scenes ({scenesByFolder['unassigned']?.length || 0})</span>
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const sceneIdStr = e.dataTransfer.getData('text/plain');
+                  const targetId = Number(sceneIdStr || draggedSceneId);
+                  if (!isNaN(targetId) && targetId > 0) {
+                    handleMoveSceneToFolder(targetId, 'unassigned');
+                  }
+                  setDragOverFolderId(null);
+                  setDraggedSceneId(null);
+                }}
+                className="flex flex-col gap-1 pt-2"
+              >
+                <div className="px-2 py-1 flex items-center justify-between">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Other Scenes
+                  </span>
+                  <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 14 }} aria-hidden="true">
+                    folder
+                  </span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onSelectAct) {
-                        onSelectAct(selectedActId === 'unassigned' ? null : 'unassigned');
-                      }
-                    }}
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                      selectedActId === 'unassigned'
-                        ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
-                        : 'bg-[#181a22] hover:bg-[#232736] text-gray-400 hover:text-amber-300 border border-[#232733]'
-                    }`}
-                    title={selectedActId === 'unassigned' ? "Exit focused view" : "Focus unassigned scenes on main screen"}
-                  >
-                    {selectedActId === 'unassigned' ? 'Active' : 'Focus'}
-                  </button>
-                  <span className="text-[10px] text-gray-500 font-normal">Drop here to unassign</span>
-                </div>
+                {(scenesByFolder['unassigned'] || []).map((scene) => {
+                  const takesCount = sceneTakes.filter((t) => t.sceneId === scene.id).length;
+                  return (
+                    <SceneCardItem
+                      key={scene.id}
+                      scene={scene}
+                      takesCount={takesCount}
+                      isActive={activeSceneId === scene.id}
+                      isSelected={selectedSceneIds.includes(scene.id)}
+                      isDraggable={canManageScenes}
+                      canDelete={canManageScenes}
+                      onOpenTakes={onOpenTakes ? () => onOpenTakes(scene) : undefined}
+                      isDragging={draggedSceneId === scene.id}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', String(scene.id));
+                        e.dataTransfer.effectAllowed = 'move';
+                        setDraggedSceneId(scene.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedSceneId(null);
+                        setDragOverFolderId(null);
+                      }}
+                      confirmingDelete={confirmingDeleteSceneId === scene.id}
+                      onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
+                      onCancelDelete={() => setConfirmingDeleteSceneId(null)}
+                      onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
+                      onToggleSelect={() => toggleSelectScene(scene.id)}
+                      onSelect={() => {
+                        setActiveSceneId(scene.id);
+                        onSelectScene(scene.id - 1);
+                      }}
+                    />
+                  );
+                })}
               </div>
-
-              <div className="pl-1 space-y-1">
-                {(scenesByFolder['unassigned'] || []).map((scene) => (
-                  <SceneCardItem
-                    key={scene.id}
-                    scene={scene}
-                    isActive={activeSceneId === scene.id}
-                    isSelected={selectedSceneIds.includes(scene.id)}
-                    isDraggable={true}
-                    isDragging={draggedSceneId === scene.id}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/plain', String(scene.id));
-                      e.dataTransfer.effectAllowed = 'move';
-                      setDraggedSceneId(scene.id);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedSceneId(null);
-                      setDragOverFolderId(null);
-                    }}
-                    confirmingDelete={confirmingDeleteSceneId === scene.id}
-                    onRequestDelete={() => setConfirmingDeleteSceneId(scene.id)}
-                    onCancelDelete={() => setConfirmingDeleteSceneId(null)}
-                    onConfirmDelete={() => handleDeleteSceneConfirmed(scene.id)}
-                    onToggleSelect={() => toggleSelectScene(scene.id)}
-                    onSelect={() => {
-                      setActiveSceneId(scene.id);
-                      onSelectScene(scene.id - 1);
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
             )}
           </div>
         )}
-      </div>
+      </nav>
     </div>
   );
 };
 
 interface SceneCardItemProps {
   scene: SceneItem;
+  takesCount?: number;
   canDelete?: boolean;
   onOpenTakes?: () => void;
   isActive: boolean;
@@ -880,23 +738,23 @@ interface SceneCardItemProps {
 
 const SceneCardItem: React.FC<SceneCardItemProps> = ({
   scene,
+  takesCount = 0,
   isActive,
   isSelected,
   isDraggable = false,
   isDragging = false,
   onDragStart,
   onDragEnd,
-  confirmingDelete,
-  onRequestDelete,
-  onCancelDelete,
   onConfirmDelete,
   onToggleSelect,
   onSelect,
   canDelete = true,
   onOpenTakes,
 }) => {
-  const isInt = scene.setting === 'INT';
-  const isExt = scene.setting === 'EXT';
+  const rightMetric =
+    takesCount > 0
+      ? `${takesCount} ${takesCount === 1 ? 'take' : 'takes'}`
+      : formatSceneMetric(scene.eighths);
 
   return (
     <div
@@ -904,134 +762,85 @@ const SceneCardItem: React.FC<SceneCardItemProps> = ({
       draggable={isDraggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      className={`group relative flex items-start gap-2 p-2 rounded-xl border transition-all ${
+      role="button"
+      tabIndex={0}
+      aria-current={isActive ? 'page' : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded transition-colors ${
         isDraggable ? 'cursor-grab active:cursor-grabbing select-none' : 'cursor-pointer'
       } ${
         isDragging
-          ? 'opacity-30 border-amber-500 border-dashed bg-amber-500/5'
+          ? 'opacity-40 border border-dashed border-light-primary dark:border-dark-primary'
           : isActive
-          ? 'bg-[#181b23] border-amber-500/50 shadow-md shadow-black/40 ring-1 ring-amber-500/20'
-          : 'bg-[#111317] hover:bg-[#161820] border-[#1e222b] hover:border-[#2b303e]'
+          ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant'
+          : 'border border-transparent hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
       }`}
+      title={scene.slugline}
     >
-      {/* Drag Grip Handle (in Acts view) or Checkbox */}
-      <div className="flex items-center gap-1 shrink-0 pt-0.5">
-        {isDraggable && (
-          <GripVertical className="w-3.5 h-3.5 text-gray-600 group-hover:text-amber-400 transition-colors shrink-0" />
+      <div className="flex items-center gap-1.5 min-w-0">
+        {(isActive || scene.hasRevisions) && (
+          <span className="w-1.5 h-1.5 rounded-full bg-revision-blue shrink-0" aria-hidden="true" />
         )}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect();
-          }}
-          className="text-gray-500 hover:text-amber-400 transition-colors shrink-0"
-          title="Select scene for export"
+        <span
+          className={`truncate ${
+            isActive
+              ? 'font-title text-title-sm text-light-on-surface dark:text-dark-on-surface'
+              : 'font-body text-body-sm text-light-on-surface dark:text-dark-on-surface'
+          }`}
         >
-          {isSelected ? (
-            <CheckSquare className="w-3.5 h-3.5 text-amber-400" />
-          ) : (
-            <Square className="w-3.5 h-3.5" />
-          )}
-        </button>
+          {scene.id} · {scene.slugline}
+        </span>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1.5 mb-1">
-          <div className="flex items-center gap-1.5 truncate">
-            {/* Scene # Pill */}
-            <span className="font-mono text-xs font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/30 shrink-0">
-              #{scene.id}
-            </span>
-
-            {/* INT/EXT Badge */}
-            <span
-              className={`text-[9px] font-mono px-1.5 py-0.2 rounded border font-semibold uppercase shrink-0 ${
-                isInt
-                  ? 'bg-blue-500/10 text-blue-400 border-blue-500/30'
-                  : isExt
-                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                  : 'bg-purple-500/10 text-purple-400 border-purple-500/30'
-              }`}
-            >
-              {scene.setting}
-            </span>
-
-            {/* Slugline */}
-            <span className="font-mono text-xs text-gray-200 group-hover:text-amber-300 font-semibold truncate">
-              {scene.location || scene.slugline}
-            </span>
-          </div>
-
-          {/* Page Duration in Eighths */}
-          {scene.eighths && (
-            <span 
-              className="font-mono text-[10px] text-gray-400 bg-[#16181f] px-1.5 py-0.5 rounded border border-[#262a34] shrink-0 font-medium cursor-help" 
-              title={`Scene Length: ${scene.eighths} page(s) — Measured in 1/8th page increments (Hollywood Production Standard)`}
-            >
-              {scene.eighths} pgs
-            </span>
-          )}
-          {scene.hasRevisions && (
-            <span className="font-mono text-[9px] font-bold text-red-400 bg-red-500/15 border border-red-500/30 px-1.5 py-0.5 rounded shrink-0 flex items-center gap-0.5" title="Contains revised lines (*)">
-              <span>*</span>
-              <span>REV</span>
-            </span>
-          )}
-        </div>
-
-        {/* Action Snippet Preview */}
-        {scene.actionSnippet && (
-          <p className="text-[11px] text-gray-400 line-clamp-1 italic font-sans mb-1">
-            "{scene.actionSnippet}"
-          </p>
+      {/* Default metric (e.g., 0.6 or "2 takes"), swapping quietly for quick actions on hover */}
+      <div className="flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
+        {rightMetric && (
+          <span
+            className="group-hover:hidden font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums"
+            title={scene.eighths ? `Scene Length: ${scene.eighths} page(s)` : undefined}
+          >
+            {rightMetric}
+          </span>
         )}
-
-        {/* Characters Bar */}
-        {scene.characters.length > 0 && (
-          <div className="flex items-center gap-1 text-[10px] text-gray-400 overflow-hidden">
-            <Users className="w-3 h-3 text-gray-500 shrink-0" />
-            <div className="flex items-center gap-1 overflow-x-auto truncate">
-              {scene.characters.slice(0, 3).map((char) => (
-                <span
-                  key={char}
-                  className="px-1 py-0.2 rounded bg-[#181a22] border border-[#262a35] text-gray-300 font-mono text-[9px] shrink-0"
-                >
-                  {char}
-                </span>
-              ))}
-              {scene.characters.length > 3 && (
-                <span className="text-[9px] text-gray-500 font-mono">
-                  +{scene.characters.length - 3}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Right Controls: Scene Takes & Deletion */}
-      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-        {onOpenTakes && (
+        <div className={`${rightMetric ? 'hidden group-hover:flex' : 'opacity-0 group-hover:opacity-100 flex'} items-center gap-0.5`}>
           <button
             type="button"
-            onClick={onOpenTakes}
-            className="p-1 rounded text-gray-500 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
-            title="View & propose alternate scene takes"
+            onClick={onToggleSelect}
+            className="p-0.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary cursor-pointer"
+            title={isSelected ? 'Deselect scene' : 'Select scene for export'}
           >
-            <Film className="w-3.5 h-3.5" />
+            {isSelected ? (
+              <CheckSquare className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+            ) : (
+              <Square className="w-3.5 h-3.5" />
+            )}
           </button>
-        )}
-        {canDelete && (
-          <HoldButton
-            onHold={onConfirmDelete}
-            holdTime={1000}
-            title="Hold to Delete Scene"
-            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </HoldButton>
-        )}
+          {onOpenTakes && (
+            <button
+              type="button"
+              onClick={onOpenTakes}
+              className="p-0.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary cursor-pointer"
+              title="View & add scene takes"
+            >
+              <Film className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {canDelete && (
+            <HoldButton
+              onHold={onConfirmDelete}
+              holdTime={1000}
+              title="Hold to Delete Scene"
+              className="p-0.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </HoldButton>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -22,6 +22,32 @@ export function isDashboardLocation(pathname: string, search: string): boolean {
  * Resolves the initial workspace view on mount/reload, keeping users on the Project Dashboard
  * across browser refreshes unless they explicitly navigated to a document, invite, or password reset link.
  */
+export function hasExplicitEditorTarget(pathname: string, search: string): boolean {
+  const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(search || '');
+
+  const pathParts = cleanPath.split('/').filter(Boolean);
+  if (
+    pathParts.length >= 2 &&
+    (pathParts[0] === 'join' || pathParts[0] === 'doc' || pathParts[0] === 'docs')
+  ) {
+    return true;
+  }
+
+  return Boolean(
+    params.get('doc') ||
+    params.get('documentId') ||
+    params.get('id') ||
+    params.get('docId') ||
+    params.get('view') === 'editor'
+  );
+}
+
+/**
+ * Resolves the initial workspace view on mount/reload, keeping users on the Project Dashboard
+ * by default unless they explicitly navigated to a document, invite, or password reset link,
+ * or previously had the editor active.
+ */
 export function resolveInitialView(options: {
   pathname: string;
   search: string;
@@ -39,25 +65,11 @@ export function resolveInitialView(options: {
     return 'dashboard';
   }
 
-  const pathParts = cleanPath.split('/').filter(Boolean);
-  if (
-    pathParts.length >= 2 &&
-    (pathParts[0] === 'join' || pathParts[0] === 'doc' || pathParts[0] === 'docs')
-  ) {
+  if (hasExplicitEditorTarget(cleanPath, search)) {
     return 'editor';
   }
 
-  if (
-    params.get('doc') ||
-    params.get('documentId') ||
-    params.get('id') ||
-    params.get('docId') ||
-    params.get('view') === 'editor'
-  ) {
-    return 'editor';
-  }
-
-  return storedView === 'dashboard' ? 'dashboard' : 'editor';
+  return storedView === 'editor' ? 'editor' : 'dashboard';
 }
 
 /**
@@ -65,8 +77,13 @@ export function resolveInitialView(options: {
  */
 export function buildDashboardUrl(href: string): string {
   const url = new URL(href);
+  if (url.pathname === '/login') {
+    url.pathname = '/';
+  }
   url.searchParams.set('view', 'dashboard');
   url.searchParams.delete('doc');
+  url.searchParams.delete('resetToken');
+  url.searchParams.delete('token');
   return url.toString();
 }
 

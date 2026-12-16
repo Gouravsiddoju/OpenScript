@@ -1,20 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useBottomSheetSwipe, MobileSheetHandle } from './BottomSheetModal';
-import { 
-  X, 
-  LogIn, 
-  UserPlus, 
-  Mail, 
-  Lock, 
-  User, 
+import { useTheme } from '../hooks/useTheme';
+import { OpenScriptLogo } from './OpenScriptLogo';
+import { LoginFlowBackdrop } from './LoginFlowBackdrop';
+import {
+  X,
   AlertCircle,
   Loader2,
   CheckCircle2,
-  Clapperboard,
-  ArrowRight,
-  ArrowLeft,
-  KeyRound,
-  ShieldCheck
 } from 'lucide-react';
 import { UserProfileData, evaluatePasswordStrength } from './UserProfileModal';
 import {
@@ -112,7 +105,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [serverGoogleClientId, setServerGoogleClientId] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isEmailFocused, setIsEmailFocused] = useState(false);
+  const [isWritingAnim, setIsWritingAnim] = useState(false);
+  const [isClapSnapping, setIsClapSnapping] = useState(false);
+  const writingTimeoutRef = useRef<number | null>(null);
+  const backdropParallaxRef = useRef<HTMLDivElement | null>(null);
+  const { theme, toggleTheme } = useTheme();
   const pwStrength = evaluatePasswordStrength(password);
+
+  const triggerPenAnimation = () => {
+    setIsWritingAnim(true);
+    if (writingTimeoutRef.current) window.clearTimeout(writingTimeoutRef.current);
+    writingTimeoutRef.current = window.setTimeout(() => setIsWritingAnim(false), 900);
+  };
+
+  const triggerClapSnap = () => {
+    setIsClapSnapping(true);
+    window.setTimeout(() => setIsClapSnapping(false), 320);
+    triggerPenAnimation();
+  };
 
   // Fetch server public auth config (e.g. Google Client ID configured in Render / server environment)
   useEffect(() => {
@@ -423,476 +435,447 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!isOpen) return null;
 
+  const headingText =
+    mode === 'login'
+      ? 'Sign In to OpenScript'
+      : mode === 'register'
+      ? 'Create your studio'
+      : mode === 'forgot-password'
+      ? 'Reset your password'
+      : 'Set a new password';
+
+  const submitLabelText =
+    mode === 'login'
+      ? 'Sign in to Studio'
+      : mode === 'register'
+      ? 'Create Studio Account'
+      : mode === 'forgot-password'
+      ? 'Send reset link'
+      : 'Set New Password & Sign In';
+
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError(null);
+    setSuccessMessage(null);
+    triggerClapSnap();
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden select-none bg-[#07080a]"
+      className="fixed inset-0 z-50 flex flex-col justify-between bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface px-4 sm:px-6 py-4 sm:py-6 overflow-hidden select-none"
       onClick={!isCompulsory ? onClose : undefined}
     >
-      {/* 1. React Bits Ambient Aurora Gradients */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-32 -left-32 w-[650px] h-[650px] rounded-full bg-gradient-to-tr from-amber-500/35 via-orange-500/20 to-transparent blur-[100px] animate-aurora-1" />
-        <div className="absolute -bottom-40 -right-40 w-[700px] h-[700px] rounded-full bg-gradient-to-bl from-indigo-500/35 via-purple-600/30 to-pink-500/20 blur-[110px] animate-aurora-2" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full bg-cyan-500/20 blur-[90px] animate-aurora-3" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[550px] bg-gradient-to-b from-amber-400/12 via-amber-500/5 to-transparent blur-[60px] pointer-events-none" />
-      </div>
+      {/* Interactive Particle Flow Canvas */}
+      <LoginFlowBackdrop theme={theme} parallaxTargetRef={backdropParallaxRef} />
 
-      {/* Floating Cinema Particles */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-1/4 left-1/5 w-1.5 h-1.5 rounded-full bg-amber-400/50 blur-[0.5px] animate-float-gentle" />
-        <div className="absolute top-1/3 right-1/4 w-2 h-2 rounded-full bg-purple-400/40 blur-[0.5px] animate-float-gentle" style={{ animationDelay: '1.5s' }} />
-        <div className="absolute bottom-1/4 left-1/3 w-1.5 h-1.5 rounded-full bg-cyan-400/40 blur-[0.5px] animate-float-gentle" style={{ animationDelay: '3s' }} />
-        <div className="absolute bottom-1/3 right-1/5 w-1 h-1 rounded-full bg-amber-300/60 blur-[0.5px] animate-float-gentle" style={{ animationDelay: '4.5s' }} />
-      </div>
-
-      {/* 2. Studio Grid Matrix Overlay with Radial Vignette */}
-      <div 
-        className="absolute inset-0 bg-studio-grid opacity-60 pointer-events-none"
+      {/* Editorial Background Pictorial Layer: Clapperboard, Script Sheets & Fountain Pen */}
+      <div
+        ref={backdropParallaxRef}
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden text-light-on-surface dark:text-dark-on-surface opacity-30 md:opacity-25 transition-transform duration-300 ease-out"
         style={{
-          maskImage: 'radial-gradient(ellipse 70% 60% at 50% 50%, #000 40%, transparent 100%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 70% 60% at 50% 50%, #000 40%, transparent 100%)',
+          transform: 'translate3d(var(--flow-px, 0px), var(--flow-py, 0px), 0)',
         }}
-      />
+      >
+        {/* Top-Left: Director's Clapperboard */}
+        <svg
+          className="absolute -left-5 top-12 w-44 h-44 md:-left-4 md:top-20 md:w-72 md:h-72 -rotate-12 animate-studio-float"
+          viewBox="0 0 240 240"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <g
+            style={{
+              transformOrigin: '36px 74px',
+              transform: isClapSnapping ? 'rotate(0deg)' : isEmailFocused ? 'rotate(-4deg)' : 'rotate(-14deg)',
+              transition: 'transform 220ms cubic-bezier(0.2, 0, 0, 1)',
+            }}
+          >
+            <rect x="34" y="48" width="168" height="26" rx="3" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+            <polygon points="34,48 58,48 72,74 34,74" fill="currentColor" />
+            <polygon points="88,48 118,48 132,74 102,74" fill="currentColor" />
+            <polygon points="148,48 178,48 192,74 162,74" fill="currentColor" />
+          </g>
+          <rect x="34" y="74" width="168" height="118" rx="4" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <rect x="34" y="74" width="168" height="22" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <polygon points="34,96 58,96 72,74 34,74" fill="currentColor" />
+          <polygon points="88,96 118,96 132,74 102,74" fill="currentColor" />
+          <polygon points="148,96 178,96 192,74 162,74" fill="currentColor" />
+          <line x1="48" y1="120" x2="188" y2="120" />
+          <line x1="48" y1="144" x2="188" y2="144" />
+          <line x1="48" y1="168" x2="188" y2="168" />
+          <line x1="102" y1="120" x2="102" y2="168" />
+          <line x1="148" y1="120" x2="148" y2="168" />
+          <circle cx="44" cy="85" r="2.5" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <circle cx="52" cy="85" r="2.5" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+        </svg>
 
-      {/* 3. Subtle Floating Screenplay Artifacts */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden text-gray-500/10 font-screenplay select-none text-xs hidden md:block">
-        <div className="absolute top-12 left-16 tracking-widest animate-float-gentle">
-          FADE IN:
-        </div>
-        <div className="absolute top-16 right-20 tracking-wider">
-          INT. SCREENWRITER'S ROOM - NIGHT
-        </div>
-        <div className="absolute bottom-16 left-20 tracking-wider">
-          SCENE 1: THE SPARK
-        </div>
-        <div className="absolute bottom-12 right-24 tracking-widest animate-float-gentle" style={{ animationDelay: '2s' }}>
-          DISSOLVE TO: PRODUCTION DRAFT
-        </div>
+        {/* Bottom-Right: Script Pages & Fountain Pen */}
+        <svg
+          className="absolute -right-5 bottom-8 w-48 h-48 md:-right-4 md:bottom-12 md:w-80 md:h-80 rotate-6 animate-studio-float-reverse"
+          viewBox="0 0 260 260"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="58" y="34" width="136" height="176" rx="3" transform="rotate(4 126 122)" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <rect x="50" y="42" width="136" height="176" rx="3" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <circle cx="66" cy="70" r="4" fill="currentColor" />
+          <circle cx="66" cy="130" r="2" fill="currentColor" />
+          <circle cx="66" cy="190" r="4" fill="currentColor" />
+          <line x1="84" y1="72" x2="156" y2="72" strokeWidth="2.5" />
+          <line x1="84" y1="88" x2="168" y2="88" />
+          <line x1="84" y1="98" x2="160" y2="98" />
+          <line x1="110" y1="118" x2="142" y2="118" strokeWidth="2.5" />
+          <line x1="96" y1="130" x2="154" y2="130" />
+          <line x1="96" y1="140" x2="148" y2="140" />
+          <line x1="84" y1="162" x2="166" y2="162" />
+          <line x1="84" y1="172" x2="138" y2="172" />
+          <path
+            d="M84 188 Q 104 182, 118 188 T 154 186"
+            strokeWidth="2"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: 'left center',
+              transform: isWritingAnim ? 'scaleX(1)' : 'scaleX(0)',
+              opacity: isWritingAnim ? 1 : 0,
+              transition: 'transform 360ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out',
+            }}
+          />
+          <g
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: 'center',
+              transform: isWritingAnim ? 'translate(-44px, -20px) rotate(-20deg)' : 'translate(0px, 0px) rotate(-32deg)',
+              transition: 'transform 360ms cubic-bezier(0.2, 0, 0, 1)',
+            }}
+          >
+            <rect x="188" y="88" width="12" height="106" rx="2" fill="currentColor" />
+            <path d="M188 194 L194 214 L200 194 Z" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+            <line x1="194" y1="201" x2="194" y2="214" />
+            <circle cx="194" cy="200" r="1.5" fill="currentColor" />
+            <line x1="200" y1="94" x2="205" y2="94" />
+            <line x1="205" y1="94" x2="205" y2="132" />
+          </g>
+        </svg>
+
+        {/* Bottom-Left: Index Beat Card */}
+        <svg
+          className="hidden lg:block absolute left-14 bottom-16 w-48 h-36 -rotate-6 animate-studio-float"
+          viewBox="0 0 180 120"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="12" y="16" width="156" height="92" rx="4" className="fill-light-surface-container-lowest dark:fill-dark-surface-container-low" />
+          <line x1="12" y1="36" x2="168" y2="36" />
+          <line x1="24" y1="54" x2="152" y2="54" />
+          <line x1="24" y1="70" x2="152" y2="70" />
+          <line x1="24" y1="86" x2="120" y2="86" />
+        </svg>
       </div>
 
-      {/* 4. Spotlight Glow Card Container */}
-      <div 
-        ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        data-testid="responsive-bottom-sheet"
-        style={sheetStyle}
-        className="fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border-t sm:border-t-0 border-[#2b2f3a] bg-[#12141a] sm:bg-transparent animate-fadeIn transition-all duration-300"
+      {/* Minimal Top Utility Bar */}
+      <header
+        className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between gap-4"
         onClick={(e) => e.stopPropagation()}
-        {...sheetTouchHandlers}
       >
-        <div className="hidden sm:block absolute -inset-0.5 rounded-3xl bg-gradient-to-b from-amber-500/40 via-purple-500/20 to-transparent blur-sm opacity-80" />
+        <OpenScriptLogo />
 
-        <div className="relative w-full bg-[#12141a] sm:bg-[#0d0f15]/90 backdrop-blur-2xl sm:border sm:border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle studio theme"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change"
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+            {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+          </span>
+          <span>{theme === 'dark' ? 'Light studio' : 'Dark studio'}</span>
+        </button>
+      </header>
+
+      {/* Centered Auth Card (Slide-up bottom sheet on mobile < 640px) */}
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto flex items-end sm:items-center justify-center py-2 sm:py-6">
+        <div
+          ref={sheetRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="login-heading"
+          data-testid="responsive-bottom-sheet"
+          style={sheetStyle}
+          onClick={(e) => e.stopPropagation()}
+          {...sheetTouchHandlers}
+          className="fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t sm:border border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow p-6 sm:p-8 flex flex-col gap-5 pb-[max(env(safe-area-inset-bottom,16px),24px)] sm:pb-8"
+        >
           <MobileSheetHandle touchHandlers={!isCompulsory ? handleTouchHandlers : undefined} />
-          <div className="hidden sm:block absolute top-0 left-0 right-0 h-[1.5px] overflow-hidden">
-            <div className="w-1/2 h-full bg-gradient-to-r from-transparent via-amber-400 to-transparent animate-shimmer-sweep" />
-          </div>
 
-          {/* Header */}
-          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-white/5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center p-1.5 shadow-lg shadow-black/40 transform hover:scale-105 transition-transform">
-                <img src="/favicon.svg" alt="OpenScript" className="w-full h-full object-contain" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-white tracking-wide">
-                    OpenScript Studio
-                  </h2>
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm">
-                    SSN Pictures
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {mode === 'login' && 'Sign in to access production screenplays'}
-                  {mode === 'register' && 'Create your screenwriting account'}
-                  {mode === 'forgot-password' && 'Reset your account password'}
-                  {mode === 'reset-password' && 'Enter your new secure password'}
-                </p>
-              </div>
-            </div>
-
+          <header className="flex items-start justify-between gap-4">
+            <h1 id="login-heading" className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+              {headingText}
+            </h1>
             {!isCompulsory && (
               <button
                 type="button"
                 onClick={onClose}
-                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
                 title="Close"
+                aria-label="Close authentication modal"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
-          </div>
+          </header>
 
-          {/* Mode Switcher Pills (Only for Register / Login) */}
-          {(mode === 'register' || mode === 'login') && (
-            <div className="px-6 pt-4 pb-2">
-              <div className="grid grid-cols-2 p-1 bg-[#141720] rounded-2xl border border-white/5 relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setError(null);
-                    setSuccessMessage(null);
-                  }}
-                  className={`py-2 text-xs font-mono font-semibold rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                    mode === 'register'
-                      ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold'
-                      : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
-                  }`}
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Create Account</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('login');
-                    setError(null);
-                    setSuccessMessage(null);
-                  }}
-                  className={`py-2 text-xs font-mono font-semibold rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                    mode === 'login'
-                      ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold'
-                      : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
-                  }`}
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
-                </button>
+          {error && (
+            <div className="px-3 py-2.5 rounded bg-light-error-container dark:bg-dark-error-container border border-light-error/30 dark:border-dark-error/30 flex flex-col gap-2 font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
+              {error.toLowerCase().includes('already exists') && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="self-start px-3 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+                >
+                  Switch to Sign In →
+                </button>
+              )}
+              {(error.toLowerCase().includes('invited') || error.toLowerCase().includes('switch to "create')) && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className="self-start px-3 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+                >
+                  Activate Account &amp; Set Password →
+                </button>
+              )}
             </div>
           )}
 
-          {/* Form Body */}
-          <form onSubmit={handleSubmit} className="px-6 pb-6 pt-2 space-y-3.5">
-            {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex flex-col gap-2 text-xs text-red-300 font-mono animate-fadeIn">
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                  <span>{error}</span>
-                </div>
-                {error.toLowerCase().includes('already exists') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setError(null);
-                    }}
-                    className="self-start mt-1 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20"
-                  >
-                    <span>Switch to Sign In →</span>
-                  </button>
-                )}
-                {(error.toLowerCase().includes('invited') || error.toLowerCase().includes('switch to "create')) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('register');
-                      setError(null);
-                    }}
-                    className="self-start mt-1 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20"
-                  >
-                    <span>Activate Account & Set Password →</span>
-                  </button>
-                )}
-              </div>
-            )}
+          {successMessage && (
+            <div className="px-3 py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-success/40 flex items-start gap-2 font-body text-body-sm text-success">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{successMessage}</span>
+            </div>
+          )}
 
-            {successMessage && (
-              <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-start gap-2.5 text-xs text-emerald-300 font-mono animate-fadeIn">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{successMessage}</span>
-              </div>
-            )}
-
-            {/* FORGOT PASSWORD MODE */}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {mode === 'forgot-password' && (
               <>
-                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-200/90 font-mono leading-relaxed">
-                  Enter your registered account email. We will send you an encrypted single-use link valid for 60 minutes to reset your password.
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-gray-400">Your Account Email</label>
-                  <div className="relative group">
-                    <Mail className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="screenwriter@studio.com"
-                      className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
-                    />
-                  </div>
-                </div>
+                <p className="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Enter your account email and we will send a 60-minute single-use password reset link.
+                </p>
+                <label className="flex flex-col gap-1.5 w-full">
+                  <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    Email address
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onFocus={() => setIsEmailFocused(true)}
+                    onBlur={() => setIsEmailFocused(false)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      triggerPenAnimation();
+                    }}
+                    placeholder="elena@mercerfilm.org"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                  />
+                </label>
 
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 text-black font-bold text-xs shadow-lg shadow-amber-500/25 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container disabled:opacity-50 transition-colors duration-state-change"
                 >
                   {isLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Sending reset link...</span>
+                      <span>Sending reset link…</span>
                     </>
                   ) : (
-                    <>
-                      <KeyRound className="w-4 h-4" />
-                      <span>Send Password Reset Link</span>
-                    </>
+                    <span>{submitLabelText}</span>
                   )}
                 </button>
-
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setError(null);
-                      setSuccessMessage(null);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-amber-400 transition-colors cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Back to Sign In</span>
-                  </button>
-                </div>
               </>
             )}
 
-            {/* RESET PASSWORD MODE (VIA EMAIL TOKEN) */}
             {mode === 'reset-password' && (
               <>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-gray-400 flex items-center justify-between">
-                    <span>New Password</span>
-                    <span className="text-[10px] text-gray-500">8+ chars, letters & numbers</span>
-                  </label>
-                  <div className="relative group">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
+                <label className="flex flex-col gap-1.5 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                      New password
+                    </span>
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      8+ chars, letters &amp; numbers
+                    </span>
+                  </div>
+                  <div className="relative flex items-center">
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={8}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        triggerPenAnimation();
+                      }}
+                      placeholder="Enter new password"
+                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+                        {showPassword ? 'visibility_off' : 'visibility'}
+                      </span>
+                    </button>
                   </div>
+                </label>
 
-                  {/* Password Strength Meter */}
-                  {password.length > 0 && (
-                    <div className="pt-1.5 space-y-1.5 animate-fadeIn">
-                      <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="text-gray-500">Password Strength</span>
-                        <span className={`font-semibold ${
-                          pwStrength.score >= 3 ? 'text-emerald-400' : pwStrength.score === 2 ? 'text-amber-400' : 'text-red-400'
-                        }`}>
-                          {pwStrength.label}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full bg-[#1a1e28] rounded-full overflow-hidden flex gap-1">
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 1 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 2 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 3 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 4 ? pwStrength.color : 'bg-transparent'}`} />
-                      </div>
-                      <div className="flex flex-wrap gap-2 text-[10px] font-mono text-gray-400 pt-0.5">
-                        <span className={pwStrength.hasLength ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasLength ? '✓' : '○'} 8+ chars
-                        </span>
-                        <span className={pwStrength.hasLetter ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasLetter ? '✓' : '○'} Letters
-                        </span>
-                        <span className={pwStrength.hasNumber ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasNumber ? '✓' : '○'} Numbers
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-gray-400">Confirm New Password</label>
-                  <div className="relative group">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
-                    />
-                  </div>
-                </div>
+                <label className="flex flex-col gap-1.5 w-full">
+                  <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    Confirm password
+                  </span>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                  />
+                </label>
 
                 <button
                   type="submit"
                   disabled={isLoading || !pwStrength.isValid || password !== confirmPassword}
-                  className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-40 text-black font-bold text-xs shadow-lg shadow-amber-500/25 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container disabled:opacity-50 transition-colors duration-state-change"
                 >
                   {isLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Saving new password...</span>
+                      <span>Saving new password…</span>
                     </>
                   ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Set New Password & Sign In</span>
-                    </>
+                    <span>{submitLabelText}</span>
                   )}
                 </button>
-
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setError(null);
-                      setSuccessMessage(null);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-amber-400 transition-colors cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Back to Sign In</span>
-                  </button>
-                </div>
               </>
             )}
 
-            {/* REGISTER & LOGIN MODES */}
-            {(mode === 'register' || mode === 'login') && (
+            {(mode === 'login' || mode === 'register') && (
               <>
-                {/* Google OAuth 2.0 SSO Button */}
-                <div className="space-y-3 pb-1">
-                  <button
-                    type="button"
-                    data-testid="google-sso-button"
-                    onClick={handleGoogleSignIn}
-                    disabled={isLoading || isGoogleLoading}
-                    className="w-full py-2.5 px-4 bg-[#1a1d26] hover:bg-[#222634] active:bg-[#151720] border border-white/10 hover:border-white/20 rounded-xl text-white font-mono text-xs font-semibold flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed group"
-                  >
-                    {isGoogleLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                    ) : (
-                      <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                      </svg>
-                    )}
-                    <span>Continue with Google</span>
-                  </button>
-
-                  <div className="relative flex items-center justify-center my-2">
-                    <div className="border-t border-white/10 w-full" />
-                    <span className="bg-[#10121a] px-2.5 text-[10px] font-mono tracking-wider text-gray-500 uppercase shrink-0">
-                      OR CONTINUE WITH EMAIL
-                    </span>
-                  </div>
-                </div>
-
                 {mode === 'register' && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-mono text-gray-400 flex items-center justify-between">
-                      <span>Display Name / Screenwriter</span>
-                      <span className="text-[10px] text-gray-600">Visible on scripts</span>
-                    </label>
-                    <div className="relative group">
-                      <User className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
-                      <input
-                        type="text"
-                        required
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g. Alex Morgan"
-                        className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
-                      />
-                    </div>
-                  </div>
+                  <label className="flex flex-col gap-1.5 w-full">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                      Display name
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => {
+                        setDisplayName(e.target.value);
+                        triggerPenAnimation();
+                      }}
+                      placeholder="Elena Mercer"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    />
+                  </label>
                 )}
 
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-gray-400">Email Address</label>
-                  <div className="relative group">
-                    <Mail className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="screenwriter@studio.com"
-                      className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
-                    />
-                  </div>
-                </div>
+                <label className="flex flex-col gap-1.5 w-full">
+                  <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    Email address
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onFocus={() => setIsEmailFocused(true)}
+                    onBlur={() => setIsEmailFocused(false)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      triggerPenAnimation();
+                    }}
+                    placeholder="elena@mercerfilm.org"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                  />
+                </label>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-mono text-gray-400">Password</label>
+                <div className="flex flex-col gap-1.5 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="auth-password-input" className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                      Password
+                    </label>
                     {mode === 'login' && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setMode('forgot-password');
-                          setError(null);
-                          setSuccessMessage(null);
-                        }}
-                        className="text-[11px] font-mono text-amber-400/90 hover:text-amber-300 hover:underline transition-colors cursor-pointer"
+                        onClick={() => switchMode('forgot-password')}
+                        className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
                       >
                         Forgot password?
                       </button>
                     )}
                   </div>
-                  <div className="relative group">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-gray-500 group-focus-within:text-amber-400 transition-colors" />
+                  <div className="relative flex items-center">
                     <input
-                      type="password"
+                      id="auth-password-input"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={mode === 'register' ? 8 : 6}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-[#13161f]/90 border border-white/10 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-gray-100 placeholder-gray-600 focus:outline-none transition-all"
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        triggerPenAnimation();
+                      }}
+                      placeholder="Enter your password"
+                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute right-2 inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+                        {showPassword ? 'visibility_off' : 'visibility'}
+                      </span>
+                    </button>
                   </div>
 
-                  {/* Register Password Strength Meter */}
                   {mode === 'register' && password.length > 0 && (
-                    <div className="pt-1.5 space-y-1.5 animate-fadeIn">
-                      <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="text-gray-500">Security Strength</span>
-                        <span className={`font-semibold ${
-                          pwStrength.score >= 3 ? 'text-emerald-400' : pwStrength.score === 2 ? 'text-amber-400' : 'text-red-400'
-                        }`}>
+                    <div className="pt-1 flex flex-col gap-1">
+                      <div className="flex items-center justify-between font-label text-label-sm">
+                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Strength
+                        </span>
+                        <span className={pwStrength.score >= 3 ? 'text-success' : 'text-warning'}>
                           {pwStrength.label}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full bg-[#1a1e28] rounded-full overflow-hidden flex gap-1">
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 1 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 2 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 3 ? pwStrength.color : 'bg-transparent'}`} />
-                        <div className={`h-full flex-1 transition-all rounded-full ${pwStrength.score >= 4 ? pwStrength.color : 'bg-transparent'}`} />
-                      </div>
-                      <div className="flex flex-wrap gap-2 text-[10px] font-mono text-gray-400 pt-0.5">
-                        <span className={pwStrength.hasLength ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasLength ? '✓' : '○'} 8+ chars
-                        </span>
-                        <span className={pwStrength.hasLetter ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasLetter ? '✓' : '○'} Letters
-                        </span>
-                        <span className={pwStrength.hasNumber ? 'text-emerald-400' : 'text-gray-600'}>
-                          {pwStrength.hasNumber ? '✓' : '○'} Numbers
-                        </span>
+                      <div className="h-1 w-full bg-light-surface-container-high dark:bg-dark-surface-container-highest rounded-full overflow-hidden flex gap-1">
+                        <div className={`h-full flex-1 rounded-full ${pwStrength.score >= 1 ? pwStrength.color : 'bg-transparent'}`} />
+                        <div className={`h-full flex-1 rounded-full ${pwStrength.score >= 2 ? pwStrength.color : 'bg-transparent'}`} />
+                        <div className={`h-full flex-1 rounded-full ${pwStrength.score >= 3 ? pwStrength.color : 'bg-transparent'}`} />
+                        <div className={`h-full flex-1 rounded-full ${pwStrength.score >= 4 ? pwStrength.color : 'bg-transparent'}`} />
                       </div>
                     </div>
                   )}
@@ -901,26 +884,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={isLoading || (mode === 'register' && !pwStrength.isValid)}
-                  className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 text-black font-bold text-xs shadow-lg shadow-amber-500/25 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container disabled:opacity-50 transition-colors duration-state-change"
                 >
                   {isLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Setting up your studio...</span>
-                    </>
-                  ) : mode === 'register' ? (
-                    <>
-                      <UserPlus className="w-4 h-4" />
-                      <span>Create Production Account</span>
-                      <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                      <span>Opening studio…</span>
                     </>
                   ) : (
-                    <>
-                      <LogIn className="w-4 h-4" />
-                      <span>Sign In to OpenScript</span>
-                      <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                    </>
+                    <span>{submitLabelText}</span>
                   )}
+                </button>
+
+                <div className="flex items-center gap-3 my-0.5">
+                  <div className="flex-1 border-t border-light-outline-variant dark:border-dark-outline-variant" />
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    or
+                  </span>
+                  <div className="flex-1 border-t border-light-outline-variant dark:border-dark-outline-variant" />
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="google-sso-button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isLoading || isGoogleLoading}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-50 transition-colors duration-state-change"
+                >
+                  {isGoogleLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                  )}
+                  <span>Continue with Google</span>
                 </button>
 
                 {localDemoMode && (
@@ -929,17 +930,66 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     data-testid="local-demo-auth-button"
                     onClick={handleLocalDemoSignIn}
                     disabled={isLoading || isGoogleLoading}
-                    className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                    className="w-full min-h-[44px] px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors disabled:opacity-50"
                   >
                     Continue in Local Demo Mode
                   </button>
                 )}
               </>
             )}
-
           </form>
+
+          <footer className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center gap-1.5">
+            {mode === 'login' ? (
+              <>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  New to OpenScript Studio?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                >
+                  Create account
+                </button>
+              </>
+            ) : mode === 'register' ? (
+              <>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Already have an account?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                >
+                  Sign in
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Remembered your password?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                >
+                  Back to sign in
+                </button>
+              </>
+            )}
+          </footer>
         </div>
-      </div>
+      </main>
+
+      {/* Quiet Studio Footer */}
+      <footer className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-center gap-6 py-2">
+        <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Offline-ready PWA · Fountain &amp; FDX
+        </span>
+      </footer>
     </div>
   );
 };

@@ -60,17 +60,17 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       {/* Comments Toggle Button */}
       <button
         onClick={onToggleNotesPanel}
-        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono border transition-all ${
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-mono border transition-all cursor-pointer ${
           isNotesPanelOpen
-            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
-            : 'bg-[#181a1f] hover:bg-[#22252c] text-gray-400 hover:text-white border-[#2b2e36]'
+            ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary border-light-primary/40 dark:border-dark-primary/40 shadow-sm'
+            : 'bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant'
         }`}
         title="Toggle Comments & Production Feedback (Alt+N)"
       >
-        <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <MessageSquare className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" />
         <span className="hidden xl:inline">Comments</span>
         {unresolvedNotesCount > 0 && (
-          <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-bold text-[10px] leading-tight shrink-0">
+          <span className="px-1.5 py-0.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-bold text-[10px] leading-none shrink-0">
             {unresolvedNotesCount}
           </span>
         )}
@@ -79,22 +79,22 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       {/* Team / Share Button */}
       <button
         onClick={onOpenShareModal}
-        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#181a1f] hover:bg-[#22252c] text-xs font-mono text-gray-300 hover:text-white border border-[#2b2e36] transition-colors shrink-0"
+        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container text-xs font-mono text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant transition-colors shrink-0 cursor-pointer"
         title="Share screenplay & manage co-writers"
       >
-        <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <Users className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" />
         <span className="hidden lg:inline">Share</span>
       </button>
 
       {/* Role Pill */}
       {currentUserRole === 'reader' && (
-        <span className="flex items-center gap-1 px-2 py-1 rounded bg-red-500/10 text-red-400 border border-red-500/30 text-[11px] font-mono">
+        <span className="flex items-center gap-1 px-2 py-1 rounded bg-red-500/10 text-red-500 border border-red-500/30 text-[11px] font-mono">
           <Eye className="w-3 h-3" />
           <span className="hidden lg:inline">Read Only</span>
         </span>
       )}
       {(currentUserRole === 'guest' || currentUserRole === 'commenter') && (
-        <span className="flex items-center gap-1 px-2 py-1 rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 text-[11px] font-mono">
+        <span className="flex items-center gap-1 px-2 py-1 rounded bg-light-secondary-container dark:bg-dark-secondary-container text-light-secondary dark:text-dark-secondary border border-light-secondary/25 dark:border-dark-secondary/25 text-[11px] font-mono">
           <MessageSquare className="w-3 h-3" />
           <span className="hidden lg:inline">Guest (Commenter)</span>
         </span>
@@ -104,20 +104,20 @@ export const CollaborationBar: React.FC<CollaborationBarProps> = ({
       <button
         type="button"
         onClick={onOpenProfileModal}
-        className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-[#171a22] hover:bg-[#20242f] border border-[#272b38] hover:border-amber-500/50 transition-all text-left group shadow-sm"
+        className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container hover:border-light-primary/50 dark:hover:border-dark-primary/50 border border-light-outline-variant dark:border-dark-outline-variant transition-all text-left group shadow-sm cursor-pointer"
         title="Click to view basic info & profile settings"
       >
         <span
-          className="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold text-white shadow-sm ring-1 ring-black/40 group-hover:scale-105 transition-transform"
-          style={{ backgroundColor: currentUser?.color || '#f59e0b' }}
+          className="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold text-white shadow-sm group-hover:scale-105 transition-transform"
+          style={{ backgroundColor: currentUser?.color || '#0B57D0' }}
         >
           {currentUser?.displayName?.charAt(0).toUpperCase() || 'S'}
         </span>
         <div className="flex flex-col leading-tight hidden 2xl:flex">
-          <span className="text-xs font-semibold text-gray-200 group-hover:text-amber-300 transition-colors truncate max-w-[120px]">
+          <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface group-hover:text-light-primary dark:group-hover:text-dark-primary transition-colors truncate max-w-[120px]">
             {currentUser?.displayName || 'Screenwriter'}
           </span>
-          <span className="text-[9px] font-mono text-gray-500 capitalize">
+          <span className="text-[9px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
             {currentUser?.role || currentUserRole}
           </span>
         </div>

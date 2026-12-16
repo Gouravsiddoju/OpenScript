@@ -78,70 +78,82 @@ export const WritersRoom: React.FC<WritersRoomProps> = ({
   const canEdit = canEditScreenplay(currentUserRole);
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-6 space-y-6 font-sans">
+    <div className="w-full max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 font-sans animate-fadeIn">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#23262f] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-light-outline-variant dark:border-dark-outline-variant pb-4">
         <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <BookOpen className="w-5 h-5 text-amber-400" />
-            Writer&apos;s Room &amp; Story Bible
+          <h2 className="text-headline-lg font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-2.5">
+            <BookOpen className="w-5 h-5 text-light-primary dark:text-dark-primary" />
+            <span>Writer&apos;s Room &amp; Story Bible</span>
           </h2>
-          <p className="text-xs text-gray-400 font-mono mt-1">
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
             Develop your logline, characters, world lore, treatment outline, and scratchpad cuts alongside your screenplay.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {!canEdit && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#16181f] border border-[#2b2f3c] text-[11px] font-mono text-gray-400">
-              <Lock className="w-3 h-3 text-amber-400" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px] font-mono text-warning">
+              <Lock className="w-3 h-3" />
               Read-only ({currentUserRole})
             </span>
           )}
           <button
             type="button"
-            onClick={() => exportStoryBiblePdf(projectTitle, data)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-mono font-bold transition-colors"
+            onClick={() => exportStoryBibleTextFile(projectTitle, data)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface dark:text-dark-on-surface transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            Export PDF
+            <span>Export Text (.txt)</span>
           </button>
           <button
             type="button"
-            onClick={() => exportStoryBibleTextFile(projectTitle, data)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131519] hover:bg-[#1a1d24] border border-[#262933] text-xs font-mono text-gray-200 transition-colors"
+            onClick={() => exportStoryBiblePdf(projectTitle, data)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold transition-opacity shadow-sm cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            Export Text (.txt)
+            <span>Export PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Stitch Underline Tabs */}
+      <div className="flex items-center gap-1 sm:gap-2 border-b border-light-outline-variant dark:border-dark-outline-variant overflow-x-auto scrollbar-none">
         {TABS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
+          const badgeCount =
+            id === 'characters'
+              ? data.characters.length
+              : id === 'locations'
+              ? data.locations.length
+              : id === 'scratchpad'
+              ? data.scratchpad.length
+              : id === 'treatment'
+              ? data.treatment.beats.length
+              : 0;
           return (
             <button
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all border ${
+              className={`relative flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 -mb-[1px] ${
                 isActive
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm'
-                  : 'bg-[#131519] text-gray-400 hover:text-white border-[#23262f]'
+                  ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
+                  : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{label}</span>
-              {id === 'characters' && data.characters.length > 0 && (
-                <span className="text-[10px] font-mono opacity-75">({data.characters.length})</span>
-              )}
-              {id === 'locations' && data.locations.length > 0 && (
-                <span className="text-[10px] font-mono opacity-75">({data.locations.length})</span>
-              )}
-              {id === 'scratchpad' && data.scratchpad.length > 0 && (
-                <span className="text-[10px] font-mono opacity-75">({data.scratchpad.length})</span>
+              {badgeCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono leading-none ${
+                    isActive
+                      ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary font-semibold'
+                      : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {badgeCount}
+                </span>
               )}
             </button>
           );
