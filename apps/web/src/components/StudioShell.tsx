@@ -26,6 +26,7 @@ interface StudioHeaderProps {
   currentUser?: UserProfileData | null;
   onSelectPeerProfile?: (peer: LivePresence) => void;
   onOpenShareModal: () => void;
+  onOpenRevisionsDrawer?: () => void;
   onOpenExportModal: () => void;
   onSaveToLocalDisk: () => void;
   onOpenImportModal: () => void;
@@ -80,6 +81,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   currentUser,
   onSelectPeerProfile,
   onOpenShareModal,
+  onOpenRevisionsDrawer,
   onOpenExportModal,
   onSaveToLocalDisk,
   onOpenImportModal,
@@ -264,6 +266,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         {/* Right: Collaborators + Share, Export Split Menu, Mobile Tools, User Menu */}
         <div className="flex items-center gap-2 relative shrink-0">
+          {/* Scene Revisions (Takes) Trigger */}
+          {onOpenRevisionsDrawer && (
+            <button
+              type="button"
+              data-testid="header-takes-button"
+              onClick={onOpenRevisionsDrawer}
+              title="Scene Revisions (Takes) & Rollback"
+              className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+                call_split
+              </span>
+              <span className="hidden md:inline">Takes</span>
+            </button>
+          )}
+
           {/* Collaborator Avatars + Share Pill */}
           {presencePeers.length > 0 ? (
             <div className="hidden sm:inline-flex items-center justify-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
@@ -594,6 +612,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 visible={showRevisionMarks}
                 onChange={onToggleShowRevisionMarks}
               />
+              {onOpenRevisionsDrawer && (
+                <button
+                  type="button"
+                  data-testid="mobile-takes-button"
+                  onClick={() => {
+                    setIsMobileSheetOpen(false);
+                    onOpenRevisionsDrawer();
+                  }}
+                  className="min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+                    call_split
+                  </span>
+                  <span>Takes</span>
+                </button>
+              )}
             </div>
 
             {allScriptCharacters.length > 0 && (
