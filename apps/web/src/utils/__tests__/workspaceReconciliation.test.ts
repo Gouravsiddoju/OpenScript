@@ -11,6 +11,8 @@ import {
 import {
   listProjects,
   reconcileAuthenticatedProjects,
+  removeProjectFromLocalCache,
+  isProjectDeleted,
   clearSessionWorkspaceCache,
   ScreenplayProject,
 } from '../projectStore';
@@ -271,6 +273,51 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       const projects = listProjects();
       expect(projects).toEqual([]);
       expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
+    });
+
+    it('purges previously server-synced projects that were deleted from the server', () => {
+      const userId = 'user-123';
+      const deletedServerProj: ScreenplayProject = {
+        ...createDefaultStartingProject(),
+        id: 'deleted-server-proj',
+        title: 'Deleted On Server',
+        syncedToServer: true,
+      };
+      const offlineLocalProj: ScreenplayProject = {
+        ...createDefaultStartingProject(),
+        id: 'offline-local-proj',
+        title: 'Offline Draft',
+      };
+      localStorage.setItem('openscript_workspace_user_id', userId);
+      localStorage.setItem('openscript_studio_projects', JSON.stringify([deletedServerProj, offlineLocalProj]));
+
+      const reconciled = reconcileAuthenticatedProjects(userId, []);
+      expect(reconciled.map((p) => p.id)).toEqual(['offline-local-proj']);
+    });
+
+    it('removes DB-synced projects from localStorage on reconcile and removeProjectFromLocalCache does not tombstone', () => {
+      const userId = 'user-123';
+      const syncedProj: ScreenplayProject = {
+        ...createDefaultStartingProject(),
+        id: 'proj-db-1',
+        title: 'DB Project',
+      };
+      localStorage.setItem('openscript_workspace_user_id', userId);
+      localStorage.setItem('openscript_studio_projects', JSON.stringify([syncedProj]));
+      localStorage.setItem('openscript_draft_fountain_proj-db-1', 'INT. LAB - DAY');
+
+      const reconciled = reconcileAuthenticatedProjects(userId, [
+        { id: 'proj-db-1', name: 'DB Project', description: 'Desc', createdAt: '2024-01-01', updatedAt: '2024-01-02' },
+      ]);
+      expect(reconciled).toHaveLength(1);
+      // DB-synced project must NOT remain in localStorage cache
+      expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
+
+      localStorage.setItem('openscript_studio_projects', JSON.stringify([syncedProj]));
+      removeProjectFromLocalCache('proj-db-1');
+      expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
+      expect(localStorage.getItem('openscript_draft_fountain_proj-db-1')).toBeNull();
+      expect(isProjectDeleted('proj-db-1')).toBe(false);
     });
   });
 });

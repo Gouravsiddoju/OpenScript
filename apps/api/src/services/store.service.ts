@@ -620,31 +620,11 @@ export class ResilientStore {
       : contentJson;
     if (isDbActive()) {
       try {
-        // 1. Ensure parent project row exists in PostgreSQL to guarantee foreign key integrity
+        // 1. Verify parent project exists in PostgreSQL (never resurrect a deleted project on autosave)
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
           const proj = await db.query.projects.findFirst({ where: eq(projects.id, projectId) });
           if (!proj) {
-            if (!resolvedOwnerId) {
-              throw new Error(`Cannot auto-create missing parent project ${projectId} without an authenticated ownerId`);
-            }
-            const projName = title || 'Untitled Screenplay';
-            const projDesc = `Screenplay: ${title || 'Untitled'}`;
-            await db.insert(projects).values({
-              id: projectId,
-              name: projName,
-              ownerId: resolvedOwnerId,
-              description: projDesc,
-              createdAt: now,
-              updatedAt: now,
-            }).onConflictDoNothing();
-            memStore.projects.set(projectId, {
-              id: projectId,
-              name: projName,
-              description: projDesc,
-              ownerId: resolvedOwnerId,
-              createdAt: now,
-              updatedAt: now,
-            });
+            return { doc: null, newRevisionNumber: revisionNumber, isConflict: false, projectNotFound: true };
           }
         }
 
@@ -718,23 +698,13 @@ export class ResilientStore {
       }
     }
 
-    // Memory store fallback
+    // Memory store fallback: never auto-create missing/deleted projects on document save
     if (
       projectId &&
       projectId !== '00000000-0000-0000-0000-000000000000' &&
       !memStore.projects.has(projectId)
     ) {
-      if (!resolvedOwnerId) {
-        throw new Error(`Cannot auto-create missing parent project ${projectId} without an authenticated ownerId`);
-      }
-      memStore.projects.set(projectId, {
-        id: projectId,
-        name: title || 'Untitled Screenplay',
-        description: `Screenplay: ${title || 'Untitled'}`,
-        ownerId: resolvedOwnerId,
-        createdAt: now,
-        updatedAt: now,
-      });
+      return { doc: null, newRevisionNumber: revisionNumber, isConflict: false, projectNotFound: true };
     }
     const existing = memStore.documents.get(id);
     if (!existing) {

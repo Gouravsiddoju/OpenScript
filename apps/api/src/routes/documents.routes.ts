@@ -127,6 +127,12 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       request.user?.id
     );
 
+    if ((saveResult as any).projectNotFound) {
+      return reply.status(404).send({
+        error: 'Project not found or was deleted',
+      });
+    }
+
     if (saveResult.isConflict) {
       return reply.status(409).send({
         error: 'Conflict: Document was modified by another session or tab',

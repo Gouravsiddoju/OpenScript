@@ -24,6 +24,7 @@ export interface ScreenplayProject {
   sceneTakes?: any[];
   notes?: any[];
   metadata?: Record<string, any>;
+  syncedToServer?: boolean;
 }
 
 const STORAGE_PROJECTS_KEY = 'openscript_studio_projects';
@@ -444,7 +445,7 @@ export function reconcileAuthenticatedProjects(
   }
 
   const cachedById = new Map(cachedProjects.map((project) => [project.id, project]));
-  const reconciled = serverProjects
+  const reconciled: ScreenplayProject[] = serverProjects
     .filter((project) => project.id && project.id !== '00000000-0000-0000-0000-000000000000')
     .map((project) => {
       const cached = cachedById.get(project.id);
@@ -461,18 +462,56 @@ export function reconcileAuthenticatedProjects(
         wordCount: cached?.wordCount || 0,
         createdAt: project.createdAt || cached?.createdAt || new Date().toISOString(),
         updatedAt: project.updatedAt || cached?.updatedAt || new Date().toISOString(),
+        syncedToServer: true,
         ...(cached?.metadata ? { metadata: cached.metadata } : {}),
       };
     });
 
   if (belongsToSameUser) {
-    reconciled.push(...cachedProjects.filter((project) => !serverIds.has(project.id)));
+    const unsyncedOffline = cachedProjects.filter(
+      (project) => !serverIds.has(project.id) && !project.syncedToServer
+    );
+    if (unsyncedOffline.length > 0) {
+      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(unsyncedOffline));
+    } else {
+      localStorage.removeItem(STORAGE_PROJECTS_KEY);
+    }
+    reconciled.push(...unsyncedOffline);
+  } else {
+    localStorage.removeItem(STORAGE_PROJECTS_KEY);
   }
 
-  localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(reconciled));
   localStorage.setItem(STORAGE_WORKSPACE_USER_ID_KEY, userId);
   clearActiveWorkspaceSelection();
   return reconciled;
+}
+
+/**
+ * Removes a project and its document-scoped draft keys from localStorage once it is
+ * safely persisted in PostgreSQL, without adding a deletion tombstone.
+ */
+export function removeProjectFromLocalCache(id: string): void {
+  if (!id) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_PROJECTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const remaining = parsed.filter((p: any) => p?.id !== id);
+        if (remaining.length > 0) {
+          localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(remaining));
+        } else {
+          localStorage.removeItem(STORAGE_PROJECTS_KEY);
+        }
+      }
+    }
+  } catch {}
+  for (const prefix of SESSION_DOC_KEY_PREFIXES) {
+    if (prefix === 'openscript_rev_' || prefix === 'openscript_loaded_doc_') continue;
+    try {
+      localStorage.removeItem(`${prefix}${id}`);
+    } catch {}
+  }
 }
 
 const SESSION_DOC_KEY_PREFIXES = [

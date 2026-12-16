@@ -5,6 +5,7 @@ import {
   listProjects,
   deleteProject,
   createProject,
+  removeProjectFromLocalCache,
   isProjectDeleted,
   reconcileAuthenticatedProjects,
 } from '../utils/projectStore';
@@ -88,7 +89,14 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   useEffect(() => {
     refreshProjects();
 
-    const handleReconciled = () => refreshProjects();
+    const handleReconciled = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ projects?: ScreenplayProject[] }>)?.detail;
+      if (detail?.projects && Array.isArray(detail.projects)) {
+        setProjects(detail.projects);
+      } else {
+        refreshProjects();
+      }
+    };
     window.addEventListener('openscript:projects-reconciled', handleReconciled);
 
     const token = localStorage.getItem('openscript_auth_token');
@@ -113,8 +121,31 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             (currentUser.id && currentUser.id !== 'default-owner' ? currentUser.id : '') ||
             localStorage.getItem('openscript_session_user_id') ||
             '';
-          reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
-          refreshProjects();
+          const reconciled = reconcileAuthenticatedProjects(sessionUserId, validServerProjects);
+          setProjects(reconciled);
+
+          // Sync any offline-created local projects up to the server, then remove them from local cache
+          const unsynced = reconciled.filter((p) => !p.syncedToServer && !isProjectDeleted(p.id));
+          if (unsynced.length > 0) {
+            Promise.all(
+              unsynced.map(async (localProj) => {
+                try {
+                  await provisionProjectAndDocumentOnServer(
+                    localProj,
+                    token,
+                    localProj.author || 'Screenplay Project'
+                  );
+                  removeProjectFromLocalCache(localProj.id);
+                  return { ...localProj, syncedToServer: true };
+                } catch {
+                  return localProj;
+                }
+              })
+            ).then((updatedUnsynced) => {
+              const serverOnly = reconciled.filter((p) => p.syncedToServer);
+              setProjects([...serverOnly, ...updatedUnsynced]);
+            });
+          }
         }
       })
       .catch(() => {});
@@ -174,6 +205,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           `Screenplay by ${author} (${selectedTemplate})`,
           controller?.signal
         );
+        removeProjectFromLocalCache(created.id);
       } catch (err) {
         console.warn('Server project/document registration skipped/offline:', err);
       } finally {
