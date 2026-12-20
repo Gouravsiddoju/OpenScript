@@ -59,7 +59,9 @@ import * as Y from 'yjs';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
+import { UpgradeModal } from './components/UpgradeModal';
 import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
+import { canCreateCheckpoint, canExportPdf, canExportFdx, canInviteCowriter, hasAiQuotaRemaining, planLabel } from './utils/entitlements';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
 import {
@@ -472,6 +474,16 @@ export default function App() {
 
   // User Profile & Authentication state
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState<'project' | 'pdf' | 'fdx' | 'checkpoint' | 'cowriter' | 'ai'>('project');
+  const [aiCreditsUsed, setAiCreditsUsed] = useState<number>(() => {
+    try {
+      const stored = localStorage.getItem('openscript_ai_credits_used');
+      return stored ? parseInt(stored, 10) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
   const [authResetToken, setAuthResetToken] = useState<string | null>(null);
@@ -3010,6 +3022,12 @@ export default function App() {
   };
 
   const handleInviteCollaborator = async (email: string, role: CollaboratorRole) => {
+    const planTier = currentUser?.planTier || 'free';
+    if (role === 'co-writer' && !canInviteCowriter(planTier)) {
+      setUpgradeFeature('cowriter');
+      setIsUpgradeModalOpen(true);
+      return;
+    }
     try {
       const res = await fetch(`/api/v1/projects/${documentId}/collaborators`, {
         method: 'POST',
@@ -3462,7 +3480,28 @@ export default function App() {
     window.print();
   };
 
+  const handleOpenExport = () => {
+    const planTier = currentUser?.planTier || 'free';
+    if (!canExportPdf(planTier) || !canExportFdx(planTier)) {
+      setUpgradeFeature('pdf');
+      setIsUpgradeModalOpen(true);
+      return;
+    }
+    setIsExportModalOpen(true);
+  };
+
   const handleSaveCheckpoint = async () => {
+    const planTier = currentUser?.planTier || 'free';
+    if (!canCreateCheckpoint(planTier)) {
+      setUpgradeFeature('checkpoint');
+      setIsUpgradeModalOpen(true);
+      return;
+    }
+    if (!hasAiQuotaRemaining(planTier, aiCreditsUsed, currentUser?.bonusAiCredits ?? 0)) {
+      setUpgradeFeature('ai');
+      setIsUpgradeModalOpen(true);
+      return;
+    }
     setSyncStatus(authToken ? 'saving' : 'local-only');
     try {
       const blocks = parseFountain(fountainText);
@@ -3492,6 +3531,9 @@ export default function App() {
         isDirtyRef.current = false;
         setIsSaved(true);
         setSyncStatus('synced');
+        const nextAiCredits = aiCreditsUsed + 1;
+        setAiCreditsUsed(nextAiCredits);
+        try { localStorage.setItem('openscript_ai_credits_used', String(nextAiCredits)); } catch {}
       } else {
         setIsSaved(true);
         setSyncStatus('local-only');
@@ -4005,7 +4047,7 @@ export default function App() {
               <button
                 type="button"
                 data-testid="header-export-button"
-                onClick={() => setIsExportModalOpen(true)}
+                onClick={handleOpenExport}
                 className="px-2.5 py-1 rounded-l font-label text-label-sm hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
                 title="Export screenplay (PDF, OpenScript, Final Draft .fdx, Fountain .fountain)"
               >
@@ -4045,7 +4087,7 @@ export default function App() {
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
           onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
-          onOpenExportModal={() => setIsExportModalOpen(true)}
+          onOpenExportModal={handleOpenExport}
           onSaveToLocalDisk={handleSaveToLocalDisk}
           onOpenImportModal={() => setIsImportModalOpen(true)}
           onOpenCloudStorageModal={() => setIsCloudStorageModalOpen(true)}
@@ -4687,6 +4729,14 @@ export default function App() {
         sceneFolderMap={sceneFolderMap}
         folders={sceneFolders}
         writersRoom={writersRoom}
+      />
+
+      {/* Upgrade Prompt Modal */}
+      <UpgradeModal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => setIsUpgradeModalOpen(false)}
+        feature={upgradeFeature}
+        currentPlan={currentUser?.planTier || 'free'}
       />
 
             {/* Interactive On-Screen Spotlight Tour */}

@@ -8,6 +8,7 @@ import {
 import { StudioTheme } from '../hooks/useTheme';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { UserProfileData } from './UserProfileModal';
+import { planLabel } from '../utils/entitlements';
 import { ShowRevisionMarksToggle } from './ShowRevisionMarksToggle';
 
 export type WorkspaceMode = 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room';
@@ -458,9 +459,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">
                     {currentUser?.displayName || 'Screenwriter'}
                   </p>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                    {currentUser?.role || currentUserRole} · Studio Pro
-                  </p>
+                <div className="flex items-center gap-2">
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
+                    {currentUser?.role || currentUserRole}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                      currentUser?.planTier === 'studio'
+                        ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                        : currentUser?.planTier === 'pro'
+                          ? 'bg-blue-500/10 text-blue-400 border-blue-500/30'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                    }`}
+                  >
+                    {planLabel(currentUser?.planTier || 'free')}
+                  </span>
+                </div>
                 </div>
 
                 <div className="flex items-center justify-between">

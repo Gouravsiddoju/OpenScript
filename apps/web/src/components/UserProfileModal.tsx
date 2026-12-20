@@ -32,6 +32,8 @@ export interface UserProfileData {
   studio?: string;
   color?: string;
   isOnline?: boolean;
+  planTier?: 'free' | 'pro' | 'studio';
+  bonusAiCredits?: number;
 }
 
 export function evaluatePasswordStrength(password: string): {

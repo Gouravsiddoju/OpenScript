@@ -83,6 +83,8 @@ function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
     role,
     studio: user?.studio || `${displayName}'s Studio`,
     color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
+    planTier: user?.planTier || 'free',
+    bonusAiCredits: user?.bonusAiCredits ?? 0,
   };
 }
 
