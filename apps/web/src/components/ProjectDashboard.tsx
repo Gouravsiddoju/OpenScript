@@ -21,11 +21,13 @@ import { useTheme } from '../hooks/useTheme';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { OpenScriptLogo } from './OpenScriptLogo';
 import { BottomSheetModal } from './BottomSheetModal';
+import { UpgradeModal } from './UpgradeModal';
+import { canCreateProject, planLabel } from '../utils/entitlements';
 
 export interface ProjectDashboardProps {
   onOpenProject: (projectId: string, projectData?: ScreenplayProject) => void;
   onOpenImportModal: () => void;
-  currentUser: { id?: string; displayName: string; role: CollaboratorRole; platformRole?: PlatformRole };
+  currentUser: { id?: string; displayName: string; role: CollaboratorRole; platformRole?: PlatformRole; planTier?: 'free' | 'pro' | 'studio'; bonusAiCredits?: number };
   isAuthenticated?: boolean;
   onLogout?: () => void;
   onOpenAuthModal?: (mode: 'login' | 'register') => void;
@@ -73,6 +75,8 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState<'project' | 'pdf' | 'fdx' | 'checkpoint' | 'cowriter' | 'ai'>('project');
   const [newTitle, setNewTitle] = useState('');
   const [newAuthor, setNewAuthor] = useState(currentUser.displayName || '');
   const [selectedTemplate, setSelectedTemplate] = useState<ScreenplayProjectTemplate>('feature');
@@ -185,6 +189,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const planTier = currentUser?.planTier || 'free';
+    const existingCount = listProjects().length;
+    if (!canCreateProject(planTier, existingCount)) {
+      setUpgradeFeature('project');
+      setIsUpgradeModalOpen(true);
+      return;
+    }
     const title = newTitle.trim() || 'Untitled Screenplay';
     const author = newAuthor.trim() || currentUser.displayName || 'Screenwriter';
     const created = createProject(title, author, selectedTemplate, selectedStructure);
@@ -965,6 +976,16 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             </form>
           </div>
         </BottomSheetModal>
+      )}
+
+      {/* Upgrade Prompt Modal */}
+      {isUpgradeModalOpen && (
+        <UpgradeModal
+          isOpen={isUpgradeModalOpen}
+          onClose={() => setIsUpgradeModalOpen(false)}
+          feature={upgradeFeature}
+          currentPlan={currentUser?.planTier || 'free'}
+        />
       )}
     </div>
   );
