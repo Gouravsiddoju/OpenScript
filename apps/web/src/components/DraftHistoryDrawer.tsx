@@ -54,6 +54,10 @@ interface DraftHistoryDrawerProps {
   onCheckpointRestored?: (result: { revisionNumber: number; preRestoreSnapshotId: string }) => void;
   onPreviewCheckpoint?: (checkpointId: string) => void;
   currentFountainText?: string;
+  /** Canonical current document payload (blocks + metadata) as held by the client, including unsaved edits. */
+  currentContent?: unknown;
+  /** Revision the client last observed the document at; sent to the API for optimistic concurrency. */
+  currentRevision?: number;
 }
 
 interface RestoreState {
@@ -91,11 +95,43 @@ const extractFirstBlocks = (snapshot: unknown): ScreenplayBlock[] => {
   return [];
 };
 
-const compareBlockCounts = (a: ScreenplayBlock[], b: ScreenplayBlock[]) => ({
-  added: Math.max(0, b.length - a.length),
-  removed: Math.max(0, a.length - b.length),
-  common: Math.min(a.length, b.length),
-});
+interface BlockDiff {
+  added: ScreenplayBlock[];
+  removed: ScreenplayBlock[];
+  modified: { current: ScreenplayBlock; checkpoint: ScreenplayBlock }[];
+  common: number;
+}
+
+const blockFingerprint = (b: ScreenplayBlock): string => {
+  const anyB = b as any;
+  return `${anyB?.type ?? 'unknown'}|${JSON.stringify(anyB?.text ?? anyB?.content ?? '')}`;
+};
+
+// Real block-level diff between the current screenplay and a checkpoint snapshot.
+// Aligns blocks by index and classifies each as added / removed / modified so the
+// preview shows actual content changes, not just totals or a truncated HTML render.
+const diffBlocks = (current: ScreenplayBlock[], checkpoint: ScreenplayBlock[]): BlockDiff => {
+  const added: ScreenplayBlock[] = [];
+  const removed: ScreenplayBlock[] = [];
+  const modified: { current: ScreenplayBlock; checkpoint: ScreenplayBlock }[] = [];
+  const common = Math.min(current.length, checkpoint.length);
+  for (let i = 0; i < common; i++) {
+    if (blockFingerprint(current[i]) !== blockFingerprint(checkpoint[i])) {
+      modified.push({ current: current[i], checkpoint: checkpoint[i] });
+    }
+  }
+  for (let i = common; i < checkpoint.length; i++) added.push(checkpoint[i]);
+  for (let i = common; i < current.length; i++) removed.push(current[i]);
+  return { added, removed, modified, common };
+};
+
+const blockText = (b: ScreenplayBlock): string => {
+  const anyB = b as any;
+  const text = anyB?.text ?? anyB?.content;
+  if (typeof text === 'string') return text;
+  if (Array.isArray(text)) return text.map((t: any) => (typeof t === 'string' ? t : JSON.stringify(t))).join(' ');
+  return '';
+};
 
 const previewSnapshotAsHtml = (snapshot: unknown): string => {
   const blocks = extractFirstBlocks(snapshot);
@@ -118,6 +154,8 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
   onCheckpointRestored,
   onPreviewCheckpoint,
   currentFountainText,
+  currentContent,
+  currentRevision,
 }) => {
   const [checkpoints, setCheckpoints] = useState<DraftCheckpoint[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -128,11 +166,7 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
   const [checkpointName, setCheckpointName] = useState('');
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<DraftCheckpointDetail | null>(null);
   const [selectedCheckpointContent, setSelectedCheckpointContent] = useState<string | null>(null);
-  const [previewDiff, setPreviewDiff] = useState<{
-    added: number;
-    removed: number;
-    common: number;
-  } | null>(null);
+  const [previewDiff, setPreviewDiff] = useState<BlockDiff | null>(null);
   const [restoreState, setRestoreState] = useState<RestoreState>({
     checkpoint: null,
     isRestoring: false,
@@ -216,9 +250,12 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
         setSelectedCheckpoint(data.checkpoint);
         const html = previewSnapshotAsHtml(data.checkpoint.contentSnapshot);
         setSelectedCheckpointContent(html);
-        const currentBlocks = currentFountainText ? parseFountain(currentFountainText) : [];
+        // Real diff: current client content vs the checkpoint snapshot (block level).
+        const currentBlocks = currentContent
+          ? extractFirstBlocks(currentContent)
+          : (currentFountainText ? parseFountain(currentFountainText) : []);
         const checkpointBlocks = extractFirstBlocks(data.checkpoint.contentSnapshot);
-        setPreviewDiff(compareBlockCounts(currentBlocks, checkpointBlocks));
+        setPreviewDiff(diffBlocks(currentBlocks, checkpointBlocks));
       } else if (res.status === 401) {
         setError('Sign in to view draft checkpoints.');
       } else {
@@ -281,7 +318,17 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
     try {
       const res = await fetch(
         `/api/v1/documents/${documentId}/checkpoints/${checkpoint.id}/restore`,
-        { method: 'POST', headers: authHeaders() }
+        {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          // Send the client's observed revision (optimistic concurrency) and the true
+          // current content (including unsaved edits) so the server snapshots it before
+          // overwriting and refuses to clobber a concurrent modification.
+          body: JSON.stringify({
+            expectedRevision: currentRevision,
+            currentContent: currentContent,
+          }),
+        }
       );
       if (res.ok) {
         const data: {
@@ -366,17 +413,7 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
             </div>
           )}
 
-          {canCheckpoint && !hasAiQuota && (
-            <div className="p-4 rounded-xl bg-warning/10 dark:bg-warning/10 border border-warning/30 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-warning" />
-              <div>
-                <h3 className="text-sm font-semibold text-warning dark:text-warning">AI Quota Reached</h3>
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-                  {aiCreditsUsed} / { (planTier === 'studio' ? 1000 : 250) + bonusAiCredits } AI credits used. Upgrade for a higher allowance.
-                </p>
-              </div>
-            </div>
-          )}
+          {/* Draft Checkpoints are local snapshots and do not consume AI credits. */}
 
           <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
             <div className="flex-1 space-y-1.5">
@@ -507,9 +544,33 @@ export const DraftHistoryDrawer: React.FC<DraftHistoryDrawerProps> = ({
                 </div>
               </div>
               {previewDiff && (
-                <p className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Blocks: +{previewDiff.added} new / -{previewDiff.removed} removed / {previewDiff.common} common
-                </p>
+                <div className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <p className="mb-1">
+                    Blocks: +{previewDiff.added.length} added / -{previewDiff.removed.length} removed / ~{previewDiff.modified.length} modified / {previewDiff.common} common
+                  </p>
+                  {(previewDiff.added.length > 0 || previewDiff.removed.length > 0 || previewDiff.modified.length > 0) && (
+                    <ul className="space-y-1 max-h-48 overflow-auto">
+                      {previewDiff.modified.map((m, i) => (
+                        <li key={`mod-${i}`} className="pl-2 border-l-2 border-warning">
+                          <span className="text-warning">~ modified</span>{' '}
+                          <span className="text-light-on-surface dark:text-dark-on-surface">{blockText(m.checkpoint).slice(0, 120) || '(empty)'}</span>
+                        </li>
+                      ))}
+                      {previewDiff.added.map((b, i) => (
+                        <li key={`add-${i}`} className="pl-2 border-l-2 border-success">
+                          <span className="text-success">+ added</span>{' '}
+                          <span className="text-light-on-surface dark:text-dark-on-surface">{blockText(b).slice(0, 120) || '(empty)'}</span>
+                        </li>
+                      ))}
+                      {previewDiff.removed.map((b, i) => (
+                        <li key={`rem-${i}`} className="pl-2 border-l-2 border-red-500">
+                          <span className="text-red-500">- removed</span>{' '}
+                          <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">{blockText(b).slice(0, 120) || '(empty)'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
               <p className="text-[10px] font-mono text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70">
                 Preview only — your current draft is not modified.

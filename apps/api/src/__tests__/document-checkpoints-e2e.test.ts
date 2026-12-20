@@ -268,16 +268,25 @@ describe('Draft Checkpoints API E2E (#238)', () => {
     expect(createRes.statusCode).toBe(201);
     const checkpointId = JSON.parse(createRes.body).checkpoint.id;
 
+    // Observe the current revision, then restore passing it for optimistic concurrency
+    const docBefore = await server.inject({
+      method: 'GET',
+      url: `/api/v1/documents/${documentId}`,
+      headers: { authorization: `Bearer ${proAuth.token}` },
+    });
+    const revBefore = JSON.parse(docBefore.body).document.revisionNumber;
+
     const restoreRes = await server.inject({
       method: 'POST',
       url: `/api/v1/documents/${documentId}/checkpoints/${checkpointId}/restore`,
-      headers: { authorization: `Bearer ${proAuth.token}` },
+      headers: { authorization: `Bearer ${proAuth.token}`, 'Content-Type': 'application/json' },
+      payload: { expectedRevision: revBefore },
     });
     expect(restoreRes.statusCode).toBe(200);
     const restoreBody = JSON.parse(restoreRes.body);
     expect(restoreBody.success).toBe(true);
     expect(restoreBody.restored.preRestoreSnapshotId).toBeTruthy();
-    expect(restoreBody.restored.revisionNumber).toBeGreaterThan(1);
+    expect(restoreBody.restored.revisionNumber).toBe(revBefore + 1);
 
     // The pre-restore snapshot should be listed as a checkpoint/revertable entry
     const listRes = await server.inject({
@@ -288,6 +297,99 @@ describe('Draft Checkpoints API E2E (#238)', () => {
     expect(listRes.statusCode).toBe(200);
     const list = JSON.parse(listRes.body).checkpoints;
     expect(list.some((c: any) => c.id === restoreBody.restored.preRestoreSnapshotId)).toBe(true);
+  });
+
+  it('5b. Restore with a stale expectedRevision returns 409 and does not mutate the document', async () => {
+    const createRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/documents/${documentId}/checkpoints`,
+      headers: { authorization: `Bearer ${proAuth.token}`, 'Content-Type': 'application/json' },
+      payload: { name: 'Stale Revision Checkpoint' },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const checkpointId = JSON.parse(createRes.body).checkpoint.id;
+
+    const docBefore = await server.inject({
+      method: 'GET',
+      url: `/api/v1/documents/${documentId}`,
+      headers: { authorization: `Bearer ${proAuth.token}` },
+    });
+    const currentRev = JSON.parse(docBefore.body).document.revisionNumber;
+
+    // Simulate a concurrent edit: the owner saves to bump the revision
+    const saveRes = await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/documents/${documentId}`,
+      headers: { authorization: `Bearer ${freeAuth.token}`, 'Content-Type': 'application/json' },
+      payload: {
+        revisionNumber: currentRev,
+        content: JSON.parse(docBefore.body).document.contentJson,
+        title: 'Concurrent Edit',
+      },
+    });
+    expect(saveRes.statusCode).toBe(200);
+
+    // Restore based on the pre-edit revision must be rejected with 409
+    const staleRestore = await server.inject({
+      method: 'POST',
+      url: `/api/v1/documents/${documentId}/checkpoints/${checkpointId}/restore`,
+      headers: { authorization: `Bearer ${proAuth.token}`, 'Content-Type': 'application/json' },
+      payload: { expectedRevision: currentRev }, // one behind the current revision
+    });
+    expect(staleRestore.statusCode).toBe(409);
+    expect(JSON.parse(staleRestore.body).code).toBe('REVISION_CONFLICT');
+
+    // Document must be unchanged by the rejected restore
+    const docAfter = await server.inject({
+      method: 'GET',
+      url: `/api/v1/documents/${documentId}`,
+      headers: { authorization: `Bearer ${proAuth.token}` },
+    });
+    expect(JSON.parse(docAfter.body).document.revisionNumber).toBe(currentRev + 1);
+  });
+
+  it('5c. Restore snapshots the client-supplied current content (including unsaved edits)', async () => {
+    const createRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/documents/${documentId}/checkpoints`,
+      headers: { authorization: `Bearer ${proAuth.token}`, 'Content-Type': 'application/json' },
+      payload: { name: 'Unsaved Snapshot Checkpoint' },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const checkpointId = JSON.parse(createRes.body).checkpoint.id;
+
+    const docBefore = await server.inject({
+      method: 'GET',
+      url: `/api/v1/documents/${documentId}`,
+      headers: { authorization: `Bearer ${proAuth.token}` },
+    });
+    const revBefore = JSON.parse(docBefore.body).document.revisionNumber;
+
+    // Client holds unsaved edits not yet persisted; supply them as currentContent
+    const unsavedPayload = {
+      ...(JSON.parse(docBefore.body).document.contentJson as any),
+      content: [(JSON.parse(docBefore.body).document.contentJson as any).content, { type: 'action', text: 'UNSAVED EDIT THAT MUST BE PRESERVED' }].flat(),
+    };
+
+    const restoreRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/documents/${documentId}/checkpoints/${checkpointId}/restore`,
+      headers: { authorization: `Bearer ${proAuth.token}`, 'Content-Type': 'application/json' },
+      payload: { expectedRevision: revBefore, currentContent: unsavedPayload },
+    });
+    expect(restoreRes.statusCode).toBe(200);
+    const restoreBody = JSON.parse(restoreRes.body);
+
+    // Fetch the pre-restore snapshot and confirm it contains the unsaved edit
+    const snapshotRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/documents/${documentId}/checkpoints/${restoreBody.restored.preRestoreSnapshotId}`,
+      headers: { authorization: `Bearer ${proAuth.token}` },
+    });
+    expect(snapshotRes.statusCode).toBe(200);
+    const snap = JSON.parse(snapshotRes.body).checkpoint;
+    const snapText = JSON.stringify(snap.contentSnapshot);
+    expect(snapText).toContain('UNSAVED EDIT THAT MUST BE PRESERVED');
   });
 
   it('6. Free user gets 403 when restoring a checkpoint', async () => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ResilientStore, memStore } from '../services/store.service';
 import { requireDocumentAccess } from '../plugins/auth.middleware';
 import { documentRevisions, documents, db } from '@openscript/database';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and } from 'drizzle-orm';
 import { PlanTier } from '@openscript/screenplay-schema';
 
 const CreateCheckpointSchema = z.object({
@@ -163,7 +163,7 @@ export const documentCheckpointsRoutes: FastifyPluginAsync = async (server) => {
   });
 
   // Restore a checkpoint (Protected: Pro/Studio only)
-  server.post<{ Params: { id: string; checkpointId: string } }>('/api/v1/documents/:id/checkpoints/:checkpointId/restore', {
+  server.post<{ Params: { id: string; checkpointId: string }; Body: { expectedRevision?: number; currentContent?: unknown } }>('/api/v1/documents/:id/checkpoints/:checkpointId/restore', {
     preHandler: [requireDocumentAccess()],
   }, async (request, reply) => {
     const { id, checkpointId } = request.params;
@@ -200,11 +200,31 @@ export const documentCheckpointsRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'Checkpoint not found' });
     }
 
-    // Preserve current work as a recoverable snapshot before restoration
+    const body = (request.body || {}) as { expectedRevision?: number; currentContent?: unknown };
+    const expectedRevision = body.expectedRevision;
+
+    // Optimistic concurrency: refuse to restore over a document that moved since the
+    // client last observed it, so concurrent edits/autosave cannot be silently clobbered.
+    if (typeof expectedRevision === 'number') {
+      if (expectedRevision !== doc.revisionNumber) {
+        return reply.status(409).send({
+          error: 'Conflict: Document was modified by another session or tab since this checkpoint list was loaded. Reload and try again; your current work is intact.',
+          code: 'REVISION_CONFLICT',
+          serverRevisionNumber: doc.revisionNumber,
+        });
+      }
+    }
+
+    // Preserve the TRUE current content (including any unsaved client edits the client
+    // is holding) as a recoverable snapshot before restoration. When the client does not
+    // supply currentContent we fall back to the last-persisted document content.
+    const preRestoreContent = body.currentContent !== undefined ? body.currentContent : doc.contentJson;
+    const preRestoreRevision = typeof expectedRevision === 'number' ? expectedRevision : doc.revisionNumber;
+
     const preRestoreSnapshot = {
       documentId: id,
-      revisionNumber: doc.revisionNumber,
-      contentSnapshot: doc.contentJson,
+      revisionNumber: preRestoreRevision,
+      contentSnapshot: preRestoreContent,
       title: doc.title,
       createdBy: user?.id || null,
       createdAt: new Date(),
@@ -216,8 +236,8 @@ export const documentCheckpointsRoutes: FastifyPluginAsync = async (server) => {
       try {
         const [inserted] = await db.insert(documentRevisions).values({
           documentId: id,
-          revisionNumber: doc.revisionNumber,
-          contentSnapshot: doc.contentJson,
+          revisionNumber: preRestoreRevision,
+          contentSnapshot: preRestoreContent,
           createdBy: user?.id || null,
           createdAt: preRestoreSnapshot.createdAt,
           reason: preRestoreSnapshot.reason,
@@ -234,25 +254,36 @@ export const documentCheckpointsRoutes: FastifyPluginAsync = async (server) => {
       memStore.documentRevisions.set(id, memRevisions);
     }
 
-    // Restore the checkpoint content to the document
-    const targetRevision = doc.revisionNumber + 1;
+    // Restore the checkpoint content to the document with a compare-and-swap on the
+    // expected revision so a concurrent write between our check and update cannot win.
+    const targetRevision = preRestoreRevision + 1;
     const now = new Date();
     let restored: any;
     if (ResilientStore.isDatabaseConnected()) {
       try {
-        const [updated] = await db.update(documents)
+        // Compare-and-swap: only overwrite when the document is still at the revision
+        // the client based its restore on, preventing concurrent-edit clobbering.
+        const [result] = await db.update(documents)
           .set({
             contentJson: row.contentSnapshot,
             revisionNumber: targetRevision,
             title: doc.title,
             updatedAt: now,
           })
-          .where(eq(documents.id, id))
+          .where(
+            expectedRevision !== undefined
+              ? and(eq(documents.id, id), eq(documents.revisionNumber, preRestoreRevision))
+              : eq(documents.id, id)
+          )
           .returning();
-        if (!updated) {
-          return reply.status(404).send({ error: 'Document not found' });
+        if (!result) {
+          return reply.status(409).send({
+            error: 'Conflict: Document was modified concurrently. Reload and try again; your current work is intact.',
+            code: 'REVISION_CONFLICT',
+            serverRevisionNumber: doc.revisionNumber,
+          });
         }
-        restored = updated;
+        restored = result;
       } catch (err: any) {
         server.log.error(err);
         return reply.status(500).send({ error: 'Failed to restore checkpoint' });
@@ -261,6 +292,13 @@ export const documentCheckpointsRoutes: FastifyPluginAsync = async (server) => {
       const memDoc = memStore.documents.get(id);
       if (!memDoc) {
         return reply.status(404).send({ error: 'Document not found' });
+      }
+      if (expectedRevision !== undefined && memDoc.revisionNumber !== expectedRevision) {
+        return reply.status(409).send({
+          error: 'Conflict: Document was modified concurrently. Reload and try again; your current work is intact.',
+          code: 'REVISION_CONFLICT',
+          serverRevisionNumber: memDoc.revisionNumber,
+        });
       }
       memDoc.contentJson = row.contentSnapshot;
       memDoc.revisionNumber = targetRevision;

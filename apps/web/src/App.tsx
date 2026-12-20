@@ -2385,6 +2385,23 @@ export default function App() {
   const isDirtyRef = useRef<boolean>(false);
   const lastSavedFountainRef = useRef<string>(fountainText);
 
+  // Canonical current document payload (with unsaved edits included) for draft checkpoints.
+  // Built from the live editor content so restoring snapshots the true current state,
+  // not merely the last server-persisted revision.
+  const currentDocumentContent = useMemo(() => {
+    if (!documentId) return undefined;
+    const blocks = parseFountain(stripConflictMarkers(fountainTextRef.current || fountainText));
+    return {
+      schemaVersion: 2,
+      id: documentId,
+      projectId: documentId || getActiveProjectId(),
+      revisionNumber,
+      metadata: buildCanonicalMetadata(true),
+      content: blocks,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentId, revisionNumber, fountainText, titleMetadata.title, titleMetadata.credit, titleMetadata.author, titleMetadata.draftLabel, isScriptLocked, activeRevisionColor]);
+
   // Real-time Collaborative Presence & Silent Live Document Sync (2s cadence)
   useEffect(() => {
     if (!authToken || !documentId) return;
@@ -3539,9 +3556,6 @@ export default function App() {
         isDirtyRef.current = false;
         setIsSaved(true);
         setSyncStatus('synced');
-        const nextAiCredits = aiCreditsUsed + 1;
-        setAiCreditsUsed(nextAiCredits);
-        try { localStorage.setItem('openscript_ai_credits_used', String(nextAiCredits)); } catch {}
       } else {
         setIsSaved(true);
         setSyncStatus('local-only');
@@ -4716,6 +4730,9 @@ export default function App() {
           setIsSaved(true);
           setSyncStatus('synced');
         }}
+        currentFountainText={fountainText}
+        currentContent={currentDocumentContent}
+        currentRevision={revisionNumber}
       />
 
       {/* Keyboard Shortcuts Cheatsheet Modal */}
