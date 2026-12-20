@@ -28,6 +28,7 @@ interface StudioHeaderProps {
   onSelectPeerProfile?: (peer: LivePresence) => void;
   onOpenShareModal: () => void;
   onOpenRevisionsDrawer?: () => void;
+  onOpenDraftHistory?: () => void;
   onOpenExportModal: () => void;
   onSaveToLocalDisk: () => void;
   onOpenImportModal: () => void;
@@ -84,6 +85,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onSelectPeerProfile,
   onOpenShareModal,
   onOpenRevisionsDrawer,
+  onOpenDraftHistory,
   onOpenExportModal,
   onSaveToLocalDisk,
   onOpenImportModal,
@@ -274,6 +276,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 call_split
               </span>
               <span className="hidden md:inline">Takes</span>
+            </button>
+          )}
+
+          {/* Draft History (Checkpoints) Trigger */}
+          {onOpenDraftHistory && (
+            <button
+              type="button"
+              data-testid="header-draft-history-button"
+              onClick={onOpenDraftHistory}
+              title="Draft History (Checkpoints & Version Restore)"
+              className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+                history
+              </span>
+              <span className="hidden md:inline">Drafts</span>
             </button>
           )}
 
@@ -604,6 +622,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     call_split
                   </span>
                   <span>Scene Revisions (Takes)</span>
+                </button>
+              )}
+              {onOpenDraftHistory && (
+                <button
+                  type="button"
+                  data-testid="mobile-draft-history-button"
+                  onClick={() => {
+                    setIsMobileSheetOpen(false);
+                    onOpenDraftHistory();
+                  }}
+                  className="col-span-2 min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+                    history
+                  </span>
+                  <span>Draft History</span>
                 </button>
               )}
             </div>

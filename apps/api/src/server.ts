@@ -20,6 +20,7 @@ import { storageRoutes } from './routes/storage.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { sceneRevisionRoutes } from './routes/scene-revisions.routes';
 import { sceneLeaseRoutes } from './routes/scene-leases.routes';
+import { documentCheckpointsRoutes } from './routes/document-checkpoints.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 import { getValidatedCorsOrigins } from './utils/cors';
 
@@ -244,6 +245,7 @@ export function buildServer() {
   server.register(adminRoutes);
   server.register(sceneRevisionRoutes);
   server.register(sceneLeaseRoutes);
+  server.register(documentCheckpointsRoutes);
 
   return server;
 }

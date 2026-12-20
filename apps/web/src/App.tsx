@@ -64,6 +64,7 @@ import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/auth
 import { canCreateCheckpoint, canExportPdf, canExportFdx, canInviteCowriter, hasAiQuotaRemaining, planLabel } from './utils/entitlements';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
+import { DraftHistoryDrawer } from './components/DraftHistoryDrawer';
 import {
   applySceneBlocksAtomically,
   extractSceneBlocksFromDoc,
@@ -1627,6 +1628,7 @@ export default function App() {
   const [collabMode, setCollabMode] = useState<'revisions' | 'live'>('revisions');
   const [collabModeVersion, setCollabModeVersion] = useState<number>(1);
   const [isSceneRevisionsDrawerOpen, setIsSceneRevisionsDrawerOpen] = useState<boolean>(false);
+  const [isDraftHistoryOpen, setIsDraftHistoryOpen] = useState<boolean>(false);
   const [selectedRevisionSceneId, setSelectedRevisionSceneId] = useState<string | null>(null);
 
   const handleOpenRevisionsDrawer = (sceneIdArg?: string | null) => {
@@ -1641,6 +1643,10 @@ export default function App() {
       setSelectedRevisionSceneId(currentSceneId || allScenes[0]?.sceneId || null);
     }
     setIsSceneRevisionsDrawerOpen(true);
+  };
+
+  const handleOpenDraftHistory = () => {
+    setIsDraftHistoryOpen(true);
   };
 
   useEffect(() => {
@@ -1841,6 +1847,8 @@ export default function App() {
           role: data.user.role || prev.role,
           platformRole: data.user.platformRole || prev.platformRole || 'user',
           status: data.user.status || prev.status || 'active',
+          planTier: data.user.planTier || prev.planTier || 'free',
+          bonusAiCredits: data.user.bonusAiCredits ?? prev.bonusAiCredits ?? 0,
         }));
         setCurrentUserRole(data.user.role || 'owner');
         if (data.user.id) {
@@ -4087,6 +4095,7 @@ export default function App() {
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
           onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
+          onOpenDraftHistory={handleOpenDraftHistory}
           onOpenExportModal={handleOpenExport}
           onSaveToLocalDisk={handleSaveToLocalDisk}
           onOpenImportModal={() => setIsImportModalOpen(true)}
@@ -4691,6 +4700,21 @@ export default function App() {
           if (editorInstance && !editorInstance.isDestroyed) {
             applySceneBlocksAtomically(editorInstance, sid, blocks);
           }
+        }}
+      />
+
+      {/* Draft History (Checkpoints & Version Restore) Drawer */}
+      <DraftHistoryDrawer
+        isOpen={isDraftHistoryOpen}
+        onClose={() => setIsDraftHistoryOpen(false)}
+        documentId={documentId}
+        authHeaders={authHeaders}
+        planTier={currentUser?.planTier || 'free'}
+        bonusAiCredits={currentUser?.bonusAiCredits ?? 0}
+        aiCreditsUsed={aiCreditsUsed}
+        onCheckpointRestored={() => {
+          setIsSaved(true);
+          setSyncStatus('synced');
         }}
       />
 
