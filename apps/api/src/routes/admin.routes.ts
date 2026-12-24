@@ -1067,6 +1067,64 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     return { settings };
   });
 
+  // Public endpoint: exposes only non-sensitive workspace feature flags.
+  // No authentication required. Used by the web client to hide/disable
+  // parked modules in real time.
+  const PUBLIC_SYSTEM_FLAGS = [
+    'enable_production_reports',
+    'enable_fountain_source_view',
+    'enable_cloud_storage_modal',
+    'enable_production_revisions',
+    'enable_beat_board',
+    'enable_writers_room',
+    'enable_realtime_collab',
+  ] as const;
+
+  server.get('/api/v1/system/flags', {
+    schema: {
+      tags: ['System'],
+      description: 'Public system feature flags (no auth)',
+      response: {
+        200: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            flags: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                enable_production_reports: { type: 'boolean' },
+                enable_fountain_source_view: { type: 'boolean' },
+                enable_cloud_storage_modal: { type: 'boolean' },
+                enable_production_revisions: { type: 'boolean' },
+                enable_beat_board: { type: 'boolean' },
+                enable_writers_room: { type: 'boolean' },
+                enable_realtime_collab: { type: 'boolean' },
+              },
+              required: [
+                'enable_production_reports',
+                'enable_fountain_source_view',
+                'enable_cloud_storage_modal',
+                'enable_production_revisions',
+                'enable_beat_board',
+                'enable_writers_room',
+                'enable_realtime_collab',
+              ],
+            },
+          },
+          required: ['flags'],
+        },
+      },
+    },
+  }, async () => {
+    const allSettings = await ResilientStore.getAllSystemSettings();
+    const flags: Record<string, boolean> = {};
+    for (const key of PUBLIC_SYSTEM_FLAGS) {
+      flags[key] = Boolean(allSettings[key]);
+    }
+    return { flags };
+  });
+
   server.patch<{ Params: { key: string } }>('/api/v1/admin/settings/:key', {
     preHandler: [requireAdmin(['admin', 'super_admin'])],
     schema: {
@@ -1106,7 +1164,14 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       key === 'allow_public_signups' ||
       key === 'enable_google_oauth' ||
       key === 'enable_ai_copilot' ||
-      key === 'coming_soon_mode'
+      key === 'coming_soon_mode' ||
+      key === 'enable_production_reports' ||
+      key === 'enable_fountain_source_view' ||
+      key === 'enable_cloud_storage_modal' ||
+      key === 'enable_production_revisions' ||
+      key === 'enable_beat_board' ||
+      key === 'enable_writers_room' ||
+      key === 'enable_realtime_collab'
     ) {
       const p = z.boolean().safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: `'${key}' must be a boolean` });
