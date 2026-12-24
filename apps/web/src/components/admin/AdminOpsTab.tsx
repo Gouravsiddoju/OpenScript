@@ -26,16 +26,87 @@ export interface AdminOpsTabProps {
   actorRole: PlatformRole;
   targetEnv?: string;
   onActionSuccess?: () => void;
+  initialSettings?: SystemSettingsMap;
 }
+
+export interface KillSwitchDefinition {
+  key:
+    | 'enable_beat_board'
+    | 'enable_writers_room'
+    | 'enable_production_reports'
+    | 'enable_fountain_source_view'
+    | 'enable_cloud_storage_modal'
+    | 'enable_production_revisions'
+    | 'enable_realtime_collab';
+  group: 'workspace' | 'collab';
+  label: string;
+  desc: string;
+  defaultNote: string;
+}
+
+export const WORKSPACE_KILL_SWITCHES: KillSwitchDefinition[] = [
+  {
+    key: 'enable_beat_board',
+    group: 'workspace',
+    label: 'Beat Board',
+    desc: 'Visual outlining & story beat cards in the left workspace rail.',
+    defaultNote: 'Default: ON',
+  },
+  {
+    key: 'enable_writers_room',
+    group: 'workspace',
+    label: "Writers' Room",
+    desc: 'Logline, synopsis, and pitch/room sidebar mode.',
+    defaultNote: 'Default: ON',
+  },
+  {
+    key: 'enable_production_reports',
+    group: 'workspace',
+    label: 'Production Reports',
+    desc: 'Pre-production scene, cast, and location breakdown reports.',
+    defaultNote: 'Default: OFF',
+  },
+  {
+    key: 'enable_fountain_source_view',
+    group: 'workspace',
+    label: 'Fountain Source View',
+    desc: 'Raw Fountain markup tab (Import/Export .fountain remains available).',
+    defaultNote: 'Default: OFF',
+  },
+  {
+    key: 'enable_cloud_storage_modal',
+    group: 'workspace',
+    label: 'Cloud Backups Modal',
+    desc: 'Manual cloud storage/backup modal in the Export split menu.',
+    defaultNote: 'Default: OFF',
+  },
+  {
+    key: 'enable_production_revisions',
+    group: 'workspace',
+    label: 'Production Revisions & * Marks',
+    desc: 'Revision color sequence, * margin marks on paper, Track Revisions *, and Lock Script.',
+    defaultNote: 'Default: OFF',
+  },
+  {
+    key: 'enable_realtime_collab',
+    group: 'collab',
+    label: 'Realtime Collaboration',
+    desc: 'Emergency kill switch for live Yjs multiplayer editing and Share invites.',
+    defaultNote: 'Default: ON',
+  },
+];
 
 export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   authToken,
   actorRole,
   targetEnv,
   onActionSuccess,
+  initialSettings,
 }) => {
-  const [settings, setSettings] = useState<SystemSettingsMap>(DEFAULT_SYSTEM_SETTINGS);
-  const [bannerDraft, setBannerDraft] = useState<MaintenanceBanner>(DEFAULT_SYSTEM_SETTINGS.maintenance_banner);
+  const [settings, setSettings] = useState<SystemSettingsMap>(initialSettings ?? DEFAULT_SYSTEM_SETTINGS);
+  const [bannerDraft, setBannerDraft] = useState<MaintenanceBanner>(
+    (initialSettings ?? DEFAULT_SYSTEM_SETTINGS).maintenance_banner
+  );
   const [emailHealth, setEmailHealth] = useState<{ resendConfigured: boolean; smtpConfigured: boolean; sender: string } | null>(null);
   const [emailLogs, setEmailLogs] = useState<AdminEmailLog[]>([]);
   const [rateLimits, setRateLimits] = useState<AdminRateLimitEntry[]>([]);
@@ -52,7 +123,7 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const [confirmDeployProd, setConfirmDeployProd] = useState(false);
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!initialSettings);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -102,8 +173,9 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   }, [authToken, targetEnv]);
 
   useEffect(() => {
+    if (initialSettings) return;
     loadOpsState();
-  }, [loadOpsState]);
+  }, [loadOpsState, initialSettings]);
 
   const updateSetting = async (key: string, value: unknown, reason: string) => {
     setBusyKey(key);
@@ -430,6 +502,71 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Workspace & Collab Kill Switches (#226 / S1-A2) */}
+      <article
+        data-testid="workspace-kill-switches-card"
+        className="rounded-xl bg-light-surface-container-lowest border border-admin-border p-5 sm:p-6 flex flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-admin-border pb-3">
+          <div>
+            <h2 className="text-[16px] font-semibold text-admin-ink">
+              Workspace &amp; Collab Kill Switches
+            </h2>
+            <p className="text-[12px] text-admin-muted">
+              Toggle writer-facing modules and live collaboration via audited runtime flags
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-admin-muted">
+            GET /api/v1/system/flags
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {(
+            [
+              { id: 'workspace', title: 'Workspace Modules' },
+              { id: 'collab', title: 'Collaboration & Safety' },
+            ] as const
+          ).map((section) => (
+            <div key={section.id} className="flex flex-col">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-admin-muted pb-2">
+                {section.title}
+              </div>
+              <div className="flex flex-col divide-y divide-admin-border">
+                {WORKSPACE_KILL_SWITCHES.filter((f) => f.group === section.id).map((flag) => {
+                  const active = Boolean(settings[flag.key]);
+                  return (
+                    <div key={flag.key} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="text-[14px] font-semibold text-admin-ink">{flag.label}</p>
+                          <span className="font-mono text-[10px] text-admin-muted">{flag.defaultNote}</span>
+                        </div>
+                        <p className="text-[12px] text-admin-muted">{flag.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`kill-switch-${flag.key}`}
+                        aria-pressed={active}
+                        disabled={!canToggleFlags || busyKey === flag.key}
+                        onClick={() => updateSetting(flag.key, !active, `Toggled ${flag.key} to ${!active}`)}
+                        className={`px-3 py-1 rounded-full font-mono text-[11px] border shrink-0 transition-colors disabled:opacity-40 ${
+                          active
+                            ? 'bg-success-container text-success border-success/25'
+                            : 'bg-admin-danger-container text-admin-danger border-admin-danger/25'
+                        }`}
+                      >
+                        {active ? 'ENABLED' : 'DISABLED'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </article>
 
       {/* Early Access Allowlist + One-Button Production Release Control */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
