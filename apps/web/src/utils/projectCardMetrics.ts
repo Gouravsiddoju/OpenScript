@@ -104,7 +104,14 @@ function resolveProjectBlocks(project: ScreenplayProject): ScreenplayBlock[] {
  */
 export function computeProjectCardMetrics(project: ScreenplayProject): ProjectCardMetrics {
   const blocks = resolveProjectBlocks(project);
-  const pageCount = blocks.length > 0 ? paginateScreenplay(blocks).length : 0;
+  const pageCount =
+    blocks.length > 0
+      ? paginateScreenplay(blocks).length
+      : typeof project.pageCount === 'number'
+        ? project.pageCount
+        : project.wordCount > 0
+          ? Math.max(1, Math.ceil(project.wordCount / 160))
+          : 0;
   const runtimeLabel = formatEstimatedRuntime(pageCount);
   const pageWord = pageCount === 1 ? 'page' : 'pages';
   const pageRuntimeLabel =

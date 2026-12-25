@@ -2361,12 +2361,16 @@ export default function App() {
   const isDirtyRef = useRef<boolean>(false);
   const lastSavedFountainRef = useRef<string>(fountainText);
 
-  // Real-time Collaborative Presence & Silent Live Document Sync (2s cadence)
+  // Collaborative Presence & Silent Live Document Sync (15s fallback, only when actively co-writing online)
   useEffect(() => {
-    if (!authToken || !documentId) return;
+    if (!authToken || !documentId || isDashboardOpen || collaborators.length <= 1) {
+      return;
+    }
     let isCancelled = false;
 
     const sendHeartbeatAndSync = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       try {
         const clientSessionId = (() => {
           try {
@@ -2439,16 +2443,44 @@ export default function App() {
       } catch {}
     };
 
+    const handleVisibilityOrOnline = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      sendHeartbeatAndSync();
+    };
+
     window.addEventListener('beforeunload', handleLeave);
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
     sendHeartbeatAndSync();
-    const interval = setInterval(sendHeartbeatAndSync, 2000);
+    const interval = setInterval(sendHeartbeatAndSync, 15000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
       window.removeEventListener('beforeunload', handleLeave);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
       handleLeave();
     };
-  }, [currentUserRole, documentId, currentUser, authToken]);
+  }, [currentUserRole, documentId, currentUser, authToken, isDashboardOpen, collaborators.length]);
+
+  // Auto-flush offline-saved draft directly to DB as soon as internet returns
+  useEffect(() => {
+    if (!authToken || !documentId || isDashboardOpen) return;
+    const flushIfOfflineDirty = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const hasOfflineDirty = localStorage.getItem(`openscript_dirty_doc_${documentId}`) === 'true';
+      if (hasOfflineDirty || isDirtyRef.current) {
+        flushDocumentToServer(documentId).then(() => {
+          try { localStorage.removeItem(`openscript_dirty_doc_${documentId}`); } catch {}
+          removeProjectFromLocalCache(documentId);
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener('online', flushIfOfflineDirty);
+    flushIfOfflineDirty();
+    return () => window.removeEventListener('online', flushIfOfflineDirty);
+  }, [authToken, documentId, isDashboardOpen]);
 
   // Sync state to localStorage (WITHOUT overriding isSaved!)
   useEffect(() => {
@@ -2796,6 +2828,15 @@ export default function App() {
     if (conflictModalOpen || isResolvingConflictRef.current || isInitialDocLoading) return;
     if (!isDirtyRef.current && isSaved) return;
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncLocalProjectStore();
+      try { localStorage.setItem(`openscript_dirty_doc_${documentId}`, 'true'); } catch {}
+      isDirtyRef.current = false;
+      setIsSaved(true);
+      setSyncStatus('local-only');
+      return;
+    }
+
     setSyncStatus('saving');
 
     const timer = setTimeout(async () => {
@@ -2843,10 +2884,12 @@ export default function App() {
           isDirtyRef.current = false;
           setIsSaved(true);
           setSyncStatus('synced');
+          try { localStorage.removeItem(`openscript_dirty_doc_${documentId}`); } catch {}
           removeProjectFromLocalCache(documentId);
         } else {
           // Preserve locally when backend rejects (e.g. expired auth 401 / forbidden 403 / 5xx) without spinning forever
           syncLocalProjectStore();
+          try { localStorage.setItem(`openscript_dirty_doc_${documentId}`, 'true'); } catch {}
           isDirtyRef.current = false;
           setIsSaved(true);
           setSyncStatus('local-only');
@@ -2854,6 +2897,7 @@ export default function App() {
       } catch (err) {
         // Backend not running / offline / fetch network error: graceful local preservation
         syncLocalProjectStore();
+        try { localStorage.setItem(`openscript_dirty_doc_${documentId}`, 'true'); } catch {}
         isDirtyRef.current = false;
         setIsSaved(true);
         setSyncStatus('local-only');
