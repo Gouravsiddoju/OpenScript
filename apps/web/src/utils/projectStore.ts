@@ -721,7 +721,7 @@ export function createProject(
 }
 
 export function duplicateProject(id: string): ScreenplayProject {
-  const original = getProject(id) || listProjects()[0] || createDefaultStartingProject();
+  const original = getProject(id) || listProjects()[0] || createProject('Untitled Screenplay', 'Author Name', 'blank', 'blank');
   const newId = crypto.randomUUID();
   const copy: ScreenplayProject = {
     ...original,
