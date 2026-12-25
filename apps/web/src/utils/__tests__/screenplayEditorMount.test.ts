@@ -65,4 +65,10 @@ describe('screenplay editor collaboration mount gate', () => {
     expect(editorSrc).not.toContain('seedCollaborativeYdocIfEmpty(');
     expect(editorSrc).toContain('if (ydoc || collabProvider || isCollabActive) return;');
   });
+
+  it('falls back to editable REST mode when WebSocket fails to sync for a solo owner', () => {
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('fallbackToStandaloneIfSoloOwner');
+    expect(appSrc).toContain("currentUserRoleRef.current === 'owner' && !hasOtherCollaborators");
+  });
 });

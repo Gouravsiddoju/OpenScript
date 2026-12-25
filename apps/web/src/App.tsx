@@ -1770,6 +1770,11 @@ export default function App() {
     } catch {}
   };
 
+  const currentUserRoleRef = useRef(currentUserRole);
+  currentUserRoleRef.current = currentUserRole;
+  const collaboratorsRef = useRef(collaborators);
+  collaboratorsRef.current = collaborators;
+
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
     if (!documentId || !authToken || !systemFlags.enable_realtime_collab) return;
@@ -1788,7 +1793,28 @@ export default function App() {
 
     console.log(`[OpenScript Collab] Initializing WebSocket provider for doc ${documentId} at ${wsUrl}`);
 
-    const provider = new HocuspocusProvider({
+    let hasSyncedOnce = false;
+    let tornDown = false;
+    let fallbackTimer: number | undefined;
+
+    let provider: HocuspocusProvider;
+    const fallbackToStandaloneIfSoloOwner = () => {
+      if (tornDown || hasSyncedOnce) return;
+      const hasOtherCollaborators = collaboratorsRef.current.some((c) => c.role !== 'owner');
+      if (currentUserRoleRef.current === 'owner' && !hasOtherCollaborators) {
+        tornDown = true;
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+        console.warn('[OpenScript Collab] WebSocket unavailable for solo owner; falling back to editable REST mode.');
+        try { provider?.destroy(); } catch {}
+        try { doc.destroy(); } catch {}
+        if (collabProviderRef.current === provider) collabProviderRef.current = null;
+        if (ydocRef.current === doc) ydocRef.current = null;
+        setCollabProvider(null);
+        setYdoc(null);
+      }
+    };
+
+    provider = new HocuspocusProvider({
       url: wsUrl,
       name: documentId,
       document: doc,
@@ -1797,12 +1823,19 @@ export default function App() {
         console.log(`[OpenScript Collab] Provider status:`, data.status);
       },
       onSynced() {
+        hasSyncedOnce = true;
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
         console.log(`[OpenScript Collab] Yjs document synced successfully.`);
       },
       onClose(data) {
         console.warn(`[OpenScript Collab] WebSocket connection closed:`, data);
+        if (!hasSyncedOnce) {
+          fallbackToStandaloneIfSoloOwner();
+        }
       },
     });
+
+    fallbackTimer = window.setTimeout(fallbackToStandaloneIfSoloOwner, 3500);
 
     collabProviderRef.current = provider;
     setCollabProvider(provider);
@@ -1844,8 +1877,10 @@ export default function App() {
     }
 
     return () => {
-      provider.destroy();
-      doc.destroy();
+      tornDown = true;
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      try { provider.destroy(); } catch {}
+      try { doc.destroy(); } catch {}
       collabProviderRef.current = null;
       ydocRef.current = null;
       setCollabProvider(null);
