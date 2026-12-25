@@ -13,7 +13,6 @@ import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '
 import { TitlePageMetadata } from './TitlePageModal';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock, GitBranch } from 'lucide-react';
-import { DEFAULT_STARTER_SCRIPT_HTML, DEFAULT_STARTER_TITLE } from '../utils/projectStore';
 import { CollaboratorRole, ScriptNote, ScriptNoteCategory, LivePresence, canEditScreenplay, canAddNotes, isWatermarkRequired } from '@openscript/screenplay-schema';
 
 // Soft haptic feedback helper for mobile touch interaction (Issue #33)
@@ -109,7 +108,7 @@ interface ScreenplayEditorProps {
   onShowHeader?: () => void;
 }
 
-const DEFAULT_SCRIPT_HTML = DEFAULT_STARTER_SCRIPT_HTML;
+const DEFAULT_SCRIPT_HTML = '<div class="script-scene-heading">INT. </div>';
 
 const STANDARD_TRANSITIONS = [
   'CUT TO:',
@@ -1909,7 +1908,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           )}
           <div className="mt-[3.5in] flex flex-col items-center gap-6 text-center w-full">
             <h1 className="text-xl font-bold uppercase tracking-wider font-screenplay text-black">
-              {metadata.title || DEFAULT_STARTER_TITLE}
+              {metadata.title || 'UNTITLED SCREENPLAY'}
             </h1>
             <div className="text-sm italic text-gray-700">
               {metadata.credit || 'written by'}
