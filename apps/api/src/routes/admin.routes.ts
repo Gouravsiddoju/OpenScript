@@ -1404,16 +1404,16 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     const updated = await ResilientStore.reviewBetaAccessRequest(
       request.params.id,
       parsed.data.decision,
-      request.adminActor?.id,
-      request.adminActor?.email
+      request.user?.id,
+      request.user?.email
     );
     if (!updated) {
       return reply.status(404).send({ error: 'Beta access request not found' });
     }
 
     await ResilientStore.recordAdminAuditLog({
-      actorUserId: request.adminActor?.id || null,
-      actorEmail: request.adminActor?.email || null,
+      actorUserId: request.user?.id || null,
+      actorEmail: request.user?.email || null,
       action: `admin.beta_request.${parsed.data.decision}`,
       targetType: 'beta_access_request',
       targetId: updated.request.email,
