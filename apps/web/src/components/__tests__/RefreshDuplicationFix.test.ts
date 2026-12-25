@@ -153,7 +153,7 @@ describe('Refresh Script Duplication Prevention (Issue #110)', () => {
       'utf-8'
     );
 
-    expect(screenplayEditorSrc).toContain('seedCollaborativeYdocIfEmpty');
+    expect(screenplayEditorSrc).not.toContain('seedCollaborativeYdocIfEmpty');
     expect(screenplayEditorSrc).not.toContain('setTimeout(seedIfEmpty');
     expect(screenplayEditorSrc).not.toContain("collabProvider.on?.('close', seedIfEmpty)");
 
