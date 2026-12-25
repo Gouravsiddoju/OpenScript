@@ -686,11 +686,11 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                             onClick={async () => {
                               setBusyKey(`beta-${req.id}`);
                               try {
-                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, {
+                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, authToken, targetEnv, {
                                   method: 'POST',
                                   headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({ decision: 'declined' }),
-                                }, authToken, targetEnv);
+                                });
                                 if (res.ok) {
                                   setFeedback({ kind: 'ok', text: `Declined beta request from ${req.email}.` });
                                   await loadOpsState();
@@ -709,11 +709,11 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                             onClick={async () => {
                               setBusyKey(`beta-${req.id}`);
                               try {
-                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, {
+                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, authToken, targetEnv, {
                                   method: 'POST',
                                   headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({ decision: 'approved' }),
-                                }, authToken, targetEnv);
+                                });
                                 if (res.ok) {
                                   setFeedback({ kind: 'ok', text: `Approved ${req.email} for Early Access!` });
                                   await loadOpsState();
