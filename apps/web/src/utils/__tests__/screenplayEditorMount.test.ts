@@ -57,7 +57,8 @@ describe('screenplay editor collaboration mount gate', () => {
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
     expect(appSrc).toContain('const isSwitchingDocument = proj.id !== documentId;');
     expect(appSrc).toContain('setCollabSessionKey((k) => k + 1);');
-    expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab]);');
+    expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab, currentUserRole]);');
+    expect(appSrc).toContain("!systemFlags.enable_realtime_collab || currentUserRole !== 'owner'");
   });
 
   it('never runs client-side Y.Doc seeding or standalone setContent while collaborative Yjs is active', () => {

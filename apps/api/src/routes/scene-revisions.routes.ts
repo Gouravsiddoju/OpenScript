@@ -111,6 +111,7 @@ export const sceneRevisionRoutes: FastifyPluginAsync = async (server) => {
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
+    if (parsed.data.mode === 'live') return reply.status(409).send({ error: 'Collaborators edit working copies. Live editing of the main script is disabled.' });
     try {
       return await SceneRevisionService.changeCollabMode(
         request.params.documentId,

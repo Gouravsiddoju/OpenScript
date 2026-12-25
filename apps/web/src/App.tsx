@@ -63,8 +63,12 @@ import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/auth
 import { parseProjectRole, resolveProjectRole, VerifiedProjectRole } from './utils/projectRole';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
+import { CollaboratorWorkingCopy } from './components/CollaboratorWorkingCopy';
+import { WorkingCopyReview } from './components/WorkingCopyReview';
+import { workingCopyHtml } from './utils/workingCopyEditor';
 import {
   applySceneBlocksAtomically,
+  findSceneRangeInDoc,
   extractSceneBlocksFromDoc,
   findSceneIdAtPos,
   listScenesFromDoc,
@@ -1722,6 +1726,7 @@ export default function App() {
   const [collabMode, setCollabMode] = useState<'revisions' | 'live'>('revisions');
   const [collabModeVersion, setCollabModeVersion] = useState<number>(1);
   const [isSceneRevisionsDrawerOpen, setIsSceneRevisionsDrawerOpen] = useState<boolean>(false);
+  const [isWorkingCopyReviewOpen, setIsWorkingCopyReviewOpen] = useState(false);
   const [selectedRevisionSceneId, setSelectedRevisionSceneId] = useState<string | null>(null);
 
   const handleOpenRevisionsDrawer = (sceneIdArg?: string | null) => {
@@ -1777,7 +1782,7 @@ export default function App() {
 
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
-    if (!documentId || !authToken || !systemFlags.enable_realtime_collab) return;
+    if (!documentId || !authToken || !systemFlags.enable_realtime_collab || currentUserRole !== 'owner') return;
 
     const doc = new Y.Doc();
     ydocRef.current = doc;
@@ -1885,7 +1890,7 @@ export default function App() {
       setCollabProvider(null);
       setYdoc(null);
     };
-  }, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab]);
+  }, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab, currentUserRole]);
 
   useEffect(() => {
     if (collabProvider?.awareness) {
@@ -3352,6 +3357,7 @@ export default function App() {
   };
 
   const switchMode = (newMode: 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room') => {
+    if (authToken && currentUserRole === 'co-writer' && newMode !== 'screenplay') return;
     if (newMode === 'beats' && !systemFlags.enable_beat_board) return;
     if (newMode === 'writers-room' && !systemFlags.enable_writers_room) return;
     if (newMode === 'reports' && !systemFlags.enable_production_reports) return;
@@ -4160,7 +4166,7 @@ export default function App() {
     hasDocumentId: Boolean(documentId),
     hasYdoc: Boolean(ydoc),
     hasCollabProvider: Boolean(collabProvider),
-    collabEnabled: systemFlags.enable_realtime_collab,
+    collabEnabled: currentUserRole === 'owner' && systemFlags.enable_realtime_collab,
   });
 
   return (
@@ -4237,7 +4243,7 @@ export default function App() {
             setIsProfileModalOpen(true);
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
-          onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
+          onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
           hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onSaveToLocalDisk={handleSaveToLocalDisk}
@@ -4335,7 +4341,7 @@ export default function App() {
               onExportSelectedScenes={handleExportSelectedScenes}
               onCloseDrawer={() => setSidebarOpen(false)}
               currentUserRole={currentUserRole}
-              onOpenTakes={handleOpenSceneTakes}
+              onOpenTakes={currentUserRole === 'owner' ? handleOpenSceneTakes : undefined}
               selectedActId={selectedActId}
               onSelectAct={setSelectedActId}
               folders={sceneFolders}
@@ -4432,15 +4438,19 @@ export default function App() {
               </div>
             )}
 
-          {activeMode === 'screenplay' && shouldMountEditor && (
+          {activeMode === 'screenplay' && shouldMountEditor && authToken && currentUserRole === 'co-writer' ? (
+            <CollaboratorWorkingCopy key={`${documentId}-${currentUser.id}`} documentId={documentId}
+              user={{ id: currentUser.id, displayName: currentUser.displayName, color: currentUser.color }}
+              authHeaders={authHeaders} metadata={titleMetadata} zoomHost={zoomHost} />
+          ) : activeMode === 'screenplay' && shouldMountEditor && (
             <ScreenplayEditor
               zoomHost={zoomHost}
               key={`${documentId}_${collabProvider ? "collab" : "standalone"}`}
               documentId={documentId}
               initialContent={scriptHtml}
               collaborativeContentRevision={collaborativeContentRevision}
-              ydoc={ydoc}
-              collabProvider={collabProvider}
+              ydoc={currentUserRole === 'owner' ? ydoc : null}
+              collabProvider={currentUserRole === 'owner' ? collabProvider : null}
               currentUser={{
                 id: currentUser.id,
                 displayName: currentUser.displayName,
@@ -4458,7 +4468,7 @@ export default function App() {
               isolatedCharacter={isolatedCharacter}
               currentUserRole={currentUserRole}
               collabMode={collabMode}
-              onOpenCollaborativeTakes={handleOpenRevisionsDrawer}
+              onOpenCollaborativeTakes={currentUserRole === 'owner' ? handleOpenRevisionsDrawer : undefined}
               notes={notes}
               presencePeers={presencePeers}
               onCursorPositionChange={(info) => {
@@ -4466,7 +4476,7 @@ export default function App() {
                 if (info.blockTextSnippet) setActiveCursorSnippet(info.blockTextSnippet);
               }}
               onAddNoteFromSelection={(selectedText, commentText, category) => handleAddNote(category, commentText, undefined, selectedText)}
-              onOpenSceneTakesForBlock={handleOpenSceneTakesForBlockText}
+              onOpenSceneTakesForBlock={currentUserRole === 'owner' ? handleOpenSceneTakesForBlockText : undefined}
               onPageChange={(page, totalPages) => {
                 setCurrentPage(page);
                 if (totalPages) setDocumentTotalPages(totalPages);
@@ -4495,7 +4505,7 @@ export default function App() {
               onDeleteScene={handleDeleteScene}
               onReorderScenes={handleReorderScenes}
               currentUserRole={currentUserRole}
-              onOpenTakes={handleOpenSceneTakes}
+              onOpenTakes={currentUserRole === 'owner' ? handleOpenSceneTakes : undefined}
               beatSummaries={beatSummaries}
               onUpdateBeatSummary={handleUpdateBeatSummary}
               beatGraphPositions={beatGraphPositions}
@@ -4843,13 +4853,32 @@ export default function App() {
         documentTitle={titleMetadata.title}
         documentId={documentId}
         collabMode={collabMode}
-        onChangeCollabMode={handleChangeCollabMode}
       />
       )}
 
-      {/* Scene Revisions ("Takes") & Rollback Drawer */}
+      {currentUserRole === 'owner' && <WorkingCopyReview open={isWorkingCopyReviewOpen} documentId={documentId}
+        authHeaders={authHeaders} onClose={() => setIsWorkingCopyReviewOpen(false)}
+        onLegacyTakes={() => { setIsWorkingCopyReviewOpen(false); handleOpenRevisionsDrawer(); }}
+        onGoToScene={(sid) => {
+          const range = editorInstance && !editorInstance.isDestroyed ? findSceneRangeInDoc(editorInstance.state.doc, sid) : null;
+          if (range) editorInstance.chain().focus().setTextSelection(range.from + 1).scrollIntoView().run();
+          setIsWorkingCopyReviewOpen(false);
+        }}
+        onMerged={() => { void (async () => {
+          const res = await fetch(`/api/v1/documents/${documentId}`, { headers: authHeaders() });
+          if (!res.ok) return;
+          const { document: updated } = await res.json();
+          const html = workingCopyHtml(updated.contentJson?.content || []);
+          setScriptHtml(html);
+          setFountainText(serializeFountain(updated.contentJson));
+          setRevisionNumber(updated.revisionNumber);
+          revisionNumberRef.current = updated.revisionNumber;
+          if (!collabProviderRef.current && editorInstance && !editorInstance.isDestroyed) editorInstance.commands.setContent(html, false);
+        })().catch(() => {}); }} />}
+
+      {/* Previous scene revisions and rollback */}
       <SceneRevisionsDrawer
-        isOpen={isSceneRevisionsDrawerOpen}
+        isOpen={isSceneRevisionsDrawerOpen && currentUserRole === 'owner'}
         onClose={() => setIsSceneRevisionsDrawerOpen(false)}
         documentId={documentId}
         authHeaders={authHeaders}
@@ -4940,7 +4969,7 @@ export default function App() {
 
       {/* Scene Takes & Alternate Drafts Modal */}
       <SceneTakesModal
-        isOpen={isSceneTakesModalOpen}
+        isOpen={isSceneTakesModalOpen && currentUserRole === 'owner'}
         onClose={() => setIsSceneTakesModalOpen(false)}
         scene={selectedSceneForTakes}
         takes={sceneTakes}
