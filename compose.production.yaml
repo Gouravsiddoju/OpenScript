@@ -31,6 +31,13 @@ services:
       CORS_ORIGIN: https://openscript.ssnpictures.in
       APP_URL: https://openscript.ssnpictures.in
       APP_BASE_URL: https://openscript.ssnpictures.in
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      EMAIL_FROM: ${EMAIL_FROM:-OpenScript Studio <studio@ssnpictures.in>}
+      EMAIL_PROVIDER_ORDER: ${EMAIL_PROVIDER_ORDER:-resend,brevo,smtp}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       DATA_DIR: /var/lib/openscript
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}

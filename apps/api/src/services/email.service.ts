@@ -89,7 +89,29 @@ export class EmailService {
   }
 
   private static getAppUrl(): string {
-    return process.env.APP_URL || 'https://dev-openscript.ssnpictures.in';
+    return (process.env.APP_URL || (process.env.NODE_ENV === 'production'
+      ? 'https://openscript.ssnpictures.in' : 'https://dev-openscript.ssnpictures.in')).replace(/\/$/, '');
+  }
+
+  static async sendBetaApprovalEmail(toEmail: string, resetToken: string, displayName: string) {
+    const appUrl = this.getAppUrl();
+    const setupUrl = `${appUrl}/?resetToken=${encodeURIComponent(resetToken)}`;
+    const safeName = this.escapeHtml(displayName);
+    const html = this.renderBrandedEmailLayout({
+      title: 'Your OpenScript early access is approved',
+      preheader: 'Set your password or sign in with Google to open Studio.',
+      eyebrow: 'OpenScript Early Access',
+      heading: 'You have early access',
+      appUrl,
+      bodyHtml: `<p>Hi ${safeName},</p><p>Your request to join OpenScript Studio has been approved. Set your password using the link below, or sign in with Google using this email address.</p><p>This single-use setup link expires in one hour.</p>${this.renderFallbackLink('Direct setup link:', setupUrl)}`,
+      cta: { label: 'Set your password', href: setupUrl },
+      footerNote: 'OpenScript Studio early access',
+    });
+    return this.dispatchEmailDetailed({
+      to: toEmail, subject: 'Your OpenScript early access is approved', html,
+      text: `Hi ${displayName},\n\nYour OpenScript early access is approved. Set your password within one hour: ${setupUrl}\n\nYou can also sign in with Google using this email address.`,
+      templateType: 'beta_access_approved',
+    });
   }
 
   /**

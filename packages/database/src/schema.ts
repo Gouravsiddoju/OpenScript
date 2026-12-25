@@ -126,6 +126,17 @@ export const systemSettings = pgTable('system_settings', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+export const betaAccessRequests = pgTable('beta_access_requests', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  note: text('note').notNull().default(''),
+  status: text('status').notNull().default('pending'),
+  createdAt: text('created_at').notNull(),
+  reviewedAt: text('reviewed_at'),
+  reviewedBy: text('reviewed_by'),
+});
+
 export const emailDeliveryLogs = pgTable('email_delivery_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
   templateType: text('template_type').notNull(),
