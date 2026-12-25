@@ -319,5 +319,26 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(localStorage.getItem('openscript_draft_fountain_proj-db-1')).toBeNull();
       expect(isProjectDeleted('proj-db-1')).toBe(false);
     });
+
+    it('preserves server sceneCount, pageCount, wordCount, draftLabel, and draftColor when not cached locally', () => {
+      const reconciled = reconcileAuthenticatedProjects('user-123', [
+        {
+          id: 'proj-imported-1',
+          name: 'THE LAST DOWNLOAD - ORIGINAL',
+          description: 'Screenplay by Gourav Siddarth Siddoju',
+          sceneCount: 20,
+          wordCount: 2400,
+          pageCount: 15,
+          draftLabel: 'Pink Production Draft',
+          draftColor: 'pink',
+        },
+      ]);
+      expect(reconciled).toHaveLength(1);
+      expect(reconciled[0].sceneCount).toBe(20);
+      expect(reconciled[0].wordCount).toBe(2400);
+      expect(reconciled[0].pageCount).toBe(15);
+      expect(reconciled[0].draftLabel).toBe('Pink Production Draft');
+      expect(reconciled[0].draftColor).toBe('pink');
+    });
   });
 });

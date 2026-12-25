@@ -177,100 +177,54 @@ const MCP_TOOLS = [
 
 const WRITE_TOOLS = new Set(['add_note', 'propose_scene_take', 'write_scene']);
 
-export const mcpRoutes: FastifyPluginAsync = async (server) => {
-  server.post('/mcp', async (request, reply) => {
-    const settings = await ResilientStore.getAllSystemSettings();
-    if (!settings.enable_mcp_pat) {
-      return reply.status(503).send({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32000, message: 'MCP & PAT access is disabled by administrators' },
-      });
-    }
+interface PatUserContext {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+}
 
-    const authHeader = request.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer os_pat_')) {
-      return reply.status(401).send({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32001, message: 'Unauthorized: Bearer os_pat_... Personal Access Token required' },
-      });
-    }
+async function authenticatePatRequest(authHeader: string | undefined): Promise<
+  | { ok: true; pat: PatRecord; user: PatUserContext }
+  | { ok: false; status: 401 | 503; message: string }
+> {
+  const settings = await ResilientStore.getAllSystemSettings();
+  if (!settings.enable_mcp_pat) {
+    return { ok: false, status: 503, message: 'MCP & PAT access is disabled by administrators' };
+  }
+  if (!authHeader || !authHeader.startsWith('Bearer os_pat_')) {
+    return { ok: false, status: 401, message: 'Unauthorized: Bearer os_pat_... Personal Access Token required' };
+  }
+  const rawToken = authHeader.slice(7).trim();
+  const verified = await PatService.verifyToken(rawToken);
+  if (!verified) {
+    return { ok: false, status: 401, message: 'Unauthorized: Invalid, expired, or revoked Personal Access Token' };
+  }
+  return { ok: true, pat: verified.pat, user: verified.user };
+}
 
-    const rawToken = authHeader.slice(7).trim();
-    const verified = await PatService.verifyToken(rawToken);
-    if (!verified) {
-      return reply.status(401).send({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32001, message: 'Unauthorized: Invalid, expired, or revoked Personal Access Token' },
-      });
+async function executeMcpTool(
+  toolName: string,
+  args: Record<string, any>,
+  pat: PatRecord,
+  user: PatUserContext
+): Promise<any> {
+  const assertDocAccess = async (documentId: string, requiredRoles: string[]) => {
+    const doc = await ResilientStore.getDocument(documentId);
+    if (!doc) throw new Error('Document not found');
+    const resolvedProjectId = doc.projectId || doc.id;
+    if (!PatService.isProjectAllowed(pat, resolvedProjectId)) {
+      throw new Error('Forbidden: PAT is not permitted to access this script');
     }
+    const access = await ResilientStore.checkProjectAccess(resolvedProjectId, user.id, user.email);
+    if (!access.hasAccess || !access.role || !requiredRoles.includes(access.role)) {
+      throw new Error('Forbidden: Insufficient project role for this action');
+    }
+    return { doc, resolvedProjectId, role: access.role };
+  };
 
-    const { pat, user } = verified;
-    const rpc = (request.body || {}) as { jsonrpc?: string; id?: any; method?: string; params?: any };
-    const rpcId = rpc.id ?? null;
-
-    if (rpc.method === 'notifications/initialized') {
-      return reply.status(202).send();
-    }
-    if (rpc.method === 'ping') {
-      return { jsonrpc: '2.0', id: rpcId, result: {} };
-    }
-    if (rpc.method === 'initialize') {
-      return {
-        jsonrpc: '2.0',
-        id: rpcId,
-        result: {
-          protocolVersion: '2024-11-05',
-          capabilities: { tools: {} },
-          serverInfo: { name: 'openscript-mcp', version: '0.1.0' },
-        },
-      };
-    }
-    if (rpc.method === 'tools/list') {
-      return {
-        jsonrpc: '2.0',
-        id: rpcId,
-        result: { tools: MCP_TOOLS },
-      };
-    }
-    if (rpc.method !== 'tools/call') {
-      return {
-        jsonrpc: '2.0',
-        id: rpcId,
-        error: { code: -32601, message: `Method not found: ${rpc.method || 'unknown'}` },
-      };
-    }
-
-    const toolName = String(rpc.params?.name || '');
-    const args = (rpc.params?.arguments || {}) as Record<string, any>;
-    const isWrite = WRITE_TOOLS.has(toolName);
-
-    if (!PatService.checkRateLimit(pat.id, isWrite)) {
-      return reply.status(429).send({
-        jsonrpc: '2.0',
-        id: rpcId,
-        error: { code: -32002, message: 'Rate limit exceeded for Personal Access Token' },
-      });
-    }
-
-    const assertDocAccess = async (documentId: string, requiredRoles: string[]) => {
-      const doc = await ResilientStore.getDocument(documentId);
-      if (!doc) throw new Error('Document not found');
-      const resolvedProjectId = doc.projectId || doc.id;
-      if (!PatService.isProjectAllowed(pat, resolvedProjectId)) {
-        throw new Error('Forbidden: PAT is not permitted to access this script');
-      }
-      const access = await ResilientStore.checkProjectAccess(resolvedProjectId, user.id, user.email);
-      if (!access.hasAccess || !access.role || !requiredRoles.includes(access.role)) {
-        throw new Error('Forbidden: Insufficient project role for this action');
-      }
-      return { doc, resolvedProjectId, role: access.role };
-    };
-
-    try {
-      let payload: any;
+  let payload: any;
 
       if (toolName === 'list_scripts') {
         requireScope(pat, 'scripts:read');
@@ -480,6 +434,210 @@ export const mcpRoutes: FastifyPluginAsync = async (server) => {
         throw new Error(`Unknown tool: ${toolName}`);
       }
 
+  return payload;
+}
+
+function buildAiOpenApiSpec(baseUrl: string) {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'OpenScript Studio AI & Scriptwriting API',
+      version: '0.1.0',
+      description: 'Scoped PAT API for ChatGPT Custom GPT Actions and external AI writing assistants.',
+    },
+    servers: [{ url: baseUrl }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'OpenScript Personal Access Token (os_pat_...)',
+        },
+      },
+    },
+    security: [{ bearerAuth: [] }],
+    paths: {
+      '/api/v1/ai/scripts': {
+        get: {
+          operationId: 'listScripts',
+          summary: 'List screenplay projects accessible to this token',
+          responses: { '200': { description: 'List of scripts' } },
+        },
+      },
+      '/api/v1/ai/scripts/{documentId}/outline': {
+        get: {
+          operationId: 'getScriptOutline',
+          summary: 'Get title, revisionNumber, and scene outline',
+          parameters: [{ name: 'documentId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Script outline' } },
+        },
+      },
+      '/api/v1/ai/scripts/{documentId}/scenes/{sceneId}': {
+        get: {
+          operationId: 'getScene',
+          summary: 'Read a scene in Fountain format',
+          parameters: [
+            { name: 'documentId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'sceneId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Scene content' } },
+        },
+      },
+      '/api/v1/ai/scripts/{documentId}/notes': {
+        get: {
+          operationId: 'listNotes',
+          summary: 'List notes on a script',
+          parameters: [{ name: 'documentId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Notes list' } },
+        },
+        post: {
+          operationId: 'addNote',
+          summary: 'Add a review note on a script',
+          parameters: [{ name: 'documentId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['content'],
+                  properties: {
+                    content: { type: 'string' },
+                    blockId: { type: 'string' },
+                    category: { type: 'string', enum: ['dialogue', 'pacing', 'continuity', 'character', 'general'] },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Created note' } },
+        },
+      },
+      '/api/v1/ai/scripts/{documentId}/takes': {
+        post: {
+          operationId: 'proposeSceneTake',
+          summary: 'Propose a scene rewrite as a reviewable Scene Take',
+          parameters: [{ name: 'documentId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['sceneId', 'summary', 'fountainText'],
+                  properties: {
+                    sceneId: { type: 'string' },
+                    summary: { type: 'string' },
+                    fountainText: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Created Scene Take' } },
+        },
+      },
+      '/api/v1/ai/scripts/{documentId}/write': {
+        post: {
+          operationId: 'writeScene',
+          summary: 'Smart write: writes directly when empty, or creates a Scene Take when user content exists',
+          parameters: [{ name: 'documentId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['fountainText'],
+                  properties: {
+                    sceneId: { type: 'string' },
+                    summary: { type: 'string' },
+                    fountainText: { type: 'string' },
+                    directOverwrite: { type: 'boolean' },
+                    expectedRevisionNumber: { type: 'number' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Write result' } },
+        },
+      },
+    },
+  };
+}
+
+export const mcpRoutes: FastifyPluginAsync = async (server) => {
+  // Strict MCP Streamable HTTP: GET returns 405 when no unsolicited SSE stream is offered
+  server.get('/mcp', async (_request, reply) => {
+    reply.header('Allow', 'POST, DELETE');
+    return reply.status(405).send({ error: 'Method Not Allowed: use POST /mcp for JSON-RPC requests' });
+  });
+
+  server.delete('/mcp', async () => {
+    return { ok: true };
+  });
+
+  server.post('/mcp', async (request, reply) => {
+    const auth = await authenticatePatRequest(request.headers.authorization);
+    if (!auth.ok) {
+      return reply.status(auth.status).send({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: auth.status === 503 ? -32000 : -32001, message: auth.message },
+      });
+    }
+
+    const { pat, user } = auth;
+    const rpc = (request.body || {}) as { jsonrpc?: string; id?: any; method?: string; params?: any };
+    const rpcId = rpc.id ?? null;
+
+    const incomingSessionId = request.headers['mcp-session-id'];
+    if (typeof incomingSessionId === 'string' && incomingSessionId.trim()) {
+      reply.header('Mcp-Session-Id', incomingSessionId.trim());
+    }
+
+    if (rpc.method === 'notifications/initialized') {
+      return reply.status(202).send();
+    }
+    if (rpc.method === 'ping') {
+      return { jsonrpc: '2.0', id: rpcId, result: {} };
+    }
+    if (rpc.method === 'initialize') {
+      reply.header('Mcp-Session-Id', crypto.randomUUID());
+      return {
+        jsonrpc: '2.0',
+        id: rpcId,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'openscript-mcp', version: '0.1.0' },
+        },
+      };
+    }
+    if (rpc.method === 'tools/list') {
+      return { jsonrpc: '2.0', id: rpcId, result: { tools: MCP_TOOLS } };
+    }
+    if (rpc.method !== 'tools/call') {
+      return {
+        jsonrpc: '2.0',
+        id: rpcId,
+        error: { code: -32601, message: `Method not found: ${rpc.method || 'unknown'}` },
+      };
+    }
+
+    const toolName = String(rpc.params?.name || '');
+    const args = (rpc.params?.arguments || {}) as Record<string, any>;
+    if (!PatService.checkRateLimit(pat.id, WRITE_TOOLS.has(toolName))) {
+      return reply.status(429).send({
+        jsonrpc: '2.0',
+        id: rpcId,
+        error: { code: -32002, message: 'Rate limit exceeded for Personal Access Token' },
+      });
+    }
+
+    try {
+      const payload = await executeMcpTool(toolName, args, pat, user);
       return {
         jsonrpc: '2.0',
         id: rpcId,
@@ -498,4 +656,56 @@ export const mcpRoutes: FastifyPluginAsync = async (server) => {
       };
     }
   });
+
+  // Public OpenAPI 3.1 schema for ChatGPT Custom GPT Actions
+  server.get('/api/v1/ai/openapi.json', async (request) => {
+    const proto = String(request.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    const host = String(request.headers['x-forwarded-host'] || request.headers.host || 'openscript-api.onrender.com');
+    return buildAiOpenApiSpec(`${proto}://${host}`);
+  });
+
+  const runRestTool = async (
+    request: any,
+    reply: any,
+    toolName: string,
+    args: Record<string, any>
+  ) => {
+    const auth = await authenticatePatRequest(request.headers.authorization);
+    if (!auth.ok) {
+      return reply.status(auth.status).send({ error: auth.message });
+    }
+    if (!PatService.checkRateLimit(auth.pat.id, WRITE_TOOLS.has(toolName))) {
+      return reply.status(429).send({ error: 'Rate limit exceeded for Personal Access Token' });
+    }
+    try {
+      return await executeMcpTool(toolName, args, auth.pat, auth.user);
+    } catch (err: any) {
+      const msg = err?.message || 'Request failed';
+      const status = msg.startsWith('Forbidden:') ? 403 : msg.startsWith('Conflict:') ? 409 : msg.includes('not found') ? 404 : 400;
+      return reply.status(status).send({ error: msg });
+    }
+  };
+
+  server.get('/api/v1/ai/scripts', (req, rep) => runRestTool(req, rep, 'list_scripts', {}));
+  server.get<{ Params: { documentId: string } }>('/api/v1/ai/scripts/:documentId/outline', (req, rep) =>
+    runRestTool(req, rep, 'get_script_outline', { documentId: req.params.documentId })
+  );
+  server.get<{ Params: { documentId: string; sceneId: string } }>('/api/v1/ai/scripts/:documentId/scenes/:sceneId', (req, rep) =>
+    runRestTool(req, rep, 'get_scene', { documentId: req.params.documentId, sceneId: req.params.sceneId })
+  );
+  server.get<{ Params: { documentId: string }; Querystring: { resolved?: string } }>('/api/v1/ai/scripts/:documentId/notes', (req, rep) =>
+    runRestTool(req, rep, 'list_notes', {
+      documentId: req.params.documentId,
+      ...(req.query.resolved !== undefined ? { resolved: req.query.resolved === 'true' } : {}),
+    })
+  );
+  server.post<{ Params: { documentId: string }; Body: Record<string, any> }>('/api/v1/ai/scripts/:documentId/notes', (req, rep) =>
+    runRestTool(req, rep, 'add_note', { ...(req.body || {}), documentId: req.params.documentId })
+  );
+  server.post<{ Params: { documentId: string }; Body: Record<string, any> }>('/api/v1/ai/scripts/:documentId/takes', (req, rep) =>
+    runRestTool(req, rep, 'propose_scene_take', { ...(req.body || {}), documentId: req.params.documentId })
+  );
+  server.post<{ Params: { documentId: string }; Body: Record<string, any> }>('/api/v1/ai/scripts/:documentId/write', (req, rep) =>
+    runRestTool(req, rep, 'write_scene', { ...(req.body || {}), documentId: req.params.documentId })
+  );
 };

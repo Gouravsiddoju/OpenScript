@@ -244,4 +244,63 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
     });
     expect(blockedCreate.statusCode).toBe(403);
   });
+
+  it('supports strict Streamable HTTP headers/methods and ChatGPT OpenAPI REST endpoints', async () => {
+    await ResilientStore.setSystemSetting('enable_mcp_pat', true, null);
+
+    const createRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/tokens',
+      headers: { authorization: `Bearer ${userToken}` },
+      payload: {
+        name: 'ChatGPT Custom GPT',
+        scopes: ['scripts:read', 'notes:write', 'takes:write'],
+        allowedProjectIds: [proj2Id],
+      },
+    });
+    const { token: pat } = JSON.parse(createRes.body);
+
+    const getMcp = await server.inject({ method: 'GET', url: '/mcp' });
+    expect(getMcp.statusCode).toBe(405);
+
+    const delMcp = await server.inject({ method: 'DELETE', url: '/mcp' });
+    expect(delMcp.statusCode).toBe(200);
+
+    const initRes = await server.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { authorization: `Bearer ${pat}` },
+      payload: { jsonrpc: '2.0', id: 1, method: 'initialize' },
+    });
+    expect(initRes.statusCode).toBe(200);
+    expect(typeof initRes.headers['mcp-session-id']).toBe('string');
+
+    const openapiRes = await server.inject({ method: 'GET', url: '/api/v1/ai/openapi.json' });
+    expect(openapiRes.statusCode).toBe(200);
+    const spec = JSON.parse(openapiRes.body);
+    expect(spec.openapi).toBe('3.1.0');
+    expect(spec.paths['/api/v1/ai/scripts/{documentId}/write']).toBeDefined();
+
+    const scriptsRes = await server.inject({
+      method: 'GET',
+      url: '/api/v1/ai/scripts',
+      headers: { authorization: `Bearer ${pat}` },
+    });
+    expect(scriptsRes.statusCode).toBe(200);
+    const scriptsBody = JSON.parse(scriptsRes.body);
+    expect(scriptsBody.scripts.map((s: any) => s.id)).toEqual([proj2Id]);
+
+    const writeRestRes = await server.inject({
+      method: 'POST',
+      url: `/api/v1/ai/scripts/${writtenDocId}/write`,
+      headers: { authorization: `Bearer ${pat}` },
+      payload: {
+        sceneId: writtenSceneId,
+        summary: 'ChatGPT Action Take',
+        fountainText: 'INT. STUDIO - DAY\n\nNew take proposed from ChatGPT Action.',
+      },
+    });
+    expect(writeRestRes.statusCode).toBe(200);
+    expect(JSON.parse(writeRestRes.body).mode).toBe('take');
+  });
 });

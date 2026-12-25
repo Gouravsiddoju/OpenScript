@@ -21,7 +21,7 @@ import {
   collaborationAuditLogs,
   sceneLeases,
 } from '@openscript/database';
-import { eq, and, ne, desc, asc, gt, gte, count } from 'drizzle-orm';
+import { eq, and, ne, desc, asc, gt, gte, count, inArray } from 'drizzle-orm';
 import {
   CanonicalScreenplayDocument,
   ensureSceneIds,
@@ -39,6 +39,42 @@ import {
   AdminEmailLog,
   AdminBillingSummary,
 } from '@openscript/screenplay-schema';
+
+function summarizeDocumentMetrics(doc: any): {
+  sceneCount: number;
+  wordCount: number;
+  pageCount: number;
+  draftLabel: string;
+  draftColor: string;
+  docUpdatedAt?: Date;
+} {
+  const contentJson = doc?.contentJson as any;
+  const blocks: any[] = Array.isArray(contentJson?.content) ? contentJson.content : [];
+  let sceneCount = 0;
+  let wordCount = 0;
+  for (const blk of blocks) {
+    if (blk?.type === 'sceneHeading' || blk?.type === 'scene_heading') {
+      sceneCount += 1;
+    }
+    const text = typeof blk?.text === 'string' ? blk.text.trim() : '';
+    if (text) {
+      wordCount += text.split(/\s+/).length;
+    }
+  }
+  if (sceneCount === 0 && blocks.length > 0 && wordCount > 0) {
+    sceneCount = 1;
+  }
+  const pageCount = wordCount > 0 ? Math.max(1, Math.ceil(wordCount / 160)) : 0;
+  const meta = contentJson?.metadata || {};
+  return {
+    sceneCount,
+    wordCount,
+    pageCount,
+    draftLabel: typeof meta.draftLabel === 'string' && meta.draftLabel.trim() ? meta.draftLabel : 'First Draft',
+    draftColor: typeof meta.draftColor === 'string' && meta.draftColor.trim() ? meta.draftColor : 'white',
+    docUpdatedAt: doc?.updatedAt ? new Date(doc.updatedAt) : undefined,
+  };
+}
 
 export interface InMemUser {
   id: string;
@@ -299,6 +335,7 @@ export class ResilientStore {
   // ---- PROJECTS ----
   static async listProjects(userId?: string) {
     if (isDbActive()) try {
+      let visibleProjects: any[] = [];
       if (userId) {
         const memberRows = await db.query.projectMembers.findMany({
           where: eq(projectMembers.userId, userId),
@@ -306,22 +343,78 @@ export class ResilientStore {
         const memberProjectIds = new Set(memberRows.map((m) => m.projectId));
 
         const allProjects = await db.query.projects.findMany({ orderBy: [desc(projects.updatedAt)] });
-        return allProjects.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000" && (p.ownerId === userId || memberProjectIds.has(p.id)));
+        visibleProjects = allProjects.filter(
+          (p) => p.id !== '00000000-0000-0000-0000-000000000000' && (p.ownerId === userId || memberProjectIds.has(p.id))
+        );
+      } else {
+        const all = await db.query.projects.findMany({ orderBy: [desc(projects.updatedAt)] });
+        visibleProjects = all.filter((p) => p.id !== '00000000-0000-0000-0000-000000000000');
       }
-      const all = await db.query.projects.findMany({ orderBy: [desc(projects.updatedAt)] });
-      return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000");
+
+      if (visibleProjects.length === 0) return [];
+      const projectIds = visibleProjects.map((p) => p.id);
+      const docRows = await db
+        .select({
+          id: documents.id,
+          projectId: documents.projectId,
+          contentJson: documents.contentJson,
+          updatedAt: documents.updatedAt,
+        })
+        .from(documents)
+        .where(inArray(documents.projectId, projectIds));
+
+      const docByProjectId = new Map<string, any>();
+      for (const d of docRows) {
+        const pid = d.projectId || d.id;
+        const prev = docByProjectId.get(pid);
+        if (!prev || new Date(d.updatedAt).getTime() > new Date(prev.updatedAt).getTime()) {
+          docByProjectId.set(pid, d);
+        }
+      }
+
+      return visibleProjects.map((p) => {
+        const doc = docByProjectId.get(p.id);
+        if (!doc) return p;
+        const summary = summarizeDocumentMetrics(doc);
+        const latestUpdated =
+          summary.docUpdatedAt && summary.docUpdatedAt.getTime() > new Date(p.updatedAt).getTime()
+            ? summary.docUpdatedAt
+            : p.updatedAt;
+        return {
+          ...p,
+          updatedAt: latestUpdated,
+          sceneCount: summary.sceneCount,
+          wordCount: summary.wordCount,
+          pageCount: summary.pageCount,
+          draftLabel: summary.draftLabel,
+          draftColor: summary.draftColor,
+        };
+      });
     } catch (err) { handleDbErr(err); }
 
     const all = Array.from(memStore.projects.values());
+    let visibleMem = all.filter((p) => p.id !== '00000000-0000-0000-0000-000000000000');
     if (userId) {
       const memMemberProjectIds = new Set(
         Array.from(memStore.members.values())
           .filter((m) => m.userId === userId)
           .map((m) => m.projectId)
       );
-      return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000" && (p.ownerId === userId || memMemberProjectIds.has(p.id)));
+      visibleMem = visibleMem.filter((p) => p.ownerId === userId || memMemberProjectIds.has(p.id));
     }
-    return all.filter((p) => p.id !== "00000000-0000-0000-0000-000000000000");
+    return visibleMem.map((p) => {
+      const doc = Array.from(memStore.documents.values()).find((d) => (d.projectId || d.id) === p.id);
+      if (!doc) return p;
+      const summary = summarizeDocumentMetrics(doc);
+      return {
+        ...p,
+        sceneCount: summary.sceneCount,
+        wordCount: summary.wordCount,
+        pageCount: summary.pageCount,
+        draftLabel: summary.draftLabel,
+        draftColor: summary.draftColor,
+      };
+    });
   }
 
   static async getProject(id: string) {
