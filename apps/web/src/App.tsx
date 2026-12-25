@@ -1513,6 +1513,8 @@ export default function App() {
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
           newProj.syncedToServer = true;
+          setVerifiedProjectRole({ documentId: newProj.id, token, role: 'owner' });
+          setCurrentUserRole('owner');
           removeProjectFromLocalCache(newProj.id);
         },
         saveInitialDocument: async () => {
