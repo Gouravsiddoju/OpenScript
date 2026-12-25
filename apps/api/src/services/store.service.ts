@@ -265,6 +265,7 @@ class MemoryStore {
   emailDeliveryLogs: InMemEmailDeliveryLog[] = [];
   aiUsageLogs: InMemAiUsageLog[] = [];
   sceneRevisions = new Map<string, any>();
+  scriptWorkingCopies = new Map<string, any>();
   sceneSnapshots = new Map<string, any>();
   sceneVersions = new Map<string, any>();
   scenePromotionOperations = new Map<string, any>();
@@ -671,7 +672,7 @@ export class ResilientStore {
         }
       }
       if (m) {
-        return { hasAccess: true, role: m.role };
+        return { hasAccess: true, role: m.role === 'owner' ? 'co-writer' : m.role };
       }
     } catch (err) { handleDbErr(err); }
 
@@ -690,7 +691,7 @@ export class ResilientStore {
 
     const memMem = memStore.members.get(`${projectId}_${userId}`);
     if (memMem) {
-      return { hasAccess: true, role: memMem.role };
+      return { hasAccess: true, role: memMem.role === 'owner' ? 'co-writer' : memMem.role };
     }
 
     if (cleanEmail) {
@@ -699,7 +700,7 @@ export class ResilientStore {
           existing.userId = userId;
           existing.status = 'active';
           memStore.members.set(`${projectId}_${userId}`, existing);
-          return { hasAccess: true, role: existing.role };
+          return { hasAccess: true, role: existing.role === 'owner' ? 'co-writer' : existing.role };
         }
       }
     }
@@ -1107,7 +1108,7 @@ export class ResilientStore {
             id: m.id,
             userId: m.userId,
             projectId: m.projectId,
-            role: m.role,
+            role: m.role === 'owner' ? 'co-writer' : m.role,
             email: u?.email || 'collaborator@studio.com',
             displayName: u?.displayName || 'Collaborator',
             status: 'active',
@@ -1126,7 +1127,7 @@ export class ResilientStore {
           id: m.id,
           userId: m.userId,
           projectId: m.projectId,
-          role: m.role,
+          role: m.role === 'owner' ? 'co-writer' : m.role,
           email: m.email,
           displayName: m.displayName || m.email.split('@')[0],
           status: m.status || 'active',
@@ -1574,6 +1575,21 @@ export class ResilientStore {
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "canonical_version" integer DEFAULT 1 NOT NULL`;
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode" text DEFAULT 'revisions' NOT NULL`;
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode_version" integer DEFAULT 1 NOT NULL`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "script_working_copies" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "document_id" uuid REFERENCES "documents"("id") ON DELETE CASCADE NOT NULL,
+          "author_id" uuid REFERENCES "users"("id") ON DELETE CASCADE NOT NULL,
+          "author_display_name" text NOT NULL,
+          "base_content" jsonb NOT NULL,
+          "content" jsonb NOT NULL,
+          "review_history" jsonb DEFAULT '[]'::jsonb NOT NULL,
+          "version" integer DEFAULT 1 NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL,
+          "updated_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "script_working_copy_document_author_idx" ON "script_working_copies" ("document_id", "author_id")`;
       await queryClient`
         CREATE TABLE IF NOT EXISTS "scene_revisions" (
           "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

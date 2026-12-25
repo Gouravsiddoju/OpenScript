@@ -85,6 +85,8 @@ interface ScreenplayEditorProps {
   isTypewriterMode?: boolean;
   isolatedCharacter?: string | null;
   currentUserRole?: CollaboratorRole;
+  isWorkingCopy?: boolean;
+  forceReadOnly?: boolean;
   collabMode?: 'revisions' | 'live';
   onOpenCollaborativeTakes?: (sceneId?: string) => void;
   notes?: ScriptNote[];
@@ -149,6 +151,8 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   isTypewriterMode = false,
   isolatedCharacter = null,
   currentUserRole = 'owner',
+  isWorkingCopy = false,
+  forceReadOnly = false,
   collabMode = 'revisions',
   onOpenCollaborativeTakes,
   notes = [],
@@ -667,7 +671,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     return exts;
   }, [ydoc, collabProvider, isCollabActive, currentUser?.displayName, currentUser?.name, currentUser?.color]);
 
-  const isRevisionsModeReadOnly = collabMode === 'revisions' && currentUserRole === 'co-writer';
+  const isRevisionsModeReadOnly = collabMode === 'revisions' && currentUserRole === 'co-writer' && !isWorkingCopy;
   const collabModeRef = useRef(collabMode);
   collabModeRef.current = collabMode;
   const currentUserIdRef = useRef(currentUser?.id);
@@ -675,7 +679,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
   const collabProviderForLeaseRef = useRef(collabProvider);
   collabProviderForLeaseRef.current = collabProvider;
   const [blockedSceneLock, setBlockedSceneLock] = useState<ActiveSceneLockInfo | null>(null);
-  const isEditable = !isScriptLocked && canEditScreenplay(currentUserRole) && !isRevisionsModeReadOnly;
+  const isEditable = !forceReadOnly && !isScriptLocked && canEditScreenplay(currentUserRole) && !isRevisionsModeReadOnly;
   const offlinePreviewBlocks = useMemo(() => {
     if (!initialContent || typeof DOMParser === 'undefined') return [];
     try {
@@ -1505,7 +1509,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       )}
 
       {/* 1. Mobile Sticky Virtual Keyboard Accessory Toolbar or Desktop Floating Element Pill (Stitch Spec) */}
-      {canEditScreenplay(currentUserRole) && !isFocusMode && (
+      {!forceReadOnly && canEditScreenplay(currentUserRole) && !isFocusMode && (
         isMobile ? (
           <div 
             data-tour="format-bar"

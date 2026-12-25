@@ -109,7 +109,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const existingDoc = await ResilientStore.getDocument(id);
-    if (existingDoc && (existingDoc.collabMode || 'revisions') === 'revisions' && request.userRole !== 'owner') {
+    if (existingDoc && request.userRole !== 'owner') {
       return reply.status(403).send({
         error: 'Forbidden: Canonical screenplay is read-only for co-writers in Revisions Mode. Create a Scene Revision (Take) instead.',
       });
