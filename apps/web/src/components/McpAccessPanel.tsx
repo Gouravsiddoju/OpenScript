@@ -44,7 +44,7 @@ export const McpAccessPanel: React.FC<McpAccessPanelProps> = ({ authToken }) => 
   const [expiresInDays, setExpiresInDays] = useState<number | ''>(90);
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<'token' | 'config' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'token' | 'config' | 'openapi' | null>(null);
 
   const loadData = useCallback(async () => {
     if (!authToken) {
@@ -124,7 +124,7 @@ export const McpAccessPanel: React.FC<McpAccessPanelProps> = ({ authToken }) => 
     }
   };
 
-  const copyText = async (text: string, which: 'token' | 'config') => {
+  const copyText = async (text: string, which: 'token' | 'config' | 'openapi') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(which);
@@ -140,7 +140,9 @@ export const McpAccessPanel: React.FC<McpAccessPanelProps> = ({ authToken }) => 
     );
   }
 
-  const mcpEndpoint = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : 'https://openscript-api.onrender.com/mcp';
+  const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://openscript-api.onrender.com';
+  const mcpEndpoint = `${baseOrigin}/mcp`;
+  const openApiUrl = `${baseOrigin}/api/v1/ai/openapi.json`;
   const mcpConfigJson = revealedToken
     ? JSON.stringify(
         {
@@ -198,6 +200,15 @@ export const McpAccessPanel: React.FC<McpAccessPanelProps> = ({ authToken }) => 
             >
               {copiedKey === 'config' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedKey === 'config' ? 'Copied' : 'MCP JSON'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => copyText(openApiUrl, 'openapi')}
+              title="Copy OpenAPI URL for ChatGPT Custom GPT Actions (Bearer Auth)"
+              className="px-2.5 py-1.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-mono flex items-center gap-1 cursor-pointer"
+            >
+              {copiedKey === 'openapi' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedKey === 'openapi' ? 'Copied' : 'GPT OpenAPI'}</span>
             </button>
           </div>
         </div>
