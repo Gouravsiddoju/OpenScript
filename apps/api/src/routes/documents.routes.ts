@@ -61,7 +61,10 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'Document not found' });
     }
 
-    return { document: doc };
+    return {
+      document: doc,
+      currentUserRole: request.userRole || 'reader',
+    };
   });
 
   // Patch document with atomic concurrency lock (Protected)

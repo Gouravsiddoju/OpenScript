@@ -1191,8 +1191,16 @@ export default function App() {
       try {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
-          const { document: serverDoc } = await res.json();
+          const docPayload = await res.json();
+          const serverDoc = docPayload?.document;
           if (requestId !== openProjectRequestRef.current) return;
+          const activeToken = authToken || localStorage.getItem('openscript_auth_token') || '';
+          const verifiedDocRole = parseProjectRole(docPayload?.currentUserRole);
+          if (verifiedDocRole && activeToken) {
+            setVerifiedProjectRole({ documentId: proj.id, token: activeToken, role: verifiedDocRole });
+            setCurrentUserRole(verifiedDocRole);
+            localStorage.setItem('openscript_user_role', verifiedDocRole);
+          }
           if (Number.isSafeInteger(serverDoc?.revisionNumber) && serverDoc.revisionNumber > 0) {
             serverRevision = serverDoc.revisionNumber;
           }
@@ -1505,6 +1513,8 @@ export default function App() {
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
           newProj.syncedToServer = true;
+          setVerifiedProjectRole({ documentId: newProj.id, token, role: 'owner' });
+          setCurrentUserRole('owner');
           removeProjectFromLocalCache(newProj.id);
         },
         saveInitialDocument: async () => {
@@ -1626,7 +1636,9 @@ export default function App() {
     return (localStorage.getItem('openscript_user_role') as CollaboratorRole) || 'owner';
   });
   const [verifiedProjectRole, setVerifiedProjectRole] = useState<VerifiedProjectRole | null>(null);
-  const currentUserRole = authToken && documentId
+  const localProjectRecord = documentId ? getProject(documentId) : null;
+  const isLocalUnsyncedProject = Boolean(localProjectRecord && localProjectRecord.syncedToServer === false);
+  const currentUserRole = authToken && documentId && !isLocalUnsyncedProject
     ? resolveProjectRole(verifiedProjectRole, documentId, authToken)
     : localUserRole;
 
@@ -2642,7 +2654,14 @@ export default function App() {
         }
 
         if (res.ok && isMounted) {
-          const { document: serverDoc } = await res.json();
+          const docPayload = await res.json();
+          const serverDoc = docPayload?.document;
+          const verifiedDocRole = parseProjectRole(docPayload?.currentUserRole);
+          if (verifiedDocRole && authToken) {
+            setVerifiedProjectRole({ documentId, token: authToken, role: verifiedDocRole });
+            setCurrentUserRole(verifiedDocRole);
+            localStorage.setItem('openscript_user_role', verifiedDocRole);
+          }
           if (serverDoc && serverDoc.contentJson) {
             const serverRev = typeof serverDoc.revisionNumber === 'number' ? serverDoc.revisionNumber : 1;
             const sFountain = stripConflictMarkers(serializeFountain(serverDoc.contentJson));
@@ -4107,7 +4126,7 @@ export default function App() {
           }}
           presencePeers={effectivePresencePeers}
           currentUserRole={currentUserRole}
-          isProjectRoleVerified={!authToken || (verifiedProjectRole?.documentId === documentId && verifiedProjectRole.token === authToken)}
+          isProjectRoleVerified={!authToken || isLocalUnsyncedProject || (verifiedProjectRole?.documentId === documentId && verifiedProjectRole.token === authToken)}
           currentUser={currentUser}
           onSelectPeerProfile={(peer) => {
             const match = collaborators.find((c) => c.userId === peer.userId);
