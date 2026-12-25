@@ -84,6 +84,7 @@ function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
     email: resolvedEmail,
     displayName,
     role,
+    earlyAccessWelcome: Boolean(user?.earlyAccessWelcome),
     studio: user?.studio || `${displayName}'s Studio`,
     color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
   };

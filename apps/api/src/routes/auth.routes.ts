@@ -34,6 +34,11 @@ function isEarlyAccessAllowed(email: string, user: InMemUser | undefined | null,
     settings.early_access_emails.some((entry) => entry.toLowerCase().trim() === cleanEmail);
 }
 
+function isEarlyAccessApproved(email: string, settings: SystemSettingsMap): boolean {
+  return Array.isArray(settings.early_access_emails) &&
+    settings.early_access_emails.some((entry) => entry.trim().toLowerCase() === email.trim().toLowerCase());
+}
+
 function rejectIfEarlyAccessBlocked(
   email: string,
   user: InMemUser | undefined | null,
@@ -377,6 +382,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     // Check if user was invited and has a placeholder password
     const isInvitedPlaceholder = !user.passwordHash || user.passwordHash === 'placeholder' || user.passwordHash.length < 10;
     if (isInvitedPlaceholder) {
+      const runtimeSettings = await ResilientStore.getAllSystemSettings();
+      if (rejectIfEarlyAccessBlocked(user.email, user, runtimeSettings, reply) || rejectIfSuspended(user, reply)) return;
       const pwCheck = StrongPasswordSchema.safeParse(password);
       if (pwCheck.success) {
         // Seamlessly activate and set their password!
@@ -395,6 +402,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
             email: user.email,
             displayName: activatedUser?.displayName || user.displayName,
             role: activatedUser?.role || 'co-writer',
+            earlyAccessWelcome: isEarlyAccessApproved(user.email, runtimeSettings),
           },
           token: rawToken,
           expiresAt,
@@ -410,10 +418,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
 
     // Verify password securely
     const isValid = await AuthService.verifyPassword(password, user.passwordHash);
-    if (isValid) {
-      const runtimeSettings = await ResilientStore.getAllSystemSettings();
-      if (rejectIfEarlyAccessBlocked(user.email, user, runtimeSettings, reply)) return;
-    }
+    const runtimeSettings = isValid ? await ResilientStore.getAllSystemSettings() : null;
+    if (runtimeSettings && rejectIfEarlyAccessBlocked(user.email, user, runtimeSettings, reply)) return;
 
     if (!isValid) {
       RateLimiterService.recordFailure(rateLimitKey, 5, 15 * 60 * 1000, 15 * 60 * 1000);
@@ -434,7 +440,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     const { rawToken, expiresAt } = await issueUserSession(user);
 
     return {
-      user: serializeAuthUser(user),
+      user: serializeAuthUser(user, { earlyAccessWelcome: Boolean(runtimeSettings && isEarlyAccessApproved(user.email, runtimeSettings)) }),
       token: rawToken,
       expiresAt,
     };
@@ -595,8 +601,8 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     let verifiedSub: string | null = null;
 
     // 1. Check for mock / testing token
-    const isMock = rawGoogleToken.startsWith('mock-google-token') ||
-                   (process.env.NODE_ENV === 'test' && rawGoogleToken.includes('test'));
+    const isMock = process.env.NODE_ENV === 'test' &&
+      (rawGoogleToken.startsWith('mock-google-token') || rawGoogleToken.includes('test'));
 
     if (isMock) {
       verifiedEmail = fallbackEmail || 'writer.google@studio.local';
@@ -708,6 +714,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       success: true,
       user: serializeAuthUser(user, {
         picture: verifiedPicture,
+        earlyAccessWelcome: isEarlyAccessApproved(user.email, runtimeSettings),
       }),
       token: rawToken,
       expiresAt,
