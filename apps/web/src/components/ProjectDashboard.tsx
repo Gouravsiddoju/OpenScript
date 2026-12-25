@@ -31,6 +31,7 @@ export interface ProjectDashboardProps {
   onOpenAuthModal?: (mode: 'login' | 'register') => void;
   onOpenProfileModal?: () => void;
   onOpenAdmin?: () => void;
+  enableProductionRevisions?: boolean;
 }
 
 type CategoryFilter = 'ALL' | 'Feature' | 'TV' | 'Short';
@@ -66,6 +67,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onOpenAuthModal,
   onOpenProfileModal,
   onOpenAdmin,
+  enableProductionRevisions = false,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const [projects, setProjects] = useState<ScreenplayProject[]>(() => listProjects());
@@ -411,10 +413,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           >
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-0 h-12 sm:h-20 bg-gradient-to-b ${draftFadeClass(latestProject.draftColor)} to-transparent`}
+              className={`pointer-events-none absolute inset-x-0 top-0 h-12 sm:h-20 bg-gradient-to-b ${draftFadeClass(enableProductionRevisions ? latestProject.draftColor : 'white')} to-transparent`}
             />
             <div className="relative z-10 flex flex-col gap-1 sm:gap-2 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                {enableProductionRevisions ? (
                 <span className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-[10px] sm:text-label-sm max-w-full truncate">
                   <span
                     className="w-2 h-2 rounded-full border border-black/25 shrink-0"
@@ -426,10 +429,15 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     <span className="hidden sm:inline">Active Draft · {latestProject.draftLabel || latestMetrics.draftInfo.name}</span>
                   </span>
                 </span>
+                ) : (
+                <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-[10px] sm:text-label-sm">
+                  Active Script
+                </span>
+                )}
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {latestMetrics.formatCategory}
                 </span>
-                {latestMetrics.isLocked && (
+                {enableProductionRevisions && latestMetrics.isLocked && (
                   <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-[10px] sm:text-label-sm">
                     <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">
                       lock
@@ -648,7 +656,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   >
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute inset-y-0 left-0 w-40 bg-gradient-to-r ${draftFadeClass(project.draftColor)} to-transparent`}
+                      className={`pointer-events-none absolute inset-y-0 left-0 w-40 bg-gradient-to-r ${draftFadeClass(enableProductionRevisions ? project.draftColor : 'white')} to-transparent`}
                     />
                     <div className="relative z-10 flex items-center gap-3.5 min-w-0">
                       <div className="flex flex-col gap-0.5 min-w-0">
@@ -656,6 +664,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           <h3 className="font-editorial text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface truncate uppercase">
                             {project.title.toUpperCase()}
                           </h3>
+                          {enableProductionRevisions && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                             <span
                               className="w-2 h-2 rounded-full border border-black/25 shrink-0"
@@ -664,7 +673,8 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                             />
                             <span>{project.draftLabel || 'First Draft'}</span>
                           </span>
-                          {metrics.isLocked && (
+                          )}
+                          {enableProductionRevisions && metrics.isLocked && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-label-sm shrink-0">
                               <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">
                                 lock
@@ -742,12 +752,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   >
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b ${draftFadeClass(project.draftColor)} to-transparent`}
+                      className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b ${draftFadeClass(enableProductionRevisions ? project.draftColor : 'white')} to-transparent`}
                     />
 
                     {/* Top Header: Draft Revision Color, Format, Lock Status & Delete Action */}
                     <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3">
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        {enableProductionRevisions && (
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           <span
                             className="w-2 h-2 rounded-full border border-black/25 shrink-0"
@@ -756,10 +767,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           />
                           <span>{project.draftLabel || 'First Draft'}</span>
                         </span>
+                        )}
                         <span className="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           {metrics.formatCategory}
                         </span>
-                        {metrics.isLocked && (
+                        {enableProductionRevisions && metrics.isLocked && (
                           <span
                             title="Production script pages & scene numbers locked"
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-label text-label-sm"
