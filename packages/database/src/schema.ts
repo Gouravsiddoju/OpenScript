@@ -251,3 +251,19 @@ export const sceneLeases = pgTable('scene_leases', {
 }, (table) => ({
   docSceneUnique: uniqueIndex('scene_lease_doc_scene_unique_idx').on(table.documentId, table.sceneId),
 }));
+
+export const userPersonalAccessTokens = pgTable('user_personal_access_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  name: text('name').notNull(),
+  tokenPrefix: text('token_prefix').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  scopes: jsonb('scopes').$type<string[]>().notNull(),
+  allowedProjectIds: jsonb('allowed_project_ids').$type<string[] | null>(),
+  expiresAt: timestamp('expires_at'),
+  lastUsedAt: timestamp('last_used_at'),
+  revokedAt: timestamp('revoked_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  userCreatedIdx: index('pat_user_created_idx').on(table.userId, table.createdAt),
+}));

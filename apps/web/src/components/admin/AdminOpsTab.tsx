@@ -37,7 +37,8 @@ export interface KillSwitchDefinition {
     | 'enable_fountain_source_view'
     | 'enable_cloud_storage_modal'
     | 'enable_production_revisions'
-    | 'enable_realtime_collab';
+    | 'enable_realtime_collab'
+    | 'enable_mcp_pat';
   group: 'workspace' | 'collab';
   label: string;
   desc: string;
@@ -92,6 +93,13 @@ export const WORKSPACE_KILL_SWITCHES: KillSwitchDefinition[] = [
     group: 'collab',
     label: 'Realtime Collaboration',
     desc: 'Emergency kill switch for live Yjs multiplayer editing and Share invites.',
+    defaultNote: 'Default: ON',
+  },
+  {
+    key: 'enable_mcp_pat',
+    group: 'collab',
+    label: 'AI MCP & PAT Access',
+    desc: 'Global kill switch for Personal Access Tokens and external AI MCP connections (/mcp).',
     defaultNote: 'Default: ON',
   },
 ];
