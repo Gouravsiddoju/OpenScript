@@ -396,7 +396,7 @@ export function getActiveProjectId(): string {
   const active = localStorage.getItem(STORAGE_ACTIVE_PROJECT_ID_KEY);
   if (active && !isProjectDeleted(active)) return active;
   const projects = listProjects();
-  return projects[0]?.id || "project-default-001";
+  return projects[0]?.id || '';
 }
 
 export function setActiveProjectId(id: string): void {
