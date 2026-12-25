@@ -170,7 +170,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 sm:top-11 sm:bottom-7 right-0 z-50 flex">
+    <div className="fixed inset-y-0 sm:top-[calc(var(--studio-banner-height,0px)+2.75rem)] sm:bottom-7 right-0 z-50 flex">
       {/* Backdrop for mobile */}
       <div 
         className="fixed inset-0 bg-black/45 dark:bg-black/60 backdrop-blur-xs transition-opacity md:hidden"

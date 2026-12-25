@@ -92,6 +92,25 @@ describe('Preventive CI Guardrails (Schema Parity & Metadata Integrity)', () => 
     expect(saveYjsSrc).not.toMatch(/await db\.insert\(documents\)\.values\(\{[\s\S]*?title:\s*'Untitled Screenplay'/);
   });
 
+  it('offsets fixed studio overlays by --studio-banner-height so banners never clip header/toolbar/drawers', () => {
+    const appSrc = readRepoFile('apps/web/src/App.tsx');
+    expect(appSrc).toContain('--studio-banner-height');
+    expect(appSrc).not.toMatch(/fixed inset-0 top-11/);
+    expect(appSrc).not.toMatch(/fixed top-11 bottom-0/);
+    expect(appSrc).not.toMatch(/fixed right-4 sm:right-5 top-14 sm:top-16/);
+
+    const editorSrc = readRepoFile('apps/web/src/components/ScreenplayEditor.tsx');
+    expect(editorSrc).toContain('calc(var(--studio-banner-height, 0px) + 54px)');
+    expect(editorSrc).not.toMatch(/top:\s*isHeaderVisible\s*\?\s*54\s*:\s*14/);
+
+    const notesSrc = readRepoFile('apps/web/src/components/ScriptNotesPanel.tsx');
+    expect(notesSrc).toContain('--studio-banner-height');
+    const shareSrc = readRepoFile('apps/web/src/components/WordShareSidebar.tsx');
+    expect(shareSrc).toContain('--studio-banner-height');
+    const sprintSrc = readRepoFile('apps/web/src/components/SprintWidget.tsx');
+    expect(sprintSrc).toContain('--studio-banner-height');
+  });
+
   it('keeps @openscript/screenplay-schema metadata normalizers as single source of truth', () => {
     expect(isPlaceholderTitle('Untitled Screenplay')).toBe(true);
     expect(isPlaceholderTitle('chai & chapters')).toBe(false);

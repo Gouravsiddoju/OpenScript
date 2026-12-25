@@ -3907,11 +3907,37 @@ export default function App() {
 
   const effectiveSidebarOpen = sidebarOpen && !focusMode;
 
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const [bannerHeight, setBannerHeight] = useState(0);
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!el || !(maintenanceBanner?.enabled && maintenanceBanner.message)) {
+      setBannerHeight(0);
+      document.documentElement.style.setProperty('--studio-banner-height', '0px');
+      return;
+    }
+    const syncHeight = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      setBannerHeight(h);
+      document.documentElement.style.setProperty('--studio-banner-height', `${h}px`);
+    };
+    syncHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [maintenanceBanner?.enabled, maintenanceBanner?.message]);
+
   const maintenanceNoticeBar =
     maintenanceBanner?.enabled && maintenanceBanner.message ? (
       <div
+        ref={bannerRef}
         role="status"
-        className={`no-print w-full px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b ${
+        data-testid="maintenance-notice-bar"
+        className={`no-print shrink-0 relative z-[55] w-full px-4 py-2 text-xs font-medium flex items-center justify-center text-center gap-2 border-b ${
           maintenanceBanner.severity === 'critical'
             ? 'bg-rose-950/90 border-rose-500/40 text-rose-100'
             : maintenanceBanner.severity === 'warning'
@@ -4104,7 +4130,11 @@ export default function App() {
   });
 
   return (
-    <div id="studio-root" className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body">
+    <div
+      id="studio-root"
+      style={{ '--studio-banner-height': `${bannerHeight}px` } as React.CSSProperties}
+      className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body"
+    >
       {maintenanceNoticeBar}
       <input
         ref={fileInputRef}
@@ -4245,7 +4275,7 @@ export default function App() {
         {effectiveSidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="no-print fixed inset-0 top-11 left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
+            className="no-print fixed inset-0 top-[calc(var(--studio-banner-height,0px)+2.75rem)] left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
           />
         )}
 
@@ -4255,7 +4285,7 @@ export default function App() {
           data-tour="sidebar"
           aria-label="Story Outline"
           aria-hidden={!effectiveSidebarOpen}
-          className={`no-print fixed top-11 bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
+          className={`no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
             effectiveSidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible'
@@ -4332,7 +4362,7 @@ export default function App() {
                 data-testid="exit-focus-mode"
                 onClick={() => toggleFocusMode(false)}
                 title="Exit Distraction-Free Fullscreen (Esc, Alt+F, or double-click outside paper)"
-                className="no-print fixed top-4 right-5 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm shadow-md hover:border-light-primary dark:hover:border-dark-primary opacity-60 hover:opacity-100 focus:opacity-100 transition-all"
+                className="no-print fixed top-[calc(var(--studio-banner-height,0px)+1rem)] right-5 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm shadow-md hover:border-light-primary dark:hover:border-dark-primary opacity-60 hover:opacity-100 focus:opacity-100 transition-all"
               >
                 <Minimize2 className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                 <span>Exit Focus</span>
@@ -4349,7 +4379,7 @@ export default function App() {
                 aria-label={`Open Script Notes (${notes.filter((n) => !n.resolved).length})`}
                 aria-expanded={isNotesPanelOpen}
                 title="Toggle Comments & Production Feedback (Alt+N)"
-                className="no-print fixed right-4 sm:right-5 top-14 sm:top-16 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+                className="no-print fixed right-4 sm:right-5 top-[calc(var(--studio-banner-height,0px)+3.5rem)] sm:top-[calc(var(--studio-banner-height,0px)+4rem)] z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               >
                 <span className="material-symbols-outlined text-light-primary dark:text-dark-primary" style={{ fontSize: 16 }} aria-hidden="true">
                   sticky_note_2
