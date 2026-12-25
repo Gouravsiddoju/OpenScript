@@ -59,4 +59,10 @@ describe('screenplay editor collaboration mount gate', () => {
     expect(appSrc).toContain('setCollabSessionKey((k) => k + 1);');
     expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab]);');
   });
+
+  it('never runs client-side Y.Doc seeding or standalone setContent while collaborative Yjs is active', () => {
+    const editorSrc = fs.readFileSync(path.resolve(__dirname, '../../components/ScreenplayEditor.tsx'), 'utf-8');
+    expect(editorSrc).not.toContain('seedCollaborativeYdocIfEmpty(');
+    expect(editorSrc).toContain('if (ydoc || collabProvider || isCollabActive) return;');
+  });
 });

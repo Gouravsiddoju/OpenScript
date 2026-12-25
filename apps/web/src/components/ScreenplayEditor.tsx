@@ -9,7 +9,7 @@ import type * as Y from 'yjs';
 import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, ScreenplaySceneLeaseGuard, ActiveSceneLockInfo, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
 import { htmlToBlocks } from '../utils/exporter';
 import { findSceneIdAtPos } from '../utils/sceneRevisionSync';
-import { applyCollaborativeContentIfReady, seedCollaborativeYdocIfEmpty } from '../utils/collabHydration';
+import { applyCollaborativeContentIfReady } from '../utils/collabHydration';
 import { TitlePageMetadata } from './TitlePageModal';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { Lock, Sparkles, Columns, Eye, Keyboard, MessageSquare, X, User, MapPin, ArrowRight, Camera, Clock, GitBranch } from 'lucide-react';
@@ -922,43 +922,19 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     hasSeededRef.current = false;
   }, [documentId]);
 
-  // Sync initial content when document loads cleanly.
-  // In collaborative mode, wait strictly for confirmed Hocuspocus `synced` before seeding
-  // so Yjs never merges a premature client `setContent` with incoming `SyncStep2` state.
+  // Sync initial content ONLY in standalone (non-collaborative) mode.
+  // In collaborative mode, the server's `onLoadDocument` -> `seedYdocFromCanonicalContent`
+  // is the single deterministic seeder; client-side Y.Doc seeding causes multi-client CRDT duplication.
   useEffect(() => {
     if (!editor || !initialContent || editor.isDestroyed) return;
-
-    if (ydoc && collabProvider) {
-      const seedIfEmpty = () => {
-        seedCollaborativeYdocIfEmpty({
-          editor,
-          ydoc,
-          collabProvider,
-          initialContent,
-          hasSeededRef,
-        });
-      };
-
-      if (collabProvider.isSynced) {
-        seedIfEmpty();
-        return;
-      }
-
-      collabProvider.on?.('synced', seedIfEmpty);
-
-      return () => {
-        try {
-          collabProvider.off?.('synced', seedIfEmpty);
-        } catch {}
-      };
-    }
+    if (ydoc || collabProvider || isCollabActive) return;
 
     const currentHtml = editor.getHTML();
     if (initialContent && initialContent !== currentHtml && (!hasSeededRef.current || editor.isEmpty)) {
       hasSeededRef.current = true;
       editor.commands.setContent(initialContent);
     }
-  }, [initialContent, editor, ydoc, collabProvider]);
+  }, [initialContent, editor, ydoc, collabProvider, isCollabActive]);
 
   // Apply Fountain edits through this editor only after the Y.Doc is fully synced.
   useEffect(() => {
