@@ -338,46 +338,25 @@ export function listProjects(): ScreenplayProject[] {
   try {
     const raw = localStorage.getItem(STORAGE_PROJECTS_KEY);
     if (!raw) {
-      const isAuthenticated = Boolean(localStorage.getItem('openscript_auth_token'));
-      if (isAuthenticated) {
-        return [];
-      }
-      const initial = createStarterLibraryProjects();
-      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
-      return initial;
+      return [];
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       const deletedIds = getDeletedProjectIds();
       // Purge tombstoned projects and invalid system placeholder IDs
-      const clean = parsed
-        .filter(
-          (p) =>
-            p.id !== '00000000-0000-0000-0000-000000000000' &&
-            p.author !== 'Default Studio Project' &&
-            !deletedIds.includes(p.id)
-        )
-        .map((p) => {
-          if (isLegacyUntitledPlaceholder(p.title, p.fountainText || p.scriptHtml)) {
-            const upgraded = buildStarterProjectFromSeed(CLASSIC_STARTER_SCRIPTS[0], p.id);
-            try {
-              localStorage.setItem('openscript_draft_html_' + p.id, upgraded.scriptHtml);
-              localStorage.setItem('openscript_draft_fountain_' + p.id, upgraded.fountainText);
-              localStorage.removeItem('openscript_title_metadata_' + p.id);
-            } catch {}
-            return upgraded;
-          }
-          return p;
-        });
+      const clean = parsed.filter(
+        (p) =>
+          p.id !== '00000000-0000-0000-0000-000000000000' &&
+          p.author !== 'Default Studio Project' &&
+          !deletedIds.includes(p.id)
+      );
 
       localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(clean));
       return clean;
     }
-    const initial = createStarterLibraryProjects();
-    localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(initial));
-    return initial;
+    return [];
   } catch {
-    return createStarterLibraryProjects();
+    return [];
   }
 }
 
