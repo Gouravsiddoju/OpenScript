@@ -71,7 +71,35 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
     });
     const doc2 = JSON.parse(d2Create.body).document;
     writtenDocId = doc2.id;
-    writtenSceneId = doc2.contentJson.content[0].sceneId;
+    const writtenSceneUuid = '11111111-1111-4111-8111-111111111111';
+    const patchRes = await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/documents/${writtenDocId}`,
+      headers: { authorization: `Bearer ${userToken}` },
+      payload: {
+        revisionNumber: doc2.revisionNumber,
+        title: 'User Written Script',
+        content: {
+          ...doc2.contentJson,
+          content: [
+            {
+              id: writtenSceneUuid,
+              sceneId: writtenSceneUuid,
+              type: 'sceneHeading',
+              text: 'INT. STUDIO - NIGHT',
+            },
+            {
+              id: '22222222-2222-4222-8222-222222222222',
+              sceneId: writtenSceneUuid,
+              type: 'action',
+              text: 'A writer types steadily at a glowing desk.',
+            },
+          ],
+        },
+      },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    writtenSceneId = writtenSceneUuid;
   });
 
   afterAll(async () => {

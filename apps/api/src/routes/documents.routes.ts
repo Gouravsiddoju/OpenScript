@@ -43,18 +43,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
-      content: [
-        createScreenplayBlock({
-          id: crypto.randomUUID(),
-          type: 'sceneHeading',
-          text: 'INT. COFFEE SHOP - DAY',
-        }),
-        createScreenplayBlock({
-          id: crypto.randomUUID(),
-          type: 'action',
-          text: 'Rain drums against the tall glass windows. A steaming cup of espresso rests on the counter.',
-        }),
-      ],
+      content: [],
     };
 
     const res = await ResilientStore.saveDocument(documentId, projectId, title, initialAst, 0, request.user?.id);

@@ -63,9 +63,9 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
       const proj = createProject(`Test ${t}`, 'Test Author', t);
       expect(proj.id).toBeDefined();
 
-      // Project object must contain template content
-      expect(proj.scriptHtml).toBeTruthy();
-      expect(proj.fountainText).toBeTruthy();
+      // Project object must start empty with no hardcoded template content
+      expect(proj.scriptHtml).toBe('');
+      expect(proj.fountainText).toBe('');
 
       // Scoped localStorage keys must be immediately populated
       const scopedHtml = localStorage.getItem(`openscript_draft_html_${proj.id}`);
@@ -98,8 +98,10 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
 
     expect(scopedHtml).not.toBe(staleHtml);
     expect(scopedFountain).not.toBe(staleFountain);
-    expect(scopedHtml).toContain('MAYA CHEN');
-    expect(scopedFountain).toContain('EXT. LOS ANGELES SKYLINE - DAWN');
+    expect(scopedHtml).toBe('');
+    expect(scopedFountain).toBe('');
+    expect(scopedHtml).not.toContain('MAYA CHEN');
+    expect(scopedFountain).not.toContain('EXT. LOS ANGELES SKYLINE - DAWN');
   });
 
   it('3. Retains clean template content even when creating a blank project while stale cache exists', () => {
@@ -114,8 +116,8 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
 
     expect(scopedHtml).not.toContain('STALE SCRIPT DATA');
     expect(scopedFountain).not.toContain('STALE SCRIPT DATA');
-    expect(scopedHtml).toContain('INT. COFFEE SHOP - DAY');
-    expect(scopedFountain).toContain('Every great screenplay begins with a single line.');
+    expect(scopedHtml).toBe('');
+    expect(scopedFountain).toBe('');
   });
 
   it('4. Isolates duplicated project into unique scoped storage without mutating original project', () => {
@@ -130,8 +132,10 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
     const copyScopedFountain = localStorage.getItem(`openscript_draft_fountain_${copy.id}`);
     const copyScopedMeta = localStorage.getItem(`openscript_title_metadata_${copy.id}`);
 
-    expect(copyScopedHtml).toBe(original.scriptHtml);
-    expect(copyScopedFountain).toBe(original.fountainText);
+    expect(copy.scriptHtml).toBe(original.scriptHtml);
+    expect(copy.fountainText).toBe(original.fountainText);
+    expect(copyScopedHtml ?? '').toBe(original.scriptHtml);
+    expect(copyScopedFountain ?? '').toBe(original.fountainText);
     expect(copyScopedMeta).toBeTruthy();
 
     const parsedCopyMeta = JSON.parse(copyScopedMeta!);
