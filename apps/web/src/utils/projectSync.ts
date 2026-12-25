@@ -1,6 +1,6 @@
 import { parseFountain } from '@openscript/fountain';
 import { normalizeRevisionColor, type CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
-import type { ScreenplayProject } from './projectStore';
+import { normalizeAuthorName, type ScreenplayProject } from './projectStore';
 
 /**
  * Builds a schema-v2 canonical screenplay document payload from a local ScreenplayProject,
@@ -13,6 +13,7 @@ export function buildCanonicalProjectDocument(
   const blocks = parseFountain(project.fountainText || '');
   const extraMeta = project.metadata || {};
 
+  const cleanAuthor = normalizeAuthorName(project.author) || 'Screenwriter';
   return {
     schemaVersion: 2,
     id: project.id,
@@ -21,7 +22,7 @@ export function buildCanonicalProjectDocument(
     metadata: {
       title: project.title || 'Untitled Screenplay',
       credit: project.credit || 'written by',
-      authors: [project.author || 'Screenwriter'],
+      authors: [cleanAuthor],
       draftLabel: project.draftLabel || 'First Draft',
       draftColor: normalizeRevisionColor(project.draftColor),
       isLocked: Boolean(project.isLocked),
@@ -69,7 +70,7 @@ export async function provisionProjectAndDocumentOnServer(
     body: JSON.stringify({
       id: project.id,
       name: project.title,
-      description: description || `Screenplay by ${project.author || 'Screenwriter'}`,
+      description: description || normalizeAuthorName(project.author) || 'Screenwriter',
     }),
     ...(signal ? { signal } : {}),
   });

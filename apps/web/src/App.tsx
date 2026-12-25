@@ -96,6 +96,9 @@ import {
   ScreenplayProject,
   LEGACY_UNTITLED_PLACEHOLDER_LINE,
   isLegacyUntitledPlaceholder,
+  isPlaceholderTitle,
+  resolveCanonicalTitle,
+  normalizeAuthorName,
 } from './utils/projectStore';
 import {
   CURRENT_VIEW_STORAGE_KEY,
@@ -1025,23 +1028,28 @@ export default function App() {
     setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
-  const buildCanonicalMetadata = (includeCreatedAt = false) => ({
-    title: titleMetadata.title,
-    credit: titleMetadata.credit,
-    authors: [titleMetadata.author],
-    draftLabel: titleMetadata.draftLabel,
-    draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
-    isLocked: isScriptLocked,
-    isImported: isImportedProjectRef.current,
-    beatSummaries: beatSummariesRef.current,
-    beatGraphPositions: beatGraphPositionsRef.current,
-    beatGraphEdges: beatGraphEdgesRef.current,
-    writersRoom: writersRoomRef.current,
-    sceneFolders: sceneFoldersRef.current,
-    sceneFolderMap: sceneFolderMapRef.current,
-    ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
-    updatedAt: new Date().toISOString(),
-  });
+  const buildCanonicalMetadata = (includeCreatedAt = false, overrideMeta?: TitlePageMetadata) => {
+    const activeMeta = overrideMeta || titleMetadata;
+    const cleanAuthor = normalizeAuthorName(activeMeta.author);
+    return {
+      title: activeMeta.title,
+      credit: activeMeta.credit,
+      authors: cleanAuthor ? [cleanAuthor] : [],
+      ...(activeMeta.contact ? { contactInfo: activeMeta.contact } : {}),
+      draftLabel: activeMeta.draftLabel,
+      draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
+      isLocked: isScriptLocked,
+      isImported: isImportedProjectRef.current,
+      beatSummaries: beatSummariesRef.current,
+      beatGraphPositions: beatGraphPositionsRef.current,
+      beatGraphEdges: beatGraphEdgesRef.current,
+      writersRoom: writersRoomRef.current,
+      sceneFolders: sceneFoldersRef.current,
+      sceneFolderMap: sceneFolderMapRef.current,
+      ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  };
 
   const saveCurrentProject = (explicitTargetId?: string) => {
     const activeId = explicitTargetId || documentIdRef.current || documentId;
@@ -1106,13 +1114,14 @@ export default function App() {
     const res = await sendPatch();
     if (res.status === 404 && (authToken || localStorage.getItem('openscript_auth_token'))) {
       // Self-heal missing parent project row (e.g. local draft / import / offline creation)
+      const healAuthor = normalizeAuthorName(titleMetadata.author) || currentUser.displayName || '';
       await fetch('/api/v1/projects', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id: targetDocId,
           name: title || 'Untitled Screenplay',
-          description: 'Synchronized screenplay project',
+          ...(healAuthor ? { description: healAuthor } : {}),
         }),
       }).catch(() => null);
       return sendPatch();
@@ -1120,7 +1129,7 @@ export default function App() {
     return res;
   };
 
-  const flushDocumentToServer = async (targetDocId: string) => {
+  const flushDocumentToServer = async (targetDocId: string, overrideMeta?: TitlePageMetadata) => {
     if (!targetDocId) return;
     try {
       const cleanFountain = stripConflictMarkers(fountainTextRef.current || fountainText);
@@ -1132,12 +1141,17 @@ export default function App() {
         projectId: targetDocId || getActiveProjectId(),
         revisionNumber: curRev,
         metadata: {
-          ...buildCanonicalMetadata(true),
+          ...buildCanonicalMetadata(true, overrideMeta),
         },
         content: blocks,
       };
 
-      const res = await patchDocumentWithRetry(targetDocId, curRev, docPayload, titleMetadata.title);
+      const res = await patchDocumentWithRetry(
+        targetDocId,
+        curRev,
+        docPayload,
+        overrideMeta?.title || titleMetadata.title
+      );
       if (res.ok) {
         try {
           const data = await res.json();
@@ -1209,12 +1223,17 @@ export default function App() {
             currentHtml = fountainToHtml(currentFountain);
             proj.scriptHtml = currentHtml;
             proj.fountainText = currentFountain;
-            if (serverDoc.title) proj.title = serverDoc.title;
-            if (serverDoc.contentJson?.metadata?.draftColor) {
-              proj.draftColor = normalizeRevisionColor(serverDoc.contentJson.metadata.draftColor);
+            const serverMeta = serverDoc.contentJson?.metadata;
+            proj.title = resolveCanonicalTitle(serverMeta?.title || serverDoc.title, proj.title);
+            const rawServerAuthor = Array.isArray(serverMeta?.authors)
+              ? serverMeta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+              : normalizeAuthorName(serverMeta?.author);
+            proj.author = rawServerAuthor || normalizeAuthorName(proj.author) || 'Screenwriter';
+            if (serverMeta?.draftColor) {
+              proj.draftColor = normalizeRevisionColor(serverMeta.draftColor);
             }
-            if (serverDoc.contentJson?.metadata?.draftLabel) {
-              proj.draftLabel = serverDoc.contentJson.metadata.draftLabel;
+            if (serverMeta?.draftLabel) {
+              proj.draftLabel = serverMeta.draftLabel;
             }
             if (!authToken && !proj.syncedToServer) {
               saveProject(proj);
@@ -1256,12 +1275,14 @@ export default function App() {
     } catch {}
 
     // Immediately persist scoped cache for this project
+    const safeProjTitle = proj.title || 'Untitled Screenplay';
+    const safeProjAuthor = normalizeAuthorName(proj.author) || 'Screenwriter';
     try {
       localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
       localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
       localStorage.setItem(('openscript_title_metadata_' + proj.id), JSON.stringify({
-        title: proj.title || 'Untitled Screenplay',
-        author: proj.author || 'Screenwriter',
+        title: safeProjTitle,
+        author: safeProjAuthor,
         credit: proj.credit || 'written by',
         draftLabel: proj.draftLabel || 'First Draft',
         draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
@@ -1294,8 +1315,8 @@ export default function App() {
     setEditorInstance(null);
 
     setTitleMetadata({
-      title: proj.title || 'Untitled Screenplay',
-      author: proj.author || 'Screenwriter',
+      title: safeProjTitle,
+      author: safeProjAuthor,
       credit: proj.credit || 'written by',
       draftLabel: proj.draftLabel || 'First Draft',
       draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
@@ -1439,7 +1460,7 @@ export default function App() {
     if (isDirtyRef.current && documentId) flushDocumentToServer(documentId);
 
     const resolvedTitle = result.title || 'Imported Screenplay';
-    const resolvedAuthor = result.author || currentUser.displayName || 'Author';
+    const resolvedAuthor = normalizeAuthorName(result.author) || currentUser.displayName || 'Author';
     const newProj = createProject(resolvedTitle, resolvedAuthor, 'blank', 'blank');
     newProj.scriptHtml = result.scriptHtml;
     newProj.fountainText = result.fountainText;
@@ -1508,7 +1529,7 @@ export default function App() {
             body: JSON.stringify({
               id: newProj.id,
               name: resolvedTitle,
-              description: `Imported screenplay (${result.sourceApp || 'file'})`,
+              description: resolvedAuthor,
             }),
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
@@ -2370,7 +2391,12 @@ export default function App() {
         ) {
           localStorage.removeItem(('openscript_title_metadata_' + documentId));
         } else {
-          return parsed;
+          const activeProj = getProject(documentId);
+          return {
+            ...parsed,
+            title: resolveCanonicalTitle(parsed.title, activeProj?.title),
+            author: normalizeAuthorName(parsed.author) || normalizeAuthorName(activeProj?.author) || '',
+          };
         }
       } catch {}
     }
@@ -2379,7 +2405,7 @@ export default function App() {
       return {
         title: activeProject.title || 'Untitled Screenplay',
         credit: activeProject.credit || 'written by',
-        author: activeProject.author || '',
+        author: normalizeAuthorName(activeProject.author) || '',
         basedOn: '',
         contact: activeProject.contact || '',
         draftLabel: activeProject.draftLabel || 'First Draft',
@@ -2697,11 +2723,15 @@ export default function App() {
               if (serverDoc.contentJson.metadata) {
                 const meta = serverDoc.contentJson.metadata;
                 if (!isDirtyRef.current) {
+                  const metaAuthors = Array.isArray(meta.authors)
+                    ? meta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+                    : normalizeAuthorName(meta.author);
                   setTitleMetadata((prev) => ({
                     ...prev,
-                    title: meta.title || serverDoc.title || prev.title,
+                    title: resolveCanonicalTitle(meta.title || serverDoc.title, prev.title),
                     credit: meta.credit || prev.credit,
-                    author: Array.isArray(meta.authors) ? meta.authors.join(', ') : (meta.author || prev.author),
+                    author: metaAuthors || normalizeAuthorName(prev.author) || prev.author,
+                    contact: meta.contactInfo || prev.contact,
                     draftLabel: meta.draftLabel || prev.draftLabel,
                   }));
                   if (meta.draftColor) {
@@ -2758,7 +2788,7 @@ export default function App() {
                   isImportedProjectRef.current = meta.isImported;
                 }
               } else if (serverDoc.title) {
-                setTitleMetadata((prev) => ({ ...prev, title: serverDoc.title }));
+                setTitleMetadata((prev) => ({ ...prev, title: resolveCanonicalTitle(serverDoc.title, prev.title) }));
               }
               setRevisionNumber(serverRev);
               revisionNumberRef.current = serverRev;
@@ -2773,12 +2803,20 @@ export default function App() {
 
               // Automatically register in Projects Dashboard so it appears in the collaborator's projects list
               try {
-                const docTitle = serverDoc.contentJson?.metadata?.title || serverDoc.title || 'Untitled Screenplay';
-                const docAuthor = Array.isArray(serverDoc.contentJson?.metadata?.authors)
-                  ? serverDoc.contentJson.metadata.authors.join(', ')
-                  : (serverDoc.contentJson?.metadata?.author || 'Author');
-
                 const existingLocalProj = getProject(documentId);
+                const docTitle = resolveCanonicalTitle(
+                  serverDoc.contentJson?.metadata?.title || serverDoc.title,
+                  existingLocalProj?.title
+                );
+                const docAuthor =
+                  (Array.isArray(serverDoc.contentJson?.metadata?.authors)
+                    ? serverDoc.contentJson.metadata.authors
+                        .map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : ''))
+                        .filter(Boolean)
+                        .join(', ')
+                    : normalizeAuthorName(serverDoc.contentJson?.metadata?.author)) ||
+                  normalizeAuthorName(existingLocalProj?.author) ||
+                  'Screenwriter';
                 const resolvedDraftColor = isDirtyRef.current
                   ? activeRevisionColorRef.current
                   : normalizeRevisionColor(serverDoc.contentJson?.metadata?.draftColor || existingLocalProj?.draftColor);
@@ -2814,6 +2852,27 @@ export default function App() {
                 setFountainText(sFountain);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = sFountain;
+                if (serverDoc.contentJson?.metadata) {
+                  const meta = serverDoc.contentJson.metadata;
+                  const metaAuthors = Array.isArray(meta.authors)
+                    ? meta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+                    : normalizeAuthorName(meta.author);
+                  setTitleMetadata((prev) => ({
+                    ...prev,
+                    title: resolveCanonicalTitle(meta.title || serverDoc.title, prev.title),
+                    credit: meta.credit || prev.credit,
+                    author: metaAuthors || normalizeAuthorName(prev.author) || prev.author,
+                    contact: meta.contactInfo || prev.contact,
+                    draftLabel: meta.draftLabel || prev.draftLabel,
+                  }));
+                  if (meta.draftColor) {
+                    const normalizedServerColor = normalizeRevisionColor(meta.draftColor);
+                    setActiveRevisionColor(normalizedServerColor);
+                    activeRevisionColorRef.current = normalizedServerColor;
+                  }
+                } else if (serverDoc.title) {
+                  setTitleMetadata((prev) => ({ ...prev, title: resolveCanonicalTitle(serverDoc.title, prev.title) }));
+                }
                 if (
                   editorInstance &&
                   canApplyRestContentToEditor({
@@ -2885,7 +2944,7 @@ export default function App() {
         saveProject({
           id: documentId,
           title: titleMetadata.title || 'Untitled Screenplay',
-          author: titleMetadata.author || 'Screenwriter',
+          author: normalizeAuthorName(titleMetadata.author) || 'Screenwriter',
           credit: titleMetadata.credit || 'written by',
           draftLabel: titleMetadata.draftLabel || 'First Draft',
           draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
@@ -3483,9 +3542,9 @@ export default function App() {
       if (metadata.title || metadata.authors) {
         setTitleMetadata((prev) => ({
           ...prev,
-          title: metadata.title || prev.title,
+          title: resolveCanonicalTitle(metadata.title, prev.title),
           credit: metadata.credit || prev.credit,
-          author: metadata.authors?.[0] || prev.author,
+          author: normalizeAuthorName(metadata.authors?.[0]) || normalizeAuthorName(prev.author) || prev.author,
         }));
       }
 
@@ -3877,11 +3936,37 @@ export default function App() {
 
   const effectiveSidebarOpen = sidebarOpen && !focusMode;
 
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const [bannerHeight, setBannerHeight] = useState(0);
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!el || !(maintenanceBanner?.enabled && maintenanceBanner.message)) {
+      setBannerHeight(0);
+      document.documentElement.style.setProperty('--studio-banner-height', '0px');
+      return;
+    }
+    const syncHeight = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      setBannerHeight(h);
+      document.documentElement.style.setProperty('--studio-banner-height', `${h}px`);
+    };
+    syncHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [maintenanceBanner?.enabled, maintenanceBanner?.message]);
+
   const maintenanceNoticeBar =
     maintenanceBanner?.enabled && maintenanceBanner.message ? (
       <div
+        ref={bannerRef}
         role="status"
-        className={`no-print w-full px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b ${
+        data-testid="maintenance-notice-bar"
+        className={`no-print shrink-0 relative z-[55] w-full px-4 py-2 text-xs font-medium flex items-center justify-center text-center gap-2 border-b ${
           maintenanceBanner.severity === 'critical'
             ? 'bg-rose-950/90 border-rose-500/40 text-rose-100'
             : maintenanceBanner.severity === 'warning'
@@ -4074,7 +4159,11 @@ export default function App() {
   });
 
   return (
-    <div id="studio-root" className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body">
+    <div
+      id="studio-root"
+      style={{ '--studio-banner-height': `${bannerHeight}px` } as React.CSSProperties}
+      className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body"
+    >
       {maintenanceNoticeBar}
       <input
         ref={fileInputRef}
@@ -4215,7 +4304,7 @@ export default function App() {
         {effectiveSidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="no-print fixed inset-0 top-11 left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
+            className="no-print fixed inset-0 top-[calc(var(--studio-banner-height,0px)+2.75rem)] left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
           />
         )}
 
@@ -4225,7 +4314,7 @@ export default function App() {
           data-tour="sidebar"
           aria-label="Story Outline"
           aria-hidden={!effectiveSidebarOpen}
-          className={`no-print fixed top-11 bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
+          className={`no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
             effectiveSidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible'
@@ -4302,7 +4391,7 @@ export default function App() {
                 data-testid="exit-focus-mode"
                 onClick={() => toggleFocusMode(false)}
                 title="Exit Distraction-Free Fullscreen (Esc, Alt+F, or double-click outside paper)"
-                className="no-print fixed top-4 right-5 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm shadow-md hover:border-light-primary dark:hover:border-dark-primary opacity-60 hover:opacity-100 focus:opacity-100 transition-all"
+                className="no-print fixed top-[calc(var(--studio-banner-height,0px)+1rem)] right-5 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm shadow-md hover:border-light-primary dark:hover:border-dark-primary opacity-60 hover:opacity-100 focus:opacity-100 transition-all"
               >
                 <Minimize2 className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
                 <span>Exit Focus</span>
@@ -4319,7 +4408,7 @@ export default function App() {
                 aria-label={`Open Script Notes (${notes.filter((n) => !n.resolved).length})`}
                 aria-expanded={isNotesPanelOpen}
                 title="Toggle Comments & Production Feedback (Alt+N)"
-                className="no-print fixed right-4 sm:right-5 top-14 sm:top-16 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+                className="no-print fixed right-4 sm:right-5 top-[calc(var(--studio-banner-height,0px)+3.5rem)] sm:top-[calc(var(--studio-banner-height,0px)+4rem)] z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               >
                 <span className="material-symbols-outlined text-light-primary dark:text-dark-primary" style={{ fontSize: 16 }} aria-hidden="true">
                   sticky_note_2
@@ -4518,20 +4607,43 @@ export default function App() {
         isOpen={isTitleModalOpen}
         onClose={() => {
           setIsTitleModalOpen(false);
+          const cleanAuthor = normalizeAuthorName(titleMetadata.author);
+          const cleanedMetadata = {
+            ...titleMetadata,
+            title: titleMetadata.title.trim() || 'Untitled Screenplay',
+            author: cleanAuthor,
+          };
+          setTitleMetadata(cleanedMetadata);
+          try {
+            if (documentId) {
+              localStorage.setItem('openscript_title_metadata_' + documentId, JSON.stringify(cleanedMetadata));
+            }
+          } catch {}
+          isDirtyRef.current = true;
+          setIsSaved(false);
           saveCurrentProject();
           const token = localStorage.getItem('openscript_auth_token');
           if (token && documentId) {
-            fetch(`/api/v1/projects/${documentId}`, {
-              method: 'PATCH',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                name: titleMetadata.title,
-                description: `Screenplay by ${titleMetadata.author}`,
-              }),
-            }).catch(() => {});
+            const patchBody: Record<string, string> = {};
+            if (!isPlaceholderTitle(cleanedMetadata.title)) {
+              patchBody.name = cleanedMetadata.title;
+            }
+            if (cleanAuthor) {
+              patchBody.description = cleanAuthor;
+            }
+            const patchPromise = Object.keys(patchBody).length > 0
+              ? fetch(`/api/v1/projects/${documentId}`, {
+                  method: 'PATCH',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify(patchBody),
+                }).catch(() => null)
+              : Promise.resolve(null);
+            patchPromise.finally(() => {
+              flushDocumentToServer(documentId, cleanedMetadata);
+            });
           }
         }}
         metadata={titleMetadata}

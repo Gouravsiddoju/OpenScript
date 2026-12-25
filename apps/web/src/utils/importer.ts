@@ -438,8 +438,7 @@ function parseScrivenerXml(xmlString: string, fileName: string): ImportedScreenp
   const fountainLines: string[] = [];
 
   if (projectTitle) {
-    fountainLines.push(`Title: ${projectTitle.toUpperCase()}`);
-    fountainLines.push(`Author: Scrivener Import\n\n`);
+    fountainLines.push(`Title: ${projectTitle.toUpperCase()}\n\n`);
   }
 
   let sceneNum = 1;
@@ -470,7 +469,7 @@ function parseScrivenerXml(xmlString: string, fileName: string): ImportedScreenp
 
   return {
     title: projectTitle,
-    author: 'Scrivener Import',
+    author: '',
     scriptHtml,
     fountainText,
     sourceApp: 'Scrivener',
@@ -513,7 +512,7 @@ async function parseScrivenerZip(zipFile: File): Promise<ImportedScreenplayResul
       const { title, author, body } = extractFountainMetadata(text);
       return {
         title: title || zipFile.name.replace(/\.[^/.]+$/, ''),
-        author: author || 'Unknown Author',
+        author: author || '',
         scriptHtml: fountainToHtml(body),
         fountainText: body,
         sourceApp: 'Fountain / Highland',
@@ -526,7 +525,7 @@ async function parseScrivenerZip(zipFile: File): Promise<ImportedScreenplayResul
       const { blocks, metadata } = parseFdx(text);
       return {
         title: metadata.title || zipFile.name.replace(/\.[^/.]+$/, ''),
-        author: metadata.authors?.[0] || 'Unknown Author',
+        author: metadata.authors?.[0] || '',
         scriptHtml: blocksToHtml(blocks),
         fountainText: blocks.map((b) => b.text).join('\n\n'),
         sourceApp: 'Final Draft',
@@ -582,7 +581,7 @@ function parseScreenplayHtml(html: string, fileName: string): ImportedScreenplay
 
   return {
     title,
-    author: 'Screenplay Import',
+    author: '',
     scriptHtml,
     fountainText,
     sourceApp: 'HTML Screenplay',
@@ -1063,7 +1062,7 @@ export async function importScreenplayFile(file: File): Promise<ImportedScreenpl
 
     return {
       title: metadata.title || file.name.replace(/\.fdx$/i, ''),
-      author: metadata.authors?.[0] || 'Unknown Author',
+      author: metadata.authors?.[0] || '',
       scriptHtml,
       fountainText,
       sourceApp: 'Final Draft',
@@ -1103,7 +1102,7 @@ export async function importScreenplayFile(file: File): Promise<ImportedScreenpl
 
     return {
       title: title || file.name.replace(/\.[^/.]+$/, ''),
-      author: author || 'Unknown Author',
+      author: author || '',
       scriptHtml,
       fountainText: body,
       sourceApp: 'Rich Text Format (RTF)',
@@ -1138,7 +1137,7 @@ export async function importScreenplayFile(file: File): Promise<ImportedScreenpl
         }
         return {
           title: parsed.metadata?.title || file.name.replace(/\.[^/.]+$/, ''),
-          author: parsed.metadata?.authors?.[0] || 'Unknown Author',
+          author: parsed.metadata?.authors?.[0] || '',
           scriptHtml,
           fountainText: fountainLines.join('\n').trim(),
           sourceApp: 'OpenScript JSON',
@@ -1161,7 +1160,7 @@ export async function importScreenplayFile(file: File): Promise<ImportedScreenpl
 
   return {
     title: title || file.name.replace(/\.[^/.]+$/, ''),
-    author: author || 'Unknown Author',
+    author: author || '',
     scriptHtml,
     fountainText: body,
     sourceApp: name.endsWith('.fountain') || name.endsWith('.spmd') ? 'Fountain / Highland' : 'Plain Screenplay Text',

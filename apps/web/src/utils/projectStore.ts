@@ -4,7 +4,12 @@ import {
   StructureTemplateType,
   createDefaultWritersRoomData,
   normalizeRevisionColor,
+  isPlaceholderTitle,
+  resolveCanonicalTitle,
+  normalizeAuthorName,
 } from '@openscript/screenplay-schema';
+
+export { isPlaceholderTitle, resolveCanonicalTitle, normalizeAuthorName };
 
 export type ScreenplayProjectTemplate = 'blank' | 'feature' | 'tv_drama' | 'sitcom' | 'short';
 export interface ProjectCardCollaborator {
@@ -43,6 +48,8 @@ export interface AuthenticatedServerProject {
   id: string;
   name?: string | null;
   description?: string | null;
+  author?: string | null;
+  ownerDisplayName?: string | null;
   createdAt?: string;
   updatedAt?: string;
   sceneCount?: number;
@@ -441,16 +448,23 @@ export function reconcileAuthenticatedProjects(
     .filter((project) => project.id && project.id !== '00000000-0000-0000-0000-000000000000')
     .map((project) => {
       const cached = cachedById.get(project.id);
+      const resolvedTitle = resolveCanonicalTitle(project.name, cached?.title, 'Screenplay Project');
+      const resolvedAuthor =
+        normalizeAuthorName(project.author) ||
+        normalizeAuthorName(project.description) ||
+        (project.ownerDisplayName || '').trim() ||
+        normalizeAuthorName(cached?.author) ||
+        'Screenwriter';
       return {
         id: project.id,
-        title: project.name || cached?.title || 'Screenplay Project',
-        author: project.description || cached?.author || 'Collaborative Screenplay',
+        title: resolvedTitle,
+        author: resolvedAuthor,
         credit: cached?.credit || 'written by',
         draftLabel: project.draftLabel || cached?.draftLabel || 'First Draft',
         draftColor: project.draftColor ? normalizeRevisionColor(project.draftColor) : (cached?.draftColor || 'white'),
         scriptHtml: cached?.scriptHtml || '',
         fountainText: cached?.fountainText || '',
-        sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount || 1),
+        sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount ?? 0),
         wordCount: typeof project.wordCount === 'number' ? project.wordCount : (cached?.wordCount || 0),
         ...(typeof project.pageCount === 'number' ? { pageCount: project.pageCount } : {}),
         ...(Array.isArray(project.cardCollaborators) ? { cardCollaborators: project.cardCollaborators } : {}),
