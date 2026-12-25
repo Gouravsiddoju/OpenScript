@@ -46,6 +46,17 @@ describe('Project Card Screenwriter Metrics', () => {
     });
   });
 
+  it('uses server counts for synced projects even when cached script content is stale', () => {
+    const metrics = computeProjectCardMetrics(makeProject({
+      syncedToServer: true,
+      pageCount: 12,
+      sceneCount: 9,
+    }));
+    expect(metrics.pageCount).toBe(12);
+    expect(metrics.sceneCount).toBe(9);
+    expect(metrics.pageRuntimeLabel).toBe('12 pages · ~12m');
+  });
+
   it('computes page count, estimated runtime, draft color, lock state, and format', () => {
     const metrics = computeProjectCardMetrics(
       makeProject({
@@ -93,5 +104,8 @@ describe('Project Card Screenwriter Metrics', () => {
     expect(formatEstimatedRuntime(108)).toBe('~1h 48m');
     expect(inferProjectCategory(makeProject({ draftLabel: 'Festival Short' }))).toBe('Short');
     expect(inferProjectCategory(makeProject({ draftLabel: 'Shooting Draft' }))).toBe('Feature');
+    expect(inferProjectCategory(makeProject({
+      metadata: { writersRoom: { pitch: { genreTags: ['Drama'] } } },
+    }))).toBe('Feature');
   });
 });
