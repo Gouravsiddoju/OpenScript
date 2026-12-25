@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import {
   canAutosaveDocument,
   getExplicitDocumentTarget,
@@ -341,6 +343,19 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(reconciled[0].pageCount).toBe(15);
       expect(reconciled[0].draftLabel).toBe('Pink Production Draft');
       expect(reconciled[0].draftColor).toBe('pink');
+    });
+
+    it('ProjectDashboard handleDelete filters state instead of calling refreshProjects() so server-synced projects remain visible', () => {
+      const dashboardSrc = readFileSync(
+        resolve(__dirname, '../../components/ProjectDashboard.tsx'),
+        'utf-8'
+      );
+      const handleDeleteMatch = dashboardSrc.match(/const handleDelete =[\s\S]*?^\s{2}\};/m);
+      expect(handleDeleteMatch).not.toBeNull();
+      const handleDeleteBody = handleDeleteMatch![0];
+      expect(handleDeleteBody).toContain('deleteProject(id);');
+      expect(handleDeleteBody).toContain('setProjects((prev) => prev.filter((p) => p.id !== id));');
+      expect(handleDeleteBody).not.toContain('refreshProjects()');
     });
   });
 });
