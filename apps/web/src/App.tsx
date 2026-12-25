@@ -60,6 +60,7 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
 import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
+import { parseProjectRole, resolveProjectRole, VerifiedProjectRole } from './utils/projectRole';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
 import {
@@ -442,6 +443,8 @@ export default function App() {
   // Auto-detect invited co-writer from URL parameters
   useEffect(() => {
     try {
+      // URL parameters are only for the local sandbox. Signed-in roles come from the server.
+      if (localStorage.getItem('openscript_auth_token')) return;
       const params = new URLSearchParams(window.location.search);
       const urlRole = params.get('role');
       const urlCollab = params.get('collab') || params.get('email');
@@ -1618,9 +1621,13 @@ export default function App() {
     setIsDashboardOpen(false);
   };
 
-  const [currentUserRole, setCurrentUserRole] = useState<CollaboratorRole>(() => {
+  const [localUserRole, setCurrentUserRole] = useState<CollaboratorRole>(() => {
     return (localStorage.getItem('openscript_user_role') as CollaboratorRole) || 'owner';
   });
+  const [verifiedProjectRole, setVerifiedProjectRole] = useState<VerifiedProjectRole | null>(null);
+  const currentUserRole = authToken && documentId
+    ? resolveProjectRole(verifiedProjectRole, documentId, authToken)
+    : localUserRole;
 
   const [collaborators, setCollaborators] = useState<CollaboratorProfile[]>(() => {
     const saved = localStorage.getItem(('openscript_collaborators_' + documentId));
@@ -2167,6 +2174,7 @@ export default function App() {
   // 1. Initial backend sync for Notes & Collaborators (Isolated Per Project)
   useEffect(() => {
     if (!authToken || !documentId) return;
+    let cancelled = false;
     fetch(`/api/v1/documents/${documentId}/notes`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
@@ -2179,22 +2187,18 @@ export default function App() {
     const getKey = (c: { email?: string; userId: string }) =>
       (c.email?.trim().toLowerCase() || c.userId || '').trim();
 
-    const owner: CollaboratorProfile = {
-      userId: currentUser.id || 'default-owner',
-      email: currentUser.email || '',
-      displayName: currentUser.displayName || 'Screenwriter',
-      color: currentUser.color || '#f59e0b',
-      role: 'owner',
-      status: 'active',
-      lastSeenAt: new Date().toISOString(),
-    };
-
     fetch(`/api/v1/projects/${documentId}/collaborators`, { headers: authHeaders() })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('Unable to verify project access');
+        return r.json();
+      })
       .then((data) => {
-        if (data?.currentUserRole) {
-          setCurrentUserRole(data.currentUserRole);
-          localStorage.setItem('openscript_user_role', data.currentUserRole);
+        if (cancelled) return;
+        const role = parseProjectRole(data?.currentUserRole);
+        if (role) {
+          setVerifiedProjectRole({ documentId, token: authToken, role });
+          setCurrentUserRole(role);
+          localStorage.setItem('openscript_user_role', role);
         }
 
         const map = new Map<string, CollaboratorProfile>();
@@ -2216,12 +2220,6 @@ export default function App() {
           }
         }
 
-        const hasOwner = Array.from(map.values()).some((c) => c.role === 'owner');
-        if (!hasOwner) {
-          const ownerKey = getKey(owner);
-          if (ownerKey) map.set(ownerKey, owner);
-        }
-
         const isolated = Array.from(map.values());
         try {
           localStorage.setItem('openscript_collaborators_' + documentId, JSON.stringify(isolated));
@@ -2229,9 +2227,9 @@ export default function App() {
         setCollaborators(isolated);
       })
       .catch(() => {
-        const fallback = [owner];
-        setCollaborators(fallback);
+        if (!cancelled) setCollaborators([]);
       });
+    return () => { cancelled = true; };
   }, [documentId, currentUser, authToken]);
 
   const presencePeers: LivePresence[] = useMemo(() => {
@@ -2601,9 +2599,11 @@ export default function App() {
             });
             if (joinRes.ok) {
               const joinData = await joinRes.json();
-              if (joinData.role) {
-                setCurrentUserRole(joinData.role);
-                localStorage.setItem('openscript_user_role', joinData.role);
+              const role = parseProjectRole(joinData.role);
+              if (role && authToken && isMounted) {
+                setVerifiedProjectRole({ documentId, token: authToken, role });
+                setCurrentUserRole(role);
+                localStorage.setItem('openscript_user_role', role);
               }
             }
           } catch {}
@@ -2620,9 +2620,11 @@ export default function App() {
             });
             if (joinRes.ok) {
               const joinData = await joinRes.json();
-              if (joinData.role) {
-                setCurrentUserRole(joinData.role);
-                localStorage.setItem('openscript_user_role', joinData.role);
+              const role = parseProjectRole(joinData.role);
+              if (role && authToken && isMounted) {
+                setVerifiedProjectRole({ documentId, token: authToken, role });
+                setCurrentUserRole(role);
+                localStorage.setItem('openscript_user_role', role);
               }
               res = await fetch(`/api/v1/documents/${documentId}`, { headers: authHeaders() });
             }
@@ -4095,6 +4097,7 @@ export default function App() {
           }}
           presencePeers={effectivePresencePeers}
           currentUserRole={currentUserRole}
+          isProjectRoleVerified={!authToken || (verifiedProjectRole?.documentId === documentId && verifiedProjectRole.token === authToken)}
           currentUser={currentUser}
           onSelectPeerProfile={(peer) => {
             const match = collaborators.find((c) => c.userId === peer.userId);
