@@ -86,7 +86,6 @@ import {
   saveProject,
   removeProjectFromLocalCache,
   createProject,
-  createDefaultStartingProject,
   clearActiveWorkspaceSelection,
   getActiveProjectId,
   setActiveProjectId,
@@ -3377,18 +3376,7 @@ export default function App() {
         }
 
         if (scenes.length <= 1) {
-          const defaultSlugline = 'INT. SCENE 1 - DAY';
-          editorInstance.chain().focus().setContent([
-            {
-              type: 'sceneHeading',
-              attrs: { sceneNumber: '1' },
-              content: [{ type: 'text', text: defaultSlugline }],
-            },
-            {
-              type: 'action',
-              content: [{ type: 'text', text: 'Action description begins here.' }],
-            },
-          ]).run();
+          editorInstance.chain().focus().setContent('').run();
         } else {
           editorInstance.view.dispatch(editorInstance.state.tr.delete(targetStart, targetEnd));
         }
@@ -3402,10 +3390,10 @@ export default function App() {
     const remainingScenes = scenes.filter((_, idx) => idx !== sceneIndex);
     const newHtml = remainingScenes.length > 0
       ? remainingScenes.map((s) => s.sceneHtml || fountainToHtml(s.fountainText)).join('')
-      : fountainToHtml('INT. SCENE 1 - DAY\n\nAction description begins here.');
+      : '';
     const newFountain = remainingScenes.length > 0
       ? remainingScenes.map((s) => s.fountainText).join('\n\n')
-      : 'INT. SCENE 1 - DAY\n\nAction description begins here.';
+      : '';
     setScriptHtml(newHtml);
     setFountainText(newFountain);
     setIsSaved(false);
