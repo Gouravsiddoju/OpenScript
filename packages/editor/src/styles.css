@@ -36,22 +36,30 @@
   position: relative;
 }
 
-.script-scene-heading[data-scene-number]::before {
-  content: attr(data-scene-number) "\00a0\00a0";
-  position: absolute;
-  left: -0.6in;
-  color: #4b5563;
-  font-weight: normal;
+/* Separate elements leave the page-break pseudo-elements available on headings. */
+.screenplay-scene-numbers {
   user-select: none;
+  pointer-events: none;
 }
 
-.script-scene-heading[data-scene-number]::after {
-  content: "\00a0\00a0" attr(data-scene-number);
+.screenplay-scene-number-left,
+.screenplay-scene-number-right {
   position: absolute;
-  right: -0.6in;
+  top: var(--scene-number-top, 0px);
   color: #4b5563;
   font-weight: normal;
-  user-select: none;
+}
+
+.script-scene-heading[data-page-break] {
+  --scene-number-top: 36px;
+}
+
+.screenplay-scene-number-left {
+  right: calc(100% + 0.15in);
+}
+
+.screenplay-scene-number-right {
+  right: -0.6in;
 }
 
 .script-action {
@@ -376,15 +384,12 @@
     transform: none !important;
   }
 
-  .script-scene-heading[data-scene-number]::before {
-    left: 0;
-    position: relative;
-    display: inline;
+  .screenplay-scene-number-left,
+  .screenplay-scene-number-right {
+    color: black;
   }
 
-  .script-scene-heading[data-scene-number]::after {
-    right: 0;
-    position: relative;
-    display: inline;
+  .script-scene-heading[data-page-break] {
+    --scene-number-top: 1in;
   }
 }
