@@ -59,7 +59,6 @@ import * as Y from 'yjs';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
-import { EarlyAccessScreen } from './components/EarlyAccessScreen';
 import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
@@ -3903,30 +3902,10 @@ export default function App() {
 
   // Compulsory Authentication Gate: Users must sign up or sign in to access the application
   if (!authToken) {
-    if (comingSoonMode && !showEarlyAccessAuth && !authResetToken) {
-      return (
-        <EarlyAccessScreen
-          enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
-          onAuthSuccess={handleAuthSuccess}
-          onOpenSignIn={() => setShowEarlyAccessAuth(true)}
-          maintenanceBanner={maintenanceNoticeBar}
-        />
-      );
-    }
-
     return (
       <div className="min-h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
         {maintenanceNoticeBar}
         <div className="flex-1 flex flex-col items-center justify-center p-4 gap-3">
-          {comingSoonMode && showEarlyAccessAuth && (
-            <button
-              type="button"
-              onClick={() => setShowEarlyAccessAuth(false)}
-              className="relative z-10 text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
-            >
-              &larr; Back to Coming Soon
-            </button>
-          )}
           <AuthModal
             isOpen={true}
             isCompulsory={true}
@@ -3936,6 +3915,7 @@ export default function App() {
             initialResetToken={authResetToken}
             allowPublicSignups={publicRuntimeConfig.allowPublicSignups}
             enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
+            comingSoonMode={comingSoonMode}
           />
         </div>
       </div>
