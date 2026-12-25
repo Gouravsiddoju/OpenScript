@@ -54,6 +54,7 @@ export const SystemSettingsMapSchema = z.object({
   enable_beat_board: z.boolean().default(true),
   enable_writers_room: z.boolean().default(true),
   enable_realtime_collab: z.boolean().default(true),
+  enable_mcp_pat: z.boolean().default(true),
   early_access_emails: z.array(z.string().email()).default([]),
   maintenance_banner: MaintenanceBannerSchema.default({
     enabled: false,
@@ -80,6 +81,7 @@ export const SYSTEM_SETTING_KEYS = [
   'enable_beat_board',
   'enable_writers_room',
   'enable_realtime_collab',
+  'enable_mcp_pat',
   'early_access_emails',
   'maintenance_banner',
   'ai_tier_limits',
@@ -98,6 +100,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   enable_beat_board: true,
   enable_writers_room: true,
   enable_realtime_collab: true,
+  enable_mcp_pat: true,
   early_access_emails: [],
   maintenance_banner: {
     enabled: false,

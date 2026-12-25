@@ -2425,6 +2425,7 @@ export class ResilientStore {
       enable_beat_board: DEFAULT_SYSTEM_SETTINGS.enable_beat_board,
       enable_writers_room: DEFAULT_SYSTEM_SETTINGS.enable_writers_room,
       enable_realtime_collab: DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab,
+      enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
       early_access_emails: [...DEFAULT_SYSTEM_SETTINGS.early_access_emails],
       maintenance_banner: { ...DEFAULT_SYSTEM_SETTINGS.maintenance_banner },
       ai_tier_limits: { ...DEFAULT_SYSTEM_SETTINGS.ai_tier_limits },

@@ -1078,6 +1078,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     'enable_beat_board',
     'enable_writers_room',
     'enable_realtime_collab',
+    'enable_mcp_pat',
   ] as const;
 
   server.get('/api/v1/system/flags', {
@@ -1100,6 +1101,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 enable_beat_board: { type: 'boolean' },
                 enable_writers_room: { type: 'boolean' },
                 enable_realtime_collab: { type: 'boolean' },
+                enable_mcp_pat: { type: 'boolean' },
               },
               required: [
                 'enable_production_reports',
@@ -1109,6 +1111,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 'enable_beat_board',
                 'enable_writers_room',
                 'enable_realtime_collab',
+                'enable_mcp_pat',
               ],
             },
           },
@@ -1171,7 +1174,8 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       key === 'enable_production_revisions' ||
       key === 'enable_beat_board' ||
       key === 'enable_writers_room' ||
-      key === 'enable_realtime_collab'
+      key === 'enable_realtime_collab' ||
+      key === 'enable_mcp_pat'
     ) {
       const p = z.boolean().safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: `'${key}' must be a boolean` });

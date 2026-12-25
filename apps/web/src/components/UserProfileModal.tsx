@@ -18,8 +18,10 @@ import {
   Loader2,
   Eye,
   EyeOff,
-  ShieldCheck
+  ShieldCheck,
+  Bot
 } from 'lucide-react';
+import { McpAccessPanel } from './McpAccessPanel';
 import { CollaboratorRole, PlatformRole, UserAccountStatus } from '@openscript/screenplay-schema';
 
 export interface UserProfileData {
@@ -82,7 +84,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onLogout,
   onOpenLogin,
 }) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'security'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'ai-mcp'>('profile');
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(user.displayName);
   const [isSaving, setIsSaving] = useState(false);
@@ -303,6 +305,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Security &amp; Password</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('ai-mcp')}
+            className={`pb-2.5 px-3 text-xs font-mono font-semibold transition-all relative flex items-center gap-1.5 cursor-pointer border-b-2 -mb-[1px] ${
+              activeTab === 'ai-mcp'
+                ? 'text-light-primary dark:text-dark-primary border-light-primary dark:border-dark-primary'
+                : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span>AI &amp; MCP</span>
           </button>
         </div>
 
@@ -586,6 +601,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </div>
             </div>
           )}
+
+          {activeTab === 'ai-mcp' && <McpAccessPanel authToken={authToken} />}
 
           {/* Action Buttons */}
           <div className="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3">

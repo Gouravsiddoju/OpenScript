@@ -16,6 +16,7 @@ const PUBLIC_FLAGS: SystemSettingKey[] = [
   'enable_beat_board',
   'enable_writers_room',
   'enable_realtime_collab',
+  'enable_mcp_pat',
 ];
 
 describe('System Feature Flags API (S1-A1 #225)', () => {
@@ -80,6 +81,7 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
         enable_beat_board: true,
         enable_writers_room: true,
         enable_realtime_collab: true,
+        enable_mcp_pat: true,
       });
     });
 
