@@ -469,7 +469,9 @@ export default function App() {
   // User Profile & Authentication state
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>(() =>
+    new URLSearchParams(window.location.search).get('access') === 'request' ? 'beta-request' : 'login'
+  );
   const [authResetToken, setAuthResetToken] = useState<string | null>(null);
   const [adminSetupToken, setAdminSetupToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
