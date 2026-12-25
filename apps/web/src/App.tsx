@@ -45,7 +45,7 @@ import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersR
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
 import { useDismissibleMenu } from './hooks/useDismissibleMenu';
-import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { canApplyRestContentToEditor, resolveCollabWsUrl } from './utils/collabHydration';
 import { resolveProjectRevision } from './utils/projectOpenRevision';
 import { readRevisionMarksVisibility, writeRevisionMarksVisibility } from './utils/revisionMarksVisibility';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
@@ -1775,6 +1775,11 @@ export default function App() {
     } catch {}
   };
 
+  const currentUserRoleRef = useRef(currentUserRole);
+  currentUserRoleRef.current = currentUserRole;
+  const collaboratorsRef = useRef(collaborators);
+  collaboratorsRef.current = collaborators;
+
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
     if (!documentId || !authToken || !systemFlags.enable_realtime_collab || currentUserRole !== 'owner') return;
@@ -1783,17 +1788,37 @@ export default function App() {
     ydocRef.current = doc;
     setYdoc(doc);
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const defaultWsUrl = isLocalhost
-      ? `ws://${window.location.hostname}:3000/api/collaboration`
-      : `${protocol}//${window.location.host}/api/collaboration`;
-
-    const wsUrl = (import.meta as any).env?.VITE_COLLAB_WS_URL || defaultWsUrl;
+    const wsUrl = resolveCollabWsUrl({
+      hostname: window.location.hostname,
+      host: window.location.host,
+      protocol: window.location.protocol,
+      envWsUrl: (import.meta as any).env?.VITE_COLLAB_WS_URL,
+    });
 
     console.log(`[OpenScript Collab] Initializing WebSocket provider for doc ${documentId} at ${wsUrl}`);
 
-    const provider = new HocuspocusProvider({
+    let hasSyncedOnce = false;
+    let tornDown = false;
+    let fallbackTimer: number | undefined;
+
+    let provider: HocuspocusProvider;
+    const fallbackToStandaloneIfSoloOwner = () => {
+      if (tornDown || hasSyncedOnce) return;
+      const hasOtherCollaborators = collaboratorsRef.current.some((c) => c.role !== 'owner');
+      if (currentUserRoleRef.current === 'owner' && !hasOtherCollaborators) {
+        tornDown = true;
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+        console.warn('[OpenScript Collab] WebSocket unavailable for solo owner; falling back to editable REST mode.');
+        try { provider?.destroy(); } catch {}
+        try { doc.destroy(); } catch {}
+        if (collabProviderRef.current === provider) collabProviderRef.current = null;
+        if (ydocRef.current === doc) ydocRef.current = null;
+        setCollabProvider(null);
+        setYdoc(null);
+      }
+    };
+
+    provider = new HocuspocusProvider({
       url: wsUrl,
       name: documentId,
       document: doc,
@@ -1802,12 +1827,19 @@ export default function App() {
         console.log(`[OpenScript Collab] Provider status:`, data.status);
       },
       onSynced() {
+        hasSyncedOnce = true;
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
         console.log(`[OpenScript Collab] Yjs document synced successfully.`);
       },
       onClose(data) {
         console.warn(`[OpenScript Collab] WebSocket connection closed:`, data);
+        if (!hasSyncedOnce) {
+          fallbackToStandaloneIfSoloOwner();
+        }
       },
     });
+
+    fallbackTimer = window.setTimeout(fallbackToStandaloneIfSoloOwner, 3500);
 
     collabProviderRef.current = provider;
     setCollabProvider(provider);
@@ -1849,8 +1881,10 @@ export default function App() {
     }
 
     return () => {
-      provider.destroy();
-      doc.destroy();
+      tornDown = true;
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      try { provider.destroy(); } catch {}
+      try { doc.destroy(); } catch {}
       collabProviderRef.current = null;
       ydocRef.current = null;
       setCollabProvider(null);
