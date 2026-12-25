@@ -31,6 +31,21 @@ services:
       CORS_ORIGIN: https://openscript.ssnpictures.in
       APP_URL: https://openscript.ssnpictures.in
       APP_BASE_URL: https://openscript.ssnpictures.in
+      DATA_DIR: /var/lib/openscript
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      ADMIN_BOOTSTRAP_EMAILS: ${ADMIN_BOOTSTRAP_EMAILS:-gourav.siddu@gmail.com}
+      ADMIN_ENV_NAME: ${ADMIN_ENV_NAME:-production}
+      ADMIN_ALLOW_INBOUND_BRIDGE: "false"
+      ADMIN_REMOTE_DEV_API_URL: ${ADMIN_REMOTE_DEV_API_URL:-https://openscript-api-dev.onrender.com}
+      ADMIN_TARGETS_JSON: ${ADMIN_TARGETS_JSON:-}
+      ADMIN_BRIDGE_SECRET: ${ADMIN_BRIDGE_SECRET:-}
+    volumes:
+      - openscript_prod_data:/var/lib/openscript
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,5 +76,6 @@ services:
 
 volumes:
   pgdata:
+  openscript_prod_data:
   caddy_data:
   caddy_config:

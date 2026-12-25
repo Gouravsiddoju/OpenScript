@@ -1,87 +1,72 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { eq, desc } from 'drizzle-orm';
-import { db, projects, documents } from '@openscript/database';
+import { ResilientStore } from '../services/store.service';
+import { authenticateToken, requireProjectAccess } from '../plugins/auth.middleware';
 
 const CreateProjectSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().min(1, 'Project name is required'),
   description: z.string().optional(),
-  ownerId: z.string().uuid(),
 });
 
 export const projectRoutes: FastifyPluginAsync = async (server) => {
-  // List all projects
-  server.get('/api/v1/projects', async (request, reply) => {
-    const list = await db.query.projects.findMany({
-      orderBy: [desc(projects.updatedAt)],
-    });
+  // List all projects strictly scoped to the authenticated user
+  server.get('/api/v1/projects', {
+    preHandler: [authenticateToken],
+  }, async (request) => {
+    const list = await ResilientStore.listProjects(request.user!.id);
     return { projects: list };
   });
 
-  // Create new project
-  server.post('/api/v1/projects', async (request, reply) => {
+  // Create new project (Protected; ownerId strictly derived from authenticated session)
+  server.post('/api/v1/projects', {
+    preHandler: [authenticateToken],
+  }, async (request, reply) => {
     const parseResult = CreateProjectSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({ error: 'Validation failed', details: parseResult.error.flatten() });
     }
 
-    const { name, description, ownerId } = parseResult.data;
-    const [newProject] = await db.insert(projects).values({
-      name,
-      description,
-      ownerId,
-    }).returning();
+    const { id, name, description } = parseResult.data;
+    const newProject = await ResilientStore.createProject(name, description, request.user!.id, id);
 
     return reply.status(201).send({ project: newProject });
   });
 
-  // Get project by ID
-  server.get<{ Params: { id: string } }>('/api/v1/projects/:id', async (request, reply) => {
+  // Get project by ID (Isolated & Protected)
+  server.get<{ Params: { id: string } }>('/api/v1/projects/:id', {
+    preHandler: [requireProjectAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, id),
-    });
+    const project = await ResilientStore.getProject(id);
 
     if (!project) {
       return reply.status(404).send({ error: 'Project not found' });
     }
 
-    const projectDocs = await db.query.documents.findMany({
-      where: eq(documents.projectId, id),
-      orderBy: [desc(documents.updatedAt)],
-    });
-
+    const projectDocs = await ResilientStore.getProjectDocuments(id);
     return { project, documents: projectDocs };
   });
 
-  // Update project
-  server.patch<{ Params: { id: string }; Body: { name?: string; description?: string } }>(
-    '/api/v1/projects/:id',
-    async (request, reply) => {
-      const { id } = request.params;
-      const { name, description } = request.body;
-
-      const [updated] = await db.update(projects)
-        .set({
-          ...(name && { name }),
-          ...(description !== undefined && { description }),
-          updatedAt: new Date(),
-        })
-        .where(eq(projects.id, id))
-        .returning();
-
-      if (!updated) {
-        return reply.status(404).send({ error: 'Project not found' });
-      }
-
-      return { project: updated };
-    }
-  );
-
-  // Delete project
-  server.delete<{ Params: { id: string } }>('/api/v1/projects/:id', async (request, reply) => {
+  // Update project metadata (Protected: owners and co-writers only)
+  server.patch<{ Params: { id: string }; Body: { name?: string; description?: string } }>('/api/v1/projects/:id', {
+    preHandler: [requireProjectAccess(['owner', 'co-writer'])],
+  }, async (request, reply) => {
     const { id } = request.params;
-    await db.delete(projects).where(eq(projects.id, id));
-    return { success: true };
+    const { name, description } = request.body || {};
+    const updated = await ResilientStore.updateProject(id, name || '', description);
+    if (!updated) {
+      return reply.status(404).send({ error: 'Project not found' });
+    }
+    return { success: true, project: updated };
+  });
+
+  // Delete project and cascading documents (Protected: owner only)
+  server.delete<{ Params: { id: string } }>('/api/v1/projects/:id', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request) => {
+    const { id } = request.params;
+    await ResilientStore.deleteProject(id);
+    return { success: true, message: 'Project deleted successfully' };
   });
 };

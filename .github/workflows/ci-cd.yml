@@ -1,5 +1,9 @@
 name: OpenScript CI/CD & Dual-Environment Deployment
 
+permissions:
+  contents: read
+  actions: read
+
 on:
   push:
     branches:
@@ -48,13 +52,40 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run Test Suite
-        run: pnpm test
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm test 2>&1 | tee /tmp/ci-step.log
 
       - name: Build All Workspace Packages & Apps
-        run: pnpm build
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm build 2>&1 | tee -a /tmp/ci-step.log
+
+      - name: Notify Discord on CI Recovery
+        if: success() && github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+        run: node scripts/discord-digest.mjs --mode recovery-check --run-id "${{ github.run_id }}" --branch "${{ github.ref_name }}"
+
+      - name: Notify Discord on Validation Failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+          DISCORD_USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}" --log-file /tmp/ci-step.log
 
   deploy-dev:
-    name: Deploy to Dev Preview (dev.openscript.ssnpictures.in)
+    name: Deploy to Dev Preview (dev-openscript.ssnpictures.in)
     needs: validate
     if: github.ref == 'refs/heads/dev' && github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -66,9 +97,37 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build Dev Containers
+        shell: bash
         run: |
-          echo "Building dev preview containers for dev.openscript.ssnpictures.in..."
-          docker compose -f compose.dev.yaml config
+          set -o pipefail
+          echo "Building dev preview containers for dev-openscript.ssnpictures.in..."
+          docker compose -f compose.dev.yaml config 2>&1 | tee /tmp/ci-step.log
+
+      - name: Notify Discord (#dev)
+        if: success()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "DISCORD_DEV_WEBHOOK not set; skipping notification."
+            exit 0
+          fi
+          jq -n \
+            --arg title "[${GITHUB_REPOSITORY}] Dev Deploy ($STATUS)" \
+            --arg desc "Branch \`dev\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://dev-openscript.ssnpictures.in" \
+            --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            '{embeds:[{title:$title,description:$desc,url:$url,color:3066993}]}' \
+          | curl -fsSL -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
+
+      - name: Notify Discord on Dev Deploy Failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}" --log-file /tmp/ci-step.log
 
   deploy-production:
     name: Deploy to Production (openscript.ssnpictures.in)
@@ -83,6 +142,34 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build Production Containers
+        shell: bash
         run: |
+          set -o pipefail
           echo "Building production containers for openscript.ssnpictures.in..."
-          docker compose -f compose.production.yaml config
+          docker compose -f compose.production.yaml config 2>&1 | tee /tmp/ci-step.log
+
+      - name: Notify Discord (#prod)
+        if: success()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "DISCORD_PROD_WEBHOOK not set; skipping notification."
+            exit 0
+          fi
+          jq -n \
+            --arg title "[${GITHUB_REPOSITORY}] Production Deploy ($STATUS)" \
+            --arg desc "Branch \`release\` (\`${GITHUB_SHA:0:7}\`) by **${GITHUB_ACTOR}** → https://openscript.ssnpictures.in" \
+            --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            '{embeds:[{title:$title,description:$desc,url:$url,color:3066993}]}' \
+          | curl -fsSL -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
+
+      - name: Notify Discord on Production Deploy Failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_OPS_WEBHOOK: ${{ secrets.DISCORD_OPS_WEBHOOK }}
+          DISCORD_PROD_WEBHOOK: ${{ secrets.DISCORD_PROD_WEBHOOK }}
+          DISCORD_ROLE_OPS: ${{ secrets.DISCORD_ROLE_OPS }}
+        run: node scripts/discord-digest.mjs --mode failure-alert --run-id "${{ github.run_id }}" --log-file /tmp/ci-step.log

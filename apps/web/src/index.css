@@ -1,19 +1,124 @@
-@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap');
 @import '../../../packages/editor/src/styles.css';
+
+/* Official Screenplay Courier Prime Local Font Faces */
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/CourierPrime-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/CourierPrime-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/CourierPrime-Italic.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/CourierPrime-BoldItalic.ttf') format('truetype');
+}
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --studio-desk-bg: #F0EEE7;
+    --studio-paper-border: #C3C7CD;
+  }
+
+  .dark {
+    --studio-desk-bg: #131410;
+    --studio-paper-border: #43474C;
+  }
+
   body {
     font-family: 'Inter', system-ui, sans-serif;
-    background-color: #0c0d0e;
-    color: #e5e5e5;
+    background-color: #FCF9F3;
+    color: #1C1C18;
+  }
+
+  .dark body {
+    background-color: #131410;
+    color: #E5E2DC;
   }
 }
 
-/* Custom Sleek Studio Scrollbar (replaces chunky OS scrollbars) */
+/* Google Material Symbols alignment */
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Editorial Elevation & Surface Shadows */
+.studio-card-shadow {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.dark .studio-card-shadow {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.studio-dialog-shadow {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.dark .studio-dialog-shadow {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.paper-sheet-shadow {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+.dark .paper-sheet-shadow {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.25);
+}
+
+.screenplay-page {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.04);
+  border: 1px solid #C3C7CD;
+  border-radius: 4px;
+}
+.dark .screenplay-page {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.28);
+  border-color: #43474C;
+}
+
+.dot-grid-canvas {
+  background-image: radial-gradient(rgba(116, 119, 127, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.dark .dot-grid-canvas {
+  background-image: radial-gradient(rgba(196, 198, 207, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Custom Sleek Studio Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -22,11 +127,17 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #23262f;
+  background: #C3C7CD;
   border-radius: 9999px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #353531;
+}
 ::-webkit-scrollbar-thumb:hover {
-  background: #373b47;
+  background: #73777D;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #5D656E;
 }
 
 /* Hide scrollbar utility */
@@ -39,14 +150,14 @@
 }
 
 .font-screenplay {
-  font-family: 'Courier Prime', Courier, monospace;
+  font-family: 'Courier Prime', 'Courier New', monospace;
 }
 
 /* Tiptap ProseMirror Editor Reset */
 .ProseMirror {
   outline: none !important;
   min-height: 8.5in;
-  font-family: 'Courier Prime', Courier, monospace;
+  font-family: 'Courier Prime', 'Courier New', monospace;
   font-size: 12pt;
   line-height: 1.0;
 }
@@ -55,19 +166,320 @@
   margin: 0;
 }
 
-/* Print Mode for Studio PDF Export */
+/* Print Mode for Studio PDF Export (margin 0 eliminates browser URL/date header/footers) */
+@page {
+  size: letter portrait;
+  margin: 0;
+}
+
 @media print {
-  body {
+  html,
+  body,
+  #root,
+  #root > div,
+  main,
+  main > div,
+  .screenplay-editor-wrapper,
+  [class*="overflow-y-auto"],
+  [class*="overflow-hidden"],
+  [class*="h-screen"],
+  [class*="min-h-screen"],
+  [class*="flex-1"] {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: auto !important;
+    max-height: none !important;
     background: white !important;
     color: black !important;
+    display: block !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
+
   .no-print {
     display: none !important;
   }
+
   .screenplay-page {
     box-shadow: none !important;
-    margin: 0 !important;
-    width: 100% !important;
-    padding: 0.5in 0.5in 0.5in 1.0in !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 auto !important;
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    min-height: 11.0in !important;
+    overflow: visible !important;
+    padding: 1.0in 1.0in 1.0in 1.5in !important;
+    background: white !important;
+    color: black !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    display: block !important;
+    position: relative !important;
+  }
+
+  .screenplay-title-page {
+    padding: 1.0in !important;
+    min-height: 11.0in !important;
+    height: 11.0in !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
+
+  [data-page-break] {
+    page-break-before: always !important;
+    break-before: page !important;
+    margin-top: 0 !important;
+    padding-top: 1.0in !important;
+    border-top: none !important;
+    position: relative !important;
+  }
+
+  [data-page-break]::after {
+    display: block !important;
+    position: absolute !important;
+    top: 0.4in !important;
+    left: calc(6.0in - var(--element-left, 0in)) !important;
+    transform: translateX(-100%) !important;
+    right: auto !important;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: black !important;
+    font-size: 10pt !important;
+    font-weight: normal !important;
+    content: attr(data-page-break) "." !important;
+    user-select: none !important;
+  }
+
+  .script-scene-heading,
+  .script-shot {
+    break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .script-character {
+    break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .script-parenthetical,
+  .script-dialogue,
+  .script-transition {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .screenplay-watermark {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .revision-marker::after {
+    color: black !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+
+/* Act Break Styling on Screenplay Desk */
+[data-act-break]::after {
+  content: "ACT BREAK • PAGE " attr(data-page-break) !important;
+  white-space: nowrap !important;
+  background: #DBE3EE !important;
+  color: #263B4E !important;
+  border-color: #C3C7CD !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+}
+.dark [data-act-break]::after {
+  background: #2A2A26 !important;
+  color: #B3C9E1 !important;
+  border-color: #43474C !important;
+}
+
+@media print {
+  [data-act-break] {
+    page-break-before: always !important;
+    break-before: page !important;
+    padding-top: 1.0in !important;
+  }
+}
+
+/* Prevent iOS WebKit auto-zoom on input focus while keeping desktop typography */
+@media screen and (max-width: 768px) {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Word-Grade Real-Time Collaboration Cursors & Selection Styles */
+@keyframes collab-caret-blink {
+  0%, 100% {
+    border-left-color: currentColor;
+  }
+  50% {
+    border-left-color: transparent;
+  }
+}
+
+.ProseMirror-yjs-cursor,
+.collaboration-cursor__caret {
+  position: relative;
+  display: inline-block;
+  height: 1.3em;
+  vertical-align: text-bottom;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left-width: 2.5px;
+  border-left-style: solid;
+  border-left-color: currentColor;
+  border-right: none;
+  border-top: none;
+  border-bottom: none;
+  word-break: normal;
+  pointer-events: none;
+  animation: collab-caret-blink 1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.collaboration-cursor__label {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  margin-bottom: 2px;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 14px;
+  color: #ffffff !important;
+  border-radius: 4px 4px 4px 0;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  z-index: 1000 !important;
+  opacity: 1 !important;
+  transform-origin: bottom left;
+  letter-spacing: 0.01em;
+}
+
+.collaboration-cursor__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  opacity: 0.95;
+}
+
+.collaboration-cursor__typing {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: 10px;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.ProseMirror-yjs-selection {
+  opacity: 0.75;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  pointer-events: none;
+}
+
+/* Scale the paper's layout box as well as its contents. Fixed editor UI stays in viewport coordinates. */
+@media screen {
+  .screenplay-stack[data-show-revision-marks="false"] .revision-marker::after {
+    content: none !important;
+  }
+  .screenplay-stack > .screenplay-page {
+    zoom: var(--paper-scale, 1);
+    align-self: flex-start;
+    margin-inline: auto !important;
+  }
+  .screenplay-stack[data-paper-fit="true"] { padding-top: var(--paper-top, 0px); }
+  .screenplay-stack[data-paper-fit="true"] > .screenplay-page { margin-block: 0 12px !important; }
+}
+@media screen and (max-width: 768px) {
+  .screenplay-stack > .screenplay-page {
+    width: var(--paper-width, 100%) !important;
+    max-width: none !important;
+  }
+}
+.paper-zoom-controls { display: flex; align-items: center; gap: 2px; }
+.paper-zoom-controls button {
+  display: grid; place-items: center; height: 26px; min-width: 26px; padding: 0 5px;
+  border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-size: 11px; font-weight: 500;
+  color: #43474C;
+}
+.dark .paper-zoom-controls button {
+  color: #C3C7CD;
+}
+.paper-zoom-controls button:hover, .paper-zoom-controls button:focus-visible {
+  background: #EBE8E2;
+  color: #1C1C18;
+}
+.dark .paper-zoom-controls button:hover, .dark .paper-zoom-controls button:focus-visible {
+  background: #2A2A26;
+  color: #E5E2DC;
+}
+.paper-zoom-controls button[aria-pressed="true"] {
+  background: #DBE3EE;
+  color: #263B4E;
+}
+.dark .paper-zoom-controls button[aria-pressed="true"] {
+  background: #424A52;
+  color: #B3C9E1;
+}
+.paper-zoom-controls button:disabled { opacity: .35; }
+
+@keyframes studio-float-slow {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 6px -10px;
+  }
+}
+
+@keyframes studio-float-reverse {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: -8px 9px;
+  }
+}
+
+.animate-studio-float {
+  animation: studio-float-slow 9s ease-in-out infinite;
+}
+
+.animate-studio-float-reverse {
+  animation: studio-float-reverse 11s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-studio-float,
+  .animate-studio-float-reverse {
+    animation: none;
   }
 }

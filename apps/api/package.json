@@ -5,21 +5,31 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -b",
-    "start": "node dist/index.js"
+    "test": "vitest run src/__tests__/requestBounds.test.ts src/__tests__/collab-bootstrap.test.ts src/__tests__/scene-revisions-e2e.test.ts src/__tests__/scene-leases-e2e.test.ts src/__tests__/deleted-project-guard.test.ts src/__tests__/system-flags.test.ts src/__tests__/mcp-pat.test.ts",
+    "start": "tsx src/index.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1161.0",
     "@fastify/cors": "^10.0.1",
     "@fastify/helmet": "^12.0.1",
+    "@fastify/swagger": "^9.9.2",
+    "@fastify/swagger-ui": "^6.1.2",
+    "@hocuspocus/server": "^4.8.0",
     "@openscript/database": "workspace:*",
     "@openscript/fountain": "workspace:*",
     "@openscript/screenplay-schema": "workspace:*",
+    "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.2.0",
-    "zod": "^4.6.6"
+    "nodemailer": "^10.3.1",
+    "tsx": "^4.19.2",
+    "y-prosemirror": "^1.3.7",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "tsx": "^4.19.2",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.7.0"
   }
 }

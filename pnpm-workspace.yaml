@@ -3,4 +3,9 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  core-js: true
   esbuild: true
+
+overrides:
+  markdown-it: 14.3.3
+  dompurify: 3.5.0

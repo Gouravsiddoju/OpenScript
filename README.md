@@ -421,7 +421,43 @@ export interface CanonicalScreenplayDocument {
 
 ---
 
-## 10. Conclusion
+## 10. Contributing, Branch Rules & PR Workflow
+
+> [!IMPORTANT]
+> **Branch Protection Policy:** Direct pushes to **`dev`** and **`release`** are restricted. Only the repository owner (**`@Gouravsiddoju`**) may merge Pull Requests into **`dev`** or **`release`**.
+
+Every contributor must follow this workflow before submitting changes:
+
+### 1. Branch from `dev` with a Proper Name
+Always pull the latest `dev` branch and create a dedicated working branch referencing your issue/ticket number:
+- **Bug fixes:** `fix/<short-description>-<issue-number>` *(example: `fix/autosave-sync-97`)*
+- **Features:** `feat/<short-description>-<issue-number>` *(example: `feat/beat-filters-102`)*
+- **Docs / Maintenance:** `docs/<short-description>` or `chore/<short-description>`
+
+```bash
+git checkout dev
+git pull origin dev
+git checkout -b fix/your-issue-slug-123
+```
+
+### 2. Develop & Verify Locally First
+All tests and builds **must pass locally** before opening a Pull Request:
+```bash
+pnpm install
+pnpm build
+pnpm test
+```
+*(For testing against `dev` staging with isolated test accounts, see [Dev Staging Test Accounts](docs/TEST_ACCOUNTS.md).)*
+
+### 3. Open a Pull Request for Review (No Self-Merges)
+1. Push your branch (`git push -u origin fix/your-issue-slug-123`) — **never push directly to `dev` or `release`**.
+2. Open a Pull Request targeting **`dev`** (never straight to `release`; promotion from `dev` → `release` is handled by `@Gouravsiddoju`).
+3. Include `Closes #<issue-number>` and test verification output in the PR description.
+4. **Assign `@Gouravsiddoju` as Reviewer** (auto-requested via [`.github/CODEOWNERS`](.github/CODEOWNERS)) and wait for review & merge by `@Gouravsiddoju`.
+
+---
+
+## 11. Conclusion
 
 OpenScript OSS is not a basic markdown editor with a script skin; it is engineered to be a **genuine, comprehensive alternative to Final Draft 13 and WriterDuet**. By building directly on standard screenplay mathematics, predictive keyboard workflows, professional revision tracking, and production breakdown reporting, Scripto empowers indie filmmakers and production houses to write, develop, and budget their films on a **100% free, private, self-hosted platform**.
 

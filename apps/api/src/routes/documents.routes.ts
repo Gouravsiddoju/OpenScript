@@ -1,12 +1,13 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { eq, and } from 'drizzle-orm';
-import { db, documents, documentRevisions } from '@openscript/database';
+import { ResilientStore } from '../services/store.service';
 import { 
   CanonicalScreenplayDocumentSchema, 
   CanonicalScreenplayDocument,
   createScreenplayBlock 
 } from '@openscript/screenplay-schema';
+import { requireProjectAccess, requireDocumentAccess } from '../plugins/auth.middleware';
+import { containsOversizedArray, MAX_SCREENPLAY_ARRAY_ITEMS } from '../utils/requestBounds';
 
 const CreateDocumentSchema = z.object({
   projectId: z.string().uuid(),
@@ -14,8 +15,10 @@ const CreateDocumentSchema = z.object({
 });
 
 export const documentRoutes: FastifyPluginAsync = async (server) => {
-  // Create document in a project
-  server.post('/api/v1/projects/:projectId/documents', async (request, reply) => {
+  // Create document in a project (Protected: owners and co-writers only)
+  server.post('/api/v1/projects/:projectId/documents', {
+    preHandler: [requireProjectAccess(['owner', 'co-writer'])],
+  }, async (request, reply) => {
     const { projectId } = request.params as { projectId: string };
     const parseResult = CreateDocumentSchema.safeParse({ ...request.body as any, projectId });
     if (!parseResult.success) {
@@ -25,7 +28,6 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     const { title } = parseResult.data;
     const documentId = crypto.randomUUID();
 
-    // Default starter screenplay AST
     const initialAst: CanonicalScreenplayDocument = {
       schemaVersion: 2,
       id: documentId,
@@ -41,47 +43,19 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
-      content: [
-        createScreenplayBlock({
-          id: crypto.randomUUID(),
-          type: 'sceneHeading',
-          text: 'INT. COFFEE SHOP - DAY',
-        }),
-        createScreenplayBlock({
-          id: crypto.randomUUID(),
-          type: 'action',
-          text: 'Rain drums against the tall glass windows. A steaming cup of espresso rests on the counter.',
-        }),
-      ],
+      content: [],
     };
 
-    const [newDoc] = await db.insert(documents).values({
-      id: documentId,
-      projectId,
-      title,
-      schemaVersion: 2,
-      contentJson: initialAst,
-      revisionNumber: 1,
-      isLocked: false,
-    }).returning();
-
-    // Initial revision snapshot
-    await db.insert(documentRevisions).values({
-      documentId,
-      revisionNumber: 1,
-      contentSnapshot: initialAst,
-      reason: 'Initial creation',
-    });
-
-    return reply.status(201).send({ document: newDoc });
+    const res = await ResilientStore.saveDocument(documentId, projectId, title, initialAst, 0, request.user?.id);
+    return reply.status(201).send({ document: res.doc });
   });
 
-  // Get document by ID
-  server.get<{ Params: { id: string } }>('/api/v1/documents/:id', async (request, reply) => {
+  // Get document by ID (Protected)
+  server.get<{ Params: { id: string } }>('/api/v1/documents/:id', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
-    const doc = await db.query.documents.findFirst({
-      where: eq(documents.id, id),
-    });
+    const doc = await ResilientStore.getDocument(id);
 
     if (!doc) {
       return reply.status(404).send({ error: 'Document not found' });
@@ -90,16 +64,38 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
     return { document: doc };
   });
 
-  // Patch document with atomic concurrency lock
+  // Patch document with atomic concurrency lock (Protected)
   server.patch<{
     Params: { id: string };
     Body: { revisionNumber: number; content: any; title?: string };
-  }>('/api/v1/documents/:id', async (request, reply) => {
+  }>('/api/v1/documents/:id', {
+    preHandler: [requireDocumentAccess()],
+  }, async (request, reply) => {
     const { id } = request.params;
-    const { revisionNumber, content, title } = request.body;
+    const { revisionNumber, content, title } = request.body || {};
 
     if (typeof revisionNumber !== 'number') {
       return reply.status(400).send({ error: 'Missing revisionNumber for optimistic locking' });
+    }
+
+    // Strict RBAC: Read-only collaborators (readers, commenters, guests) cannot modify screenplay content
+    if (request.userRole === 'reader' || request.userRole === 'commenter' || request.userRole === 'guest') {
+      return reply.status(403).send({ error: 'Forbidden: Read-only collaborators cannot modify screenplay content' });
+    }
+
+    const existingDoc = await ResilientStore.getDocument(id);
+    if (existingDoc && (existingDoc.collabMode || 'revisions') === 'revisions' && request.userRole !== 'owner') {
+      return reply.status(403).send({
+        error: 'Forbidden: Canonical screenplay is read-only for co-writers in Revisions Mode. Create a Scene Revision (Take) instead.',
+      });
+    }
+
+    // Bound untrusted collections before schema validation traverses the payload.
+    if (containsOversizedArray(content)) {
+      return reply.status(413).send({
+        error: 'Screenplay document contains a collection that is too large',
+        maxArrayItems: MAX_SCREENPLAY_ARRAY_ITEMS,
+      });
     }
 
     // Validate AST with schema
@@ -108,48 +104,44 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(400).send({ error: 'Invalid screenplay document AST', details: parsedDoc.error.flatten() });
     }
 
-    // Atomic update with revision_number condition
-    const updated = await db
-      .update(documents)
-      .set({
-        contentJson: parsedDoc.data,
-        revisionNumber: revisionNumber + 1,
-        ...(title && { title }),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(documents.id, id), eq(documents.revisionNumber, revisionNumber)))
-      .returning();
+    const projectId = content.projectId || id;
+    const docTitle = title || content.metadata?.title || 'Untitled Screenplay';
 
-    // Conflict detection
-    if (updated.length === 0) {
-      const currentDoc = await db.query.documents.findFirst({ where: eq(documents.id, id) });
-      return reply.status(409).send({
-        error: 'Conflict: Document was modified by another session or tab',
-        serverRevisionNumber: currentDoc?.revisionNumber,
+    const saveResult = await ResilientStore.saveDocument(
+      id,
+      projectId,
+      docTitle,
+      parsedDoc.data,
+      revisionNumber,
+      request.user?.id
+    );
+
+    if ((saveResult as any).projectNotFound) {
+      return reply.status(404).send({
+        error: 'Project not found or was deleted',
       });
     }
 
-    // Automated revision checkpoint every 10 updates
-    if ((revisionNumber + 1) % 10 === 0) {
-      await db.insert(documentRevisions).values({
-        documentId: id,
-        revisionNumber: revisionNumber + 1,
-        contentSnapshot: parsedDoc.data,
-        reason: 'Automated 10-revision checkpoint',
+    if (saveResult.isConflict) {
+      return reply.status(409).send({
+        error: 'Conflict: Document was modified by another session or tab',
+        serverRevisionNumber: (saveResult as any).serverRevisionNumber,
       });
     }
 
     return {
       success: true,
-      newRevisionNumber: revisionNumber + 1,
-      updatedAt: updated[0].updatedAt,
+      newRevisionNumber: saveResult.newRevisionNumber,
+      updatedAt: (saveResult.doc as any)?.updatedAt || new Date(),
     };
   });
 
-  // Delete document
-  server.delete<{ Params: { id: string } }>('/api/v1/documents/:id', async (request, reply) => {
+  // Delete document (Protected: owner only)
+  server.delete<{ Params: { id: string } }>('/api/v1/documents/:id', {
+    preHandler: [requireDocumentAccess(['owner'])],
+  }, async (request, reply) => {
     const { id } = request.params;
-    await db.delete(documents).where(eq(documents.id, id));
-    return { success: true };
+    await ResilientStore.deleteDocument(id);
+    return { success: true, message: 'Document deleted successfully' };
   });
 };

@@ -2,21 +2,32 @@
 .screenplay-page {
   width: 8.5in;
   min-height: 11.0in;
+  height: auto !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  color: #000000 !important;
   padding: 1.0in 1.0in 1.0in 1.5in;
   background: #ffffff;
   color: #000000;
-  font-family: 'Courier Prime', Courier, monospace;
+  font-family: 'Courier Prime', 'Courier New', monospace;
   font-size: 12pt;
   line-height: 1.0;
   letter-spacing: 0;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
   margin: 20px auto;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+/* Screenplay Title Page (Symmetric 1.0in margins so title and metadata are geometrically centered on the 8.5in sheet) */
+.screenplay-title-page {
+  padding: 1.0in 1.0in 1.0in 1.0in !important;
 }
 
 /* Screenplay Element Indents (calculated from 1.5in left margin) */
 .script-scene-heading {
+  --element-left: 0in;
   margin-top: 24pt;
   margin-bottom: 12pt;
   margin-left: 0;
@@ -44,14 +55,26 @@
 }
 
 .script-action {
+  --element-left: 0in;
   margin-top: 12pt;
   margin-bottom: 12pt;
   margin-left: 0;
   width: 6.0in;
   position: relative;
 }
+.script-shot {
+  --element-left: 0in;
+  margin-top: 18pt;
+  margin-bottom: 6pt;
+  margin-left: 0;
+  width: 6.0in;
+  text-transform: uppercase;
+  font-weight: bold;
+  position: relative;
+}
 
 .script-character {
+  --element-left: 2.2in;
   margin-top: 12pt;
   margin-bottom: 0;
   margin-left: 2.2in;
@@ -62,6 +85,7 @@
 }
 
 .script-parenthetical {
+  --element-left: 1.6in;
   margin-top: 0;
   margin-bottom: 0;
   margin-left: 1.6in;
@@ -71,6 +95,7 @@
 }
 
 .script-dialogue {
+  --element-left: 1.0in;
   margin-top: 0;
   margin-bottom: 12pt;
   margin-left: 1.0in;
@@ -80,6 +105,7 @@
 }
 
 .script-transition {
+  --element-left: 4.5in;
   margin-top: 12pt;
   margin-bottom: 12pt;
   margin-left: 4.5in;
@@ -90,6 +116,7 @@
 
 /* Dual Dialogue (Side-by-Side Simultaneous Speech) */
 .script-dual-dialogue {
+  --element-left: 0in;
   display: flex;
   justify-content: space-between;
   gap: 0.4in;
@@ -128,7 +155,14 @@
   font-weight: bold;
   font-size: 14pt;
   line-height: 1;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.revision-marker:hover::after {
+  transform: scale(1.25);
+  filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.7));
 }
 
 /* Security Watermark Overlay */
@@ -166,4 +200,191 @@
   opacity: 1.0 !important;
   background-color: rgba(245, 158, 11, 0.08);
   border-radius: 4px;
+}
+
+
+/* Authentic Physical Screenplay Page Separation on Studio Desk */
+[data-page-break] {
+  position: relative !important;
+  margin-top: 84px !important;
+  padding-top: 36px !important;
+}
+
+/* Clean, realistic studio desk gap between separate physical sheets (identical to Cover Page gap) */
+[data-page-break]::before {
+  content: "";
+  position: absolute;
+  top: -48px;
+  /* Exactly matches the 8.5in paper width with border-box so both left and right edges stay flush */
+  left: calc(-1.5in - var(--element-left, 0in) - 1px);
+  width: 8.5in;
+  height: 32px;
+  background-color: var(--studio-desk-bg, #F0EEE7);
+  border-top: 1px solid var(--studio-paper-border, #C3C7CD);
+  border-bottom: 1px solid var(--studio-paper-border, #C3C7CD);
+  box-shadow:
+    inset 0 5px 10px -7px rgba(28, 28, 24, 0.16),
+    inset 0 -5px 10px -7px rgba(28, 28, 24, 0.12);
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Authentic Screenplay Page Number in Top-Right Margin of Every New Page (Courier 10pt) */
+[data-page-break]::after {
+  content: attr(data-page-break) ".";
+  position: absolute;
+  top: 6px;
+  left: calc(6.0in - var(--element-left, 0in));
+  transform: translateX(-100%);
+  font-family: 'Courier Prime', 'Courier New', monospace;
+  font-size: 10pt;
+  font-weight: 400;
+  color: #6b7280;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  user-select: none;
+  pointer-events: none;
+  z-index: 25;
+}
+
+/* Act Break Styling on Screenplay Desk */
+[data-act-break]::after {
+  content: "ACT BREAK • PAGE " attr(data-page-break) !important;
+  white-space: nowrap !important;
+  background: #1e1b4b !important;
+  color: #c7d2fe !important;
+  border: 1px solid #4338ca !important;
+  border-radius: 6px !important;
+  padding: 3px 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+}
+
+@media print {
+  [data-page-break]::before {
+    display: none !important;
+  }
+  [data-page-break] {
+    page-break-before: always !important;
+    break-before: page !important;
+    margin-top: 0 !important;
+    padding-top: 1.0in !important;
+    border-top: none !important;
+    position: relative !important;
+  }
+  [data-page-break]::after {
+    display: block !important;
+    position: absolute !important;
+    top: 0.4in !important;
+    left: calc(6.0in - var(--element-left, 0in)) !important;
+    transform: translateX(-100%) !important;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: black !important;
+    font-size: 10pt !important;
+    font-weight: normal !important;
+    content: attr(data-page-break) "." !important;
+    user-select: none !important;
+    box-shadow: none !important;
+  }
+  [data-act-break] {
+    page-break-before: always !important;
+    break-before: page !important;
+    padding-top: 1.0in !important;
+  }
+}
+
+.screenplay-page, .screenplay-page .ProseMirror, .screenplay-page [class*="script-"] {
+  color: #000000 !important;
+}
+
+
+/* Mobile & Touch Responsive Screenplay Paper Formatting (Phones & Small Tablets) */
+@media screen and (max-width: 768px) {
+  .screenplay-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: auto !important;
+    padding: 1.25rem 0.85rem !important;
+    margin: 8px 0 !important;
+    border-radius: 8px;
+    font-size: 11pt !important;
+    line-height: 1.2 !important;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+    box-sizing: border-box !important;
+  }
+
+  .screenplay-title-page {
+    padding: 2rem 1rem !important;
+  }
+
+  .screenplay-title-page .mt-\[3\.5in\] {
+    margin-top: 2rem !important;
+  }
+
+  .script-action,
+  .script-shot,
+  .script-scene-heading {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+
+  .script-character {
+    margin-left: 0 !important;
+    padding-left: 22% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .script-parenthetical {
+    margin-left: 0 !important;
+    padding-left: 15% !important;
+    padding-right: 13% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .script-dialogue {
+    margin-left: 0 !important;
+    padding-left: 8% !important;
+    padding-right: 2% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .script-transition {
+    margin-left: 0 !important;
+    text-align: right !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  [data-page-break]::before {
+    left: calc(-0.85rem - 1px) !important;
+    width: calc(100% + 1.7rem + 2px) !important;
+  }
+
+  [data-page-break]::after {
+    left: auto !important;
+    right: 0.5rem !important;
+    transform: none !important;
+  }
+
+  .script-scene-heading[data-scene-number]::before {
+    left: 0;
+    position: relative;
+    display: inline;
+  }
+
+  .script-scene-heading[data-scene-number]::after {
+    right: 0;
+    position: relative;
+    display: inline;
+  }
 }

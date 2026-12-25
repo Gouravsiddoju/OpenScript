@@ -16,6 +16,43 @@ describe('Fountain Parser & Serializer', () => {
     expect(blocks[1].text).toBe('A barista steams milk behind the counter.');
   });
 
+  it('parses super titles and numbered headings as scene headings', () => {
+    const text = `SUPER TITLE: "3. THE CASE"\n\nVasudev inspects the crime scene.\n\n4. THE DEATH\n\nA shadow moves along the wall.`;
+    const blocks = parseFountain(text);
+
+    expect(blocks[0].type).toBe('sceneHeading');
+    expect(blocks[0].text).toBe('SUPER TITLE: "3. THE CASE"');
+    expect(blocks[1].type).toBe('action');
+    expect(blocks[2].type).toBe('sceneHeading');
+    expect(blocks[2].text).toBe('4. THE DEATH');
+    expect(blocks[3].type).toBe('action');
+  });
+
+  it('correctly parses dialogue even with blank line under character and parenthetical', () => {
+    const text = `ASSISTANT\n\nWhat do you think sir?\n\nDETECTIVE\n\n(with sign)\n\nthere are no suspects?\n\nAssistant listening carefully.\n\nDETECTIVE\n\nso that ring is either his engagement ring.`;
+    const blocks = parseFountain(text);
+
+    expect(blocks[0].type).toBe('character');
+    expect(blocks[0].text).toBe('ASSISTANT');
+    expect(blocks[1].type).toBe('dialogue');
+    expect(blocks[1].text).toBe('What do you think sir?');
+
+    expect(blocks[2].type).toBe('character');
+    expect(blocks[2].text).toBe('DETECTIVE');
+    expect(blocks[3].type).toBe('parenthetical');
+    expect(blocks[3].text).toBe('(with sign)');
+    expect(blocks[4].type).toBe('dialogue');
+    expect(blocks[4].text).toBe('there are no suspects?');
+
+    expect(blocks[5].type).toBe('action');
+    expect(blocks[5].text).toBe('Assistant listening carefully.');
+
+    expect(blocks[6].type).toBe('character');
+    expect(blocks[6].text).toBe('DETECTIVE');
+    expect(blocks[7].type).toBe('dialogue');
+    expect(blocks[7].text).toBe('so that ring is either his engagement ring.');
+  });
+
   it('parses character cue and dialogue sequence', () => {
     const text = `JOHN\n(quietly)\nWe cannot stay here any longer.`;
     const blocks = parseFountain(text);
@@ -29,18 +66,44 @@ describe('Fountain Parser & Serializer', () => {
     expect(blocks[2].text).toBe('We cannot stay here any longer.');
   });
 
+  it('filters out non-character cues from becoming characters', () => {
+    const text = `THE NEXT DAY\n\nRain drums against the glass.\n\nZOOM OUT SLOWLY\n\nIN THE NIGHT\n\nAFTER FEW MONTHS\n\nTHE END`;
+    const blocks = parseFountain(text);
+
+    const characterBlocks = blocks.filter((b) => b.type === 'character');
+    expect(characterBlocks.length).toBe(0);
+
+    expect(blocks.some((b) => b.type === 'action' && b.text.includes('THE NEXT DAY'))).toBe(true);
+    expect(blocks.some((b) => b.type === 'shot' && b.text.includes('ZOOM OUT SLOWLY'))).toBe(true);
+  });
+
   it('parses transitions correctly', () => {
-    const text = `SMASH CUT TO:\n> FADE OUT.`;
+    const text = `> CUT TO:\n\nCUT TO:`;
     const blocks = parseFountain(text);
 
     expect(blocks.length).toBe(2);
     expect(blocks[0].type).toBe('transition');
-    expect(blocks[0].text).toBe('SMASH CUT TO:');
+    expect(blocks[0].text).toBe('CUT TO:');
     expect(blocks[1].type).toBe('transition');
-    expect(blocks[1].text).toBe('FADE OUT.');
+    expect(blocks[1].text).toBe('CUT TO:');
   });
 
-  it('serializes canonical screenplay documents to fountain format', () => {
+  it('parses shot elements correctly without misidentifying as characters or actions', () => {
+    const text = `BACKDROP OF BOTH ASSISTANT AND DETECTIVE STANDING INFRONT OF WALL FILLED WITH PHOTOGRAPHS AND STICKYNOTES.\n\nThen assistant proceeds to asks questions.\n\nZOOM OUT SLOWLY\n\nA CLOSE UP ON DETECTIVE FACE.\n\nANGLE ON DOOR`;
+    const blocks = parseFountain(text);
+
+    expect(blocks[0].type).toBe('shot');
+    expect(blocks[0].text).toContain('BACKDROP OF BOTH ASSISTANT AND DETECTIVE');
+    expect(blocks[1].type).toBe('action');
+    expect(blocks[2].type).toBe('shot');
+    expect(blocks[2].text).toBe('ZOOM OUT SLOWLY');
+    expect(blocks[3].type).toBe('shot');
+    expect(blocks[3].text).toBe('A CLOSE UP ON DETECTIVE FACE.');
+    expect(blocks[4].type).toBe('shot');
+    expect(blocks[4].text).toBe('ANGLE ON DOOR');
+  });
+
+  it('serializes canonical screenplay documents to fountain format including shots', () => {
     const doc: CanonicalScreenplayDocument = {
       schemaVersion: 2,
       id: crypto.randomUUID(),
@@ -61,6 +124,14 @@ describe('Fountain Parser & Serializer', () => {
           id: crypto.randomUUID(),
           type: 'sceneHeading',
           text: 'EXT. STREET - NIGHT',
+          marks: [],
+          isOmitted: false,
+          revisionMark: false,
+        },
+        {
+          id: crypto.randomUUID(),
+          type: 'shot',
+          text: 'WIDE SHOT - CITY SKYLINE',
           marks: [],
           isOmitted: false,
           revisionMark: false,
@@ -102,20 +173,21 @@ describe('Fountain Parser & Serializer', () => {
 
     const serialized = serializeFountain(doc);
     expect(serialized).toContain('EXT. STREET - NIGHT');
+    expect(serialized).toContain('WIDE SHOT - CITY SKYLINE');
     expect(serialized).toContain('The pavement gleams under neon lights.');
     expect(serialized).toContain('DETECTIVE COLE');
     expect(serialized).toContain('Look at the tire marks.');
     expect(serialized).toContain('> CUT TO:');
   });
 
-  it('converts fountain text to tiptap screenplay html correctly', () => {
-    const text = `INT. WAREHOUSE - DAY\n\nA lone guard patrols the corridor.\n\nGUARD\nWho's there?\n\n> FADE OUT.`;
+  it('converts fountain text to tiptap screenplay html correctly including shots', () => {
+    const text = `INT. WAREHOUSE - DAY\n\nWIDE SHOT\n\nA lone guard patrols the corridor.\n\nGUARD\nWho's there?\n\n> FADE OUT.`;
     const html = fountainToHtml(text);
     expect(html).toContain('<div class="script-scene-heading">INT. WAREHOUSE - DAY</div>');
+    expect(html).toContain('<div class="script-shot">WIDE SHOT</div>');
     expect(html).toContain('<div class="script-action">A lone guard patrols the corridor.</div>');
     expect(html).toContain('<div class="script-character">GUARD</div>');
     expect(html).toContain('<div class="script-dialogue">Who&#039;s there?</div>');
     expect(html).toContain('<div class="script-transition">FADE OUT.</div>');
   });
 });
-

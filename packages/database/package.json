@@ -15,7 +15,7 @@
     "postgres": "^3.4.5"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.28.0",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^5.7.0"
   }
 }
