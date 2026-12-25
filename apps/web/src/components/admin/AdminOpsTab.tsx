@@ -128,6 +128,14 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
     ready: boolean;
     lastDeploy: { timestamp: string; actorEmail: string | null } | null;
   } | null>(null);
+  const [betaRequests, setBetaRequests] = useState<Array<{
+    id: string;
+    name: string;
+    email: string;
+    note?: string;
+    status: 'pending' | 'approved' | 'declined';
+    createdAt: string;
+  }>>([]);
   const [confirmDeployProd, setConfirmDeployProd] = useState(false);
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
@@ -141,11 +149,12 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const loadOpsState = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [settingsRes, emailsRes, rlRes, releaseRes] = await Promise.all([
+      const [settingsRes, emailsRes, rlRes, releaseRes, betaRes] = await Promise.all([
         adminFetch('/api/v1/admin/settings', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/emails?limit=50', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/rate-limits', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/release-status', authToken, targetEnv),
+        adminFetch('/api/v1/admin/beta-requests', authToken, targetEnv),
       ]);
 
       if (settingsRes.ok) {
@@ -174,6 +183,12 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
         setReleaseStatus(relData);
       } else {
         setReleaseStatus(null);
+      }
+      if (betaRes.ok) {
+        const bData = await betaRes.json();
+        setBetaRequests(Array.isArray(bData.requests) ? bData.requests : []);
+      } else {
+        setBetaRequests([]);
       }
     } finally {
       setIsLoading(false);
@@ -638,6 +653,84 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                   )}
                 </span>
               ))}
+            </div>
+          )}
+
+          {betaRequests.filter((r) => r.status === 'pending').length > 0 && (
+            <div className="pt-3 border-t border-admin-border space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-admin-muted">
+                  Pending Beta Requests ({betaRequests.filter((r) => r.status === 'pending').length})
+                </span>
+              </div>
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {betaRequests
+                  .filter((r) => r.status === 'pending')
+                  .map((req) => (
+                    <div
+                      key={req.id}
+                      className="rounded-lg bg-admin-panel border border-admin-border p-3 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-admin-ink truncate">{req.name}</p>
+                        <p className="font-mono text-[11px] text-admin-muted truncate">{req.email}</p>
+                        {req.note && (
+                          <p className="text-[11px] text-admin-muted mt-0.5 line-clamp-2">{req.note}</p>
+                        )}
+                      </div>
+                      {canToggleFlags && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyKey === `beta-${req.id}`}
+                            onClick={async () => {
+                              setBusyKey(`beta-${req.id}`);
+                              try {
+                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ decision: 'declined' }),
+                                }, authToken, targetEnv);
+                                if (res.ok) {
+                                  setFeedback({ kind: 'ok', text: `Declined beta request from ${req.email}.` });
+                                  await loadOpsState();
+                                }
+                              } finally {
+                                setBusyKey(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-md border border-admin-danger/30 bg-admin-danger-container text-admin-danger text-[11px] font-medium disabled:opacity-40"
+                          >
+                            Decline
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyKey === `beta-${req.id}`}
+                            onClick={async () => {
+                              setBusyKey(`beta-${req.id}`);
+                              try {
+                                const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/decision`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ decision: 'approved' }),
+                                }, authToken, targetEnv);
+                                if (res.ok) {
+                                  setFeedback({ kind: 'ok', text: `Approved ${req.email} for Early Access!` });
+                                  await loadOpsState();
+                                }
+                              } finally {
+                                setBusyKey(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-success text-white text-[11px] font-semibold disabled:opacity-40"
+                          >
+                            Approve
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
         </article>

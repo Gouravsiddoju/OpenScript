@@ -59,6 +59,7 @@ import * as Y from 'yjs';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UserProfileModal, UserProfileData } from './components/UserProfileModal';
 import { AuthModal, AuthMode } from './components/AuthModal';
+import { EarlyAccessScreen } from './components/EarlyAccessScreen';
 import { getInitialAuthToken, shouldVerifySessionWithServer } from './utils/authSession';
 import { SceneTakesModal } from './components/SceneTakesModal';
 import { SceneRevisionsDrawer } from './components/SceneRevisionsDrawer';
@@ -3923,40 +3924,12 @@ export default function App() {
   if (!authToken) {
     if (comingSoonMode && !showEarlyAccessAuth && !authResetToken) {
       return (
-        <div className="min-h-screen bg-[#FAF8F3] text-[#1B2A3D] flex flex-col">
-          {maintenanceNoticeBar}
-          <div className="flex-1 flex items-center justify-center p-6">
-            <div className="w-full max-w-md rounded-2xl bg-white border border-[#E4DFD3] shadow-sm overflow-hidden">
-              <div className="h-1 bg-gradient-to-r from-[#1B2A3D] to-[#B45309]" />
-              <div className="p-8 text-center flex flex-col items-center">
-                <img
-                  src="/openscript-app-icon-128.png"
-                  alt="OpenScript"
-                  className="w-14 h-14 rounded-xl border border-[#E4DFD3] mb-5"
-                />
-                <span className="inline-block px-2.5 py-1 rounded-md bg-[#F3F0E8] border border-[#E4DFD3] font-mono text-[10px] font-semibold tracking-wider uppercase text-[#B45309] mb-3">
-                  Private Early Access
-                </span>
-                <h1 className="text-2xl font-bold tracking-tight text-[#1B2A3D] mb-2">
-                  OpenScript is Coming Soon
-                </h1>
-                <p className="text-sm text-[#5A6778] leading-relaxed mb-6">
-                  Collaborative screenwriting and pre-production studio by SSN Pictures. Access is currently limited to invited writers and filmmakers.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowEarlyAccessAuth(true)}
-                  className="w-full py-2.5 px-5 rounded-lg bg-[#1B2A3D] text-white text-sm font-semibold hover:opacity-95 transition-opacity"
-                >
-                  Early Access Sign In &rarr;
-                </button>
-              </div>
-              <div className="px-6 py-3.5 bg-[#F3F0E8] border-t border-[#E4DFD3] text-center text-[11px] text-[#5A6778]">
-                SSN Pictures &bull; OpenScript Studio
-              </div>
-            </div>
-          </div>
-        </div>
+        <EarlyAccessScreen
+          enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
+          onAuthSuccess={handleAuthSuccess}
+          onOpenSignIn={() => setShowEarlyAccessAuth(true)}
+          maintenanceBanner={maintenanceNoticeBar}
+        />
       );
     }
 

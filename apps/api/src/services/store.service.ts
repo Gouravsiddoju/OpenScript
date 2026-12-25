@@ -2504,6 +2504,146 @@ export class ResilientStore {
     };
   }
 
+  static async getRawSettingJson<T = unknown>(key: string): Promise<T | null> {
+    if (isDbActive()) try {
+      const [row] = await db.select().from(systemSettings).where(eq(systemSettings.key, key)).limit(1);
+      if (row) return row.valueJson as T;
+    } catch (err) { handleDbErr(err); }
+    return (memStore.systemSettings.get(key) as T) ?? null;
+  }
+
+  static async setRawSettingJson(key: string, valueJson: unknown, updatedBy?: string | null): Promise<void> {
+    const now = new Date();
+    if (isDbActive()) {
+      const upsertSetting = async (actorId: string | null) => {
+        await db.insert(systemSettings)
+          .values({ key, valueJson: valueJson as any, updatedBy: actorId, updatedAt: now })
+          .onConflictDoUpdate({
+            target: systemSettings.key,
+            set: { valueJson: valueJson as any, updatedBy: actorId, updatedAt: now },
+          });
+      };
+      try {
+        await upsertSetting(updatedBy ?? null);
+        return;
+      } catch (err: any) {
+        const errCode = err?.code || err?.cause?.code;
+        if (errCode === '23503' && updatedBy) {
+          try { await upsertSetting(null); return; } catch (retryErr) { handleDbErr(retryErr); }
+        } else {
+          handleDbErr(err);
+        }
+      }
+    }
+    memStore.systemSettings.set(key, valueJson);
+  }
+
+  static async listBetaAccessRequests(): Promise<Array<{
+    id: string;
+    name: string;
+    email: string;
+    note: string;
+    status: 'pending' | 'approved' | 'declined';
+    createdAt: string;
+    reviewedAt: string | null;
+    reviewedBy: string | null;
+  }>> {
+    const raw = await this.getRawSettingJson<any[]>('beta_access_requests');
+    if (!Array.isArray(raw)) return [];
+    const statusOrder = { pending: 0, approved: 1, declined: 2 };
+    return [...raw].sort((a, b) => {
+      const sDiff = (statusOrder[a.status as keyof typeof statusOrder] ?? 9) - (statusOrder[b.status as keyof typeof statusOrder] ?? 9);
+      if (sDiff !== 0) return sDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }
+
+  static async submitBetaAccessRequest(input: {
+    name: string;
+    email: string;
+    note?: string;
+  }): Promise<{ status: 'already_approved' | 'pending'; request: any }> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const settings = await this.getAllSystemSettings();
+    const allowlist = (settings.early_access_emails || []).map((e) => e.trim().toLowerCase());
+    if (allowlist.includes(normalizedEmail)) {
+      return {
+        status: 'already_approved',
+        request: {
+          id: 'approved',
+          name: input.name.trim(),
+          email: normalizedEmail,
+          note: (input.note || '').trim(),
+          status: 'approved',
+          createdAt: new Date().toISOString(),
+          reviewedAt: null,
+          reviewedBy: null,
+        },
+      };
+    }
+
+    const existing = await this.listBetaAccessRequests();
+    const now = new Date().toISOString();
+    const idx = existing.findIndex((r) => r.email.toLowerCase() === normalizedEmail);
+    let record: any;
+    if (idx >= 0) {
+      record = {
+        ...existing[idx],
+        name: input.name.trim() || existing[idx].name,
+        note: (input.note ?? existing[idx].note ?? '').trim(),
+        status: existing[idx].status === 'approved' ? 'approved' : 'pending',
+      };
+      existing[idx] = record;
+    } else {
+      record = {
+        id: crypto.randomUUID(),
+        name: input.name.trim(),
+        email: normalizedEmail,
+        note: (input.note || '').trim(),
+        status: 'pending',
+        createdAt: now,
+        reviewedAt: null,
+        reviewedBy: null,
+      };
+      existing.unshift(record);
+    }
+
+    await this.setRawSettingJson('beta_access_requests', existing, null);
+    return { status: record.status === 'approved' ? 'already_approved' : 'pending', request: record };
+  }
+
+  static async reviewBetaAccessRequest(
+    id: string,
+    decision: 'approved' | 'declined',
+    reviewerUserId?: string | null,
+    reviewerEmail?: string | null
+  ): Promise<{ request: any; earlyAccessEmails: string[] } | null> {
+    const existing = await this.listBetaAccessRequests();
+    const idx = existing.findIndex((r) => r.id === id);
+    if (idx < 0) return null;
+
+    const now = new Date().toISOString();
+    existing[idx] = {
+      ...existing[idx],
+      status: decision,
+      reviewedAt: now,
+      reviewedBy: reviewerEmail || reviewerUserId || null,
+    };
+    await this.setRawSettingJson('beta_access_requests', existing, reviewerUserId);
+
+    const settings = await this.getAllSystemSettings();
+    let earlyAccessEmails = [...(settings.early_access_emails || [])];
+    if (decision === 'approved') {
+      const targetEmail = existing[idx].email.trim().toLowerCase();
+      if (!earlyAccessEmails.some((e) => e.trim().toLowerCase() === targetEmail)) {
+        earlyAccessEmails.push(targetEmail);
+        await this.setSystemSetting('early_access_emails', earlyAccessEmails, reviewerUserId);
+      }
+    }
+
+    return { request: existing[idx], earlyAccessEmails };
+  }
+
   static async getAllSystemSettings(): Promise<SystemSettingsMap> {
     const defaultComingSoon = process.env.DEFAULT_COMING_SOON_MODE === 'true';
     const merged: SystemSettingsMap = {

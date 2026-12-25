@@ -1352,4 +1352,76 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       .header('Content-Disposition', 'attachment; filename="openscript-admin-audit-logs.csv"');
     return csv;
   });
+
+  // Public Beta Access Request submission
+  server.post('/api/v1/system/beta-request', {
+    schema: {
+      tags: ['System'],
+      description: 'Submit a beta access request when Coming Soon / Private Early Access is enabled',
+    },
+  }, async (request, reply) => {
+    const BetaReqBody = z.object({
+      name: z.string().trim().min(1, 'Name is required').max(120),
+      email: z.string().trim().email('Valid email is required').max(200),
+      note: z.string().trim().max(400).optional(),
+    });
+    const parsed = BetaReqBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Please provide your name and a valid email address.' });
+    }
+    const result = await ResilientStore.submitBetaAccessRequest(parsed.data);
+    return reply.status(result.status === 'already_approved' ? 200 : 201).send(result);
+  });
+
+  // Admin: list pending and reviewed beta access requests
+  server.get('/api/v1/admin/beta-requests', {
+    preHandler: [requireAdmin()],
+    schema: {
+      tags: ['Admin'],
+      description: 'List beta access requests for the Early Access allowlist',
+    },
+  }, async () => {
+    const requests = await ResilientStore.listBetaAccessRequests();
+    return { requests };
+  });
+
+  // Admin: approve or decline a beta access request
+  server.post<{ Params: { id: string } }>('/api/v1/admin/beta-requests/:id/decision', {
+    preHandler: [requireAdmin(['super_admin', 'admin'])],
+    schema: {
+      tags: ['Admin'],
+      description: 'Approve or decline a pending beta access request',
+    },
+  }, async (request, reply) => {
+    const DecisionBody = z.object({
+      decision: z.enum(['approved', 'declined']),
+    });
+    const parsed = DecisionBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid decision' });
+    }
+
+    const updated = await ResilientStore.reviewBetaAccessRequest(
+      request.params.id,
+      parsed.data.decision,
+      request.adminActor?.id,
+      request.adminActor?.email
+    );
+    if (!updated) {
+      return reply.status(404).send({ error: 'Beta access request not found' });
+    }
+
+    await ResilientStore.recordAdminAuditLog({
+      actorUserId: request.adminActor?.id || null,
+      actorEmail: request.adminActor?.email || null,
+      action: `admin.beta_request.${parsed.data.decision}`,
+      targetType: 'beta_access_request',
+      targetId: updated.request.email,
+      reason: `Beta access request ${parsed.data.decision} for ${updated.request.email}`,
+      metadataJson: { requestId: updated.request.id, decision: parsed.data.decision },
+      ipAddress: request.ip,
+    });
+
+    return updated;
+  });
 };

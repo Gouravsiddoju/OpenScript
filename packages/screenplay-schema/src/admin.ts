@@ -35,6 +35,18 @@ export const MaintenanceBannerSchema = z.object({
 });
 export type MaintenanceBanner = z.infer<typeof MaintenanceBannerSchema>;
 
+export const BetaAccessRequestSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(120),
+  email: z.string().email(),
+  note: z.string().max(400).optional().default(''),
+  status: z.enum(['pending', 'approved', 'declined']),
+  createdAt: z.string(),
+  reviewedAt: z.string().nullable().optional(),
+  reviewedBy: z.string().nullable().optional(),
+});
+export type BetaAccessRequest = z.infer<typeof BetaAccessRequestSchema>;
+
 export const AiTierLimitsSchema = z.object({
   free: z.number().int().nonnegative().default(25),
   pro: z.number().int().nonnegative().default(250),
