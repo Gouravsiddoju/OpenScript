@@ -70,3 +70,30 @@ export function applyCollaborativeContentIfReady(params: ApplyCollaborativeConte
   lastAppliedRevision.current = revision;
   return true;
 }
+
+/**
+ * Resolves the Hocuspocus WebSocket URL. Cloudflare Pages static hosting (`*.ssnpictures.in`)
+ * cannot forward WebSocket upgrades through Pages Functions `fetch()`, so production and dev
+ * domains connect directly to their Render API WebSocket endpoints unless `VITE_COLLAB_WS_URL` is set.
+ */
+export function resolveCollabWsUrl(params: {
+  hostname: string;
+  host: string;
+  protocol: string;
+  envWsUrl?: string;
+}): string {
+  const { hostname, host, protocol, envWsUrl } = params;
+  if (envWsUrl && envWsUrl.trim()) return envWsUrl.trim();
+  const normalizedHost = hostname.toLowerCase();
+  if (normalizedHost === 'localhost' || normalizedHost === '127.0.0.1') {
+    return `ws://${hostname}:3000/api/collaboration`;
+  }
+  if (normalizedHost === 'openscript.ssnpictures.in') {
+    return 'wss://openscript-api.onrender.com/api/collaboration';
+  }
+  if (normalizedHost === 'dev-openscript.ssnpictures.in' || normalizedHost === 'dev.openscript.ssnpictures.in') {
+    return 'wss://openscript-api-dev.onrender.com/api/collaboration';
+  }
+  const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProtocol}//${host}/api/collaboration`;
+}
