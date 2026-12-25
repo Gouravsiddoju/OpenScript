@@ -8,3 +8,4 @@ export * from './collaboration';
 export * from './classification';
 export * from './writersRoom';
 export * from './admin';
+export * from './metadata';
