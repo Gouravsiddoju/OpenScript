@@ -24,6 +24,10 @@ describe('Document & project metadata consistency', () => {
     expect(cleanAuthorValue('Imported screenplay (Fountain / Highland)')).toBe('');
     expect(cleanAuthorValue('Synchronized screenplay project')).toBe('');
     expect(cleanAuthorValue('Collaborative Screenplay')).toBe('');
+    expect(cleanAuthorValue('Unknown Author')).toBe('');
+    expect(cleanAuthorValue('Scrivener Import')).toBe('');
+    expect(cleanAuthorValue('Screenplay Import')).toBe('');
+    expect(cleanAuthorValue('Author Name')).toBe('');
   });
 
   it('sanitizes document metadata using parent project name and owner display name fallbacks', () => {
@@ -123,5 +127,29 @@ describe('Document & project metadata consistency', () => {
 
     // Cleanup
     await ResilientStore.deleteProject(project.id);
+  });
+
+  it('returns zero metrics for projects without any document row yet', async () => {
+    const user = await ResilientStore.createUser(
+      `empty-${Date.now()}@example.com`,
+      'hashed-password',
+      'Sreethan Empty'
+    );
+    const emptyProj = await ResilientStore.createProject(
+      'CITY OF STARS',
+      'Imported screenplay (Fountain / Highland)',
+      user.id
+    );
+
+    const listed = await ResilientStore.listProjects(user.id);
+    const found = listed.find((p: any) => p.id === emptyProj.id) as any;
+    expect(found?.name).toBe('CITY OF STARS');
+    expect(found?.author).toBe('Sreethan Empty');
+    expect(found?.ownerDisplayName).toBe('Sreethan Empty');
+    expect(found?.sceneCount).toBe(0);
+    expect(found?.wordCount).toBe(0);
+    expect(found?.pageCount).toBe(0);
+
+    await ResilientStore.deleteProject(emptyProj.id);
   });
 });

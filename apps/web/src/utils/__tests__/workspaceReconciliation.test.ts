@@ -368,6 +368,10 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(normalizeAuthorName('Imported screenplay (Fountain / Highland)')).toBe('');
       expect(normalizeAuthorName('Synchronized screenplay project')).toBe('');
       expect(normalizeAuthorName('Collaborative Screenplay')).toBe('');
+      expect(normalizeAuthorName('Unknown Author')).toBe('');
+      expect(normalizeAuthorName('Scrivener Import')).toBe('');
+      expect(normalizeAuthorName('Screenplay Import')).toBe('');
+      expect(normalizeAuthorName('Author Name')).toBe('');
     });
 
     it('resolves canonical titles without letting placeholders override real project names', () => {
@@ -403,6 +407,7 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(chai.author).toBe('Gourav Siddarth Siddoju');
       expect(city.title).toBe('CITY OF STARS');
       expect(city.author).toBe('Sreethan');
+      expect(city.sceneCount).toBe(0);
     });
   });
 });

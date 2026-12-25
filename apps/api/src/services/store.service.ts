@@ -40,7 +40,7 @@ export function cleanAuthorValue(raw?: string | null): string {
   }
   s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
   if (
-    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project)/i.test(s)
+    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project|unknown author|scrivener import|screenplay import|author name)/i.test(s)
   ) {
     return '';
   }
@@ -445,7 +445,18 @@ export class ResilientStore {
           : !isPlaceholderTitle(docMeta?.title)
           ? docMeta.title
           : p.name;
-        if (!doc) return { ...p, name: resolvedName, author: resolvedAuthor, ownerDisplayName, cardCollaborators };
+        if (!doc) {
+        return {
+          ...p,
+          name: resolvedName,
+          author: resolvedAuthor,
+          ownerDisplayName,
+          cardCollaborators,
+          sceneCount: 0,
+          wordCount: 0,
+          pageCount: 0,
+        };
+      }
         const summary = summarizeDocumentMetrics(doc);
         const latestUpdated =
           summary.docUpdatedAt && summary.docUpdatedAt.getTime() > new Date(p.updatedAt).getTime()
@@ -497,7 +508,18 @@ export class ResilientStore {
         : !isPlaceholderTitle(docMeta?.title)
         ? docMeta.title
         : p.name;
-      if (!doc) return { ...p, name: resolvedName, author: resolvedAuthor, ownerDisplayName, cardCollaborators };
+      if (!doc) {
+        return {
+          ...p,
+          name: resolvedName,
+          author: resolvedAuthor,
+          ownerDisplayName,
+          cardCollaborators,
+          sceneCount: 0,
+          wordCount: 0,
+          pageCount: 0,
+        };
+      }
       const summary = summarizeDocumentMetrics(doc);
       return {
         ...p,

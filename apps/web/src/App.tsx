@@ -1027,13 +1027,15 @@ export default function App() {
     setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
-  const buildCanonicalMetadata = (includeCreatedAt = false) => {
-    const cleanAuthor = normalizeAuthorName(titleMetadata.author);
+  const buildCanonicalMetadata = (includeCreatedAt = false, overrideMeta?: TitlePageMetadata) => {
+    const activeMeta = overrideMeta || titleMetadata;
+    const cleanAuthor = normalizeAuthorName(activeMeta.author);
     return {
-      title: titleMetadata.title,
-      credit: titleMetadata.credit,
+      title: activeMeta.title,
+      credit: activeMeta.credit,
       authors: cleanAuthor ? [cleanAuthor] : [],
-      draftLabel: titleMetadata.draftLabel,
+      ...(activeMeta.contact ? { contactInfo: activeMeta.contact } : {}),
+      draftLabel: activeMeta.draftLabel,
       draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
       isLocked: isScriptLocked,
       isImported: isImportedProjectRef.current,
@@ -1126,7 +1128,7 @@ export default function App() {
     return res;
   };
 
-  const flushDocumentToServer = async (targetDocId: string) => {
+  const flushDocumentToServer = async (targetDocId: string, overrideMeta?: TitlePageMetadata) => {
     if (!targetDocId) return;
     try {
       const cleanFountain = stripConflictMarkers(fountainTextRef.current || fountainText);
@@ -1138,12 +1140,17 @@ export default function App() {
         projectId: targetDocId || getActiveProjectId(),
         revisionNumber: curRev,
         metadata: {
-          ...buildCanonicalMetadata(true),
+          ...buildCanonicalMetadata(true, overrideMeta),
         },
         content: blocks,
       };
 
-      const res = await patchDocumentWithRetry(targetDocId, curRev, docPayload, titleMetadata.title);
+      const res = await patchDocumentWithRetry(
+        targetDocId,
+        curRev,
+        docPayload,
+        overrideMeta?.title || titleMetadata.title
+      );
       if (res.ok) {
         try {
           const data = await res.json();
@@ -2362,7 +2369,12 @@ export default function App() {
         ) {
           localStorage.removeItem(('openscript_title_metadata_' + documentId));
         } else {
-          return parsed;
+          const activeProj = getProject(documentId);
+          return {
+            ...parsed,
+            title: resolveCanonicalTitle(parsed.title, activeProj?.title),
+            author: normalizeAuthorName(parsed.author) || normalizeAuthorName(activeProj?.author) || '',
+          };
         }
       } catch {}
     }
@@ -2371,7 +2383,7 @@ export default function App() {
       return {
         title: activeProject.title || 'Untitled Screenplay',
         credit: activeProject.credit || 'written by',
-        author: activeProject.author || '',
+        author: normalizeAuthorName(activeProject.author) || '',
         basedOn: '',
         contact: activeProject.contact || '',
         draftLabel: activeProject.draftLabel || 'First Draft',
@@ -2690,6 +2702,7 @@ export default function App() {
                     title: resolveCanonicalTitle(meta.title || serverDoc.title, prev.title),
                     credit: meta.credit || prev.credit,
                     author: metaAuthors || normalizeAuthorName(prev.author) || prev.author,
+                    contact: meta.contactInfo || prev.contact,
                     draftLabel: meta.draftLabel || prev.draftLabel,
                   }));
                   if (meta.draftColor) {
@@ -2810,6 +2823,27 @@ export default function App() {
                 setFountainText(sFountain);
                 setScriptHtml(newHtml);
                 lastSavedFountainRef.current = sFountain;
+                if (serverDoc.contentJson?.metadata) {
+                  const meta = serverDoc.contentJson.metadata;
+                  const metaAuthors = Array.isArray(meta.authors)
+                    ? meta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+                    : normalizeAuthorName(meta.author);
+                  setTitleMetadata((prev) => ({
+                    ...prev,
+                    title: resolveCanonicalTitle(meta.title || serverDoc.title, prev.title),
+                    credit: meta.credit || prev.credit,
+                    author: metaAuthors || normalizeAuthorName(prev.author) || prev.author,
+                    contact: meta.contactInfo || prev.contact,
+                    draftLabel: meta.draftLabel || prev.draftLabel,
+                  }));
+                  if (meta.draftColor) {
+                    const normalizedServerColor = normalizeRevisionColor(meta.draftColor);
+                    setActiveRevisionColor(normalizedServerColor);
+                    activeRevisionColorRef.current = normalizedServerColor;
+                  }
+                } else if (serverDoc.title) {
+                  setTitleMetadata((prev) => ({ ...prev, title: resolveCanonicalTitle(serverDoc.title, prev.title) }));
+                }
                 if (
                   editorInstance &&
                   canApplyRestContentToEditor({
@@ -2881,7 +2915,7 @@ export default function App() {
         saveProject({
           id: documentId,
           title: titleMetadata.title || 'Untitled Screenplay',
-          author: titleMetadata.author || 'Screenwriter',
+          author: normalizeAuthorName(titleMetadata.author) || 'Screenwriter',
           credit: titleMetadata.credit || 'written by',
           draftLabel: titleMetadata.draftLabel || 'First Draft',
           draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
@@ -3479,9 +3513,9 @@ export default function App() {
       if (metadata.title || metadata.authors) {
         setTitleMetadata((prev) => ({
           ...prev,
-          title: metadata.title || prev.title,
+          title: resolveCanonicalTitle(metadata.title, prev.title),
           credit: metadata.credit || prev.credit,
-          author: metadata.authors?.[0] || prev.author,
+          author: normalizeAuthorName(metadata.authors?.[0]) || normalizeAuthorName(prev.author) || prev.author,
         }));
       }
 
@@ -4507,27 +4541,43 @@ export default function App() {
         isOpen={isTitleModalOpen}
         onClose={() => {
           setIsTitleModalOpen(false);
+          const cleanAuthor = normalizeAuthorName(titleMetadata.author);
+          const cleanedMetadata = {
+            ...titleMetadata,
+            title: titleMetadata.title.trim() || 'Untitled Screenplay',
+            author: cleanAuthor,
+          };
+          setTitleMetadata(cleanedMetadata);
+          try {
+            if (documentId) {
+              localStorage.setItem('openscript_title_metadata_' + documentId, JSON.stringify(cleanedMetadata));
+            }
+          } catch {}
+          isDirtyRef.current = true;
+          setIsSaved(false);
           saveCurrentProject();
           const token = localStorage.getItem('openscript_auth_token');
           if (token && documentId) {
-            const cleanAuthor = normalizeAuthorName(titleMetadata.author);
             const patchBody: Record<string, string> = {};
-            if (!isPlaceholderTitle(titleMetadata.title)) {
-              patchBody.name = titleMetadata.title.trim();
+            if (!isPlaceholderTitle(cleanedMetadata.title)) {
+              patchBody.name = cleanedMetadata.title;
             }
             if (cleanAuthor) {
               patchBody.description = cleanAuthor;
             }
-            if (Object.keys(patchBody).length > 0) {
-              fetch(`/api/v1/projects/${documentId}`, {
-                method: 'PATCH',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify(patchBody),
-              }).catch(() => {});
-            }
+            const patchPromise = Object.keys(patchBody).length > 0
+              ? fetch(`/api/v1/projects/${documentId}`, {
+                  method: 'PATCH',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify(patchBody),
+                }).catch(() => null)
+              : Promise.resolve(null);
+            patchPromise.finally(() => {
+              flushDocumentToServer(documentId, cleanedMetadata);
+            });
           }
         }}
         metadata={titleMetadata}

@@ -87,7 +87,7 @@ export function normalizeAuthorName(raw?: string | null): string {
   }
   s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
   if (
-    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project)/i.test(
+    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project|unknown author|scrivener import|screenplay import|author name)/i.test(
       s
     )
   ) {
@@ -500,7 +500,7 @@ export function reconcileAuthenticatedProjects(
         draftColor: project.draftColor ? normalizeRevisionColor(project.draftColor) : (cached?.draftColor || 'white'),
         scriptHtml: cached?.scriptHtml || '',
         fountainText: cached?.fountainText || '',
-        sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount || 1),
+        sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount ?? 0),
         wordCount: typeof project.wordCount === 'number' ? project.wordCount : (cached?.wordCount || 0),
         ...(typeof project.pageCount === 'number' ? { pageCount: project.pageCount } : {}),
         ...(Array.isArray(project.cardCollaborators) ? { cardCollaborators: project.cardCollaborators } : {}),

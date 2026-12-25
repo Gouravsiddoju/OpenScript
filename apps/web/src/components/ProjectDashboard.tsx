@@ -137,7 +137,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   await provisionProjectAndDocumentOnServer(
                     localProj,
                     token,
-                    localProj.author || 'Screenplay Project'
+                    normalizeAuthorName(localProj.author) || ''
                   );
                   removeProjectFromLocalCache(localProj.id);
                   return { ...localProj, syncedToServer: true };
