@@ -1597,7 +1597,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             style={{
               position: 'fixed',
               left: '50%',
-              top: isHeaderVisible ? 54 : 14,
+              top: isHeaderVisible
+                ? 'calc(var(--studio-banner-height, 0px) + 54px)'
+                : 'calc(var(--studio-banner-height, 0px) + 14px)',
               transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
@@ -1729,7 +1731,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             style={{
               position: 'fixed',
               left: '50%',
-              top: isHeaderVisible ? 54 : 14,
+              top: isHeaderVisible
+                ? 'calc(var(--studio-banner-height, 0px) + 54px)'
+                : 'calc(var(--studio-banner-height, 0px) + 14px)',
               transform: `translateX(-50%) translateY(${isToolbarVisible ? '0' : '-140%'})`,
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',

@@ -8,6 +8,7 @@ import {
   removeProjectFromLocalCache,
   isProjectDeleted,
   reconcileAuthenticatedProjects,
+  normalizeAuthorName,
 } from '../utils/projectStore';
 import {
   computeProjectCardMetrics,
@@ -136,7 +137,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   await provisionProjectAndDocumentOnServer(
                     localProj,
                     token,
-                    localProj.author || 'Screenplay Project'
+                    normalizeAuthorName(localProj.author) || ''
                   );
                   removeProjectFromLocalCache(localProj.id);
                   return { ...localProj, syncedToServer: true };
@@ -205,7 +206,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         await provisionProjectAndDocumentOnServer(
           created,
           token,
-          `Screenplay by ${author} (${selectedTemplate})`,
+          author,
           controller?.signal
         );
         removeProjectFromLocalCache(created.id);
@@ -468,7 +469,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   {latestProject.title.toUpperCase()}
                 </h2>
                 <span className="hidden sm:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Updated {formatRelativeTime(latestProject.updatedAt)} · by {latestProject.author || 'Screenwriter'}
+                  Updated {formatRelativeTime(latestProject.updatedAt)} · by {normalizeAuthorName(latestProject.author) || 'Screenwriter'}
                 </span>
               </div>
               {latestMetrics.logline && (
@@ -685,7 +686,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           )}
                         </div>
                         <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate tabular-nums">
-                          {project.author || 'Screenwriter'} · {metrics.formatCategory} · {metrics.pageRuntimeLabel} · {metrics.sceneCount} {metrics.sceneCount === 1 ? 'scene' : 'scenes'} · {formatRelativeTime(project.updatedAt)}
+                          {normalizeAuthorName(project.author) || 'Screenwriter'} · {metrics.formatCategory} · {metrics.pageRuntimeLabel} · {metrics.sceneCount} {metrics.sceneCount === 1 ? 'scene' : 'scenes'} · {formatRelativeTime(project.updatedAt)}
                         </p>
                       </div>
                     </div>
@@ -810,7 +811,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                         {project.title.toUpperCase()}
                       </h3>
                       <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Screenplay by {project.author || 'Screenwriter'}
+                        Screenplay by {normalizeAuthorName(project.author) || 'Screenwriter'}
                       </p>
                       {metrics.logline && (
                         <p className="font-body text-body-sm italic text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2 max-w-md">

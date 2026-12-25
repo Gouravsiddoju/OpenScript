@@ -73,7 +73,7 @@ export const SprintWidget: React.FC<SprintWidgetProps> = ({
   const progressPercent = Math.min(100, Math.round((wordsWrittenInSprint / targetWords) * 100));
 
   return (
-    <div className="fixed top-14 right-4 z-40 w-80 bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl studio-dialog-shadow p-4 text-light-on-surface dark:text-dark-on-surface animate-fadeIn">
+    <div className="fixed top-[calc(var(--studio-banner-height,0px)+3.5rem)] right-4 z-40 w-80 bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant rounded-2xl studio-dialog-shadow p-4 text-light-on-surface dark:text-dark-on-surface animate-fadeIn">
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex items-center gap-2">
