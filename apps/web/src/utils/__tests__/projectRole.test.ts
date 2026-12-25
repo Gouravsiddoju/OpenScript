@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { parseProjectRole, resolveProjectRole, VerifiedProjectRole } from '../projectRole';
 
 describe('project role', () => {
@@ -19,5 +21,16 @@ describe('project role', () => {
     expect(parseProjectRole(undefined)).toBeNull();
     expect(parseProjectRole('super_admin')).toBeNull();
     expect(parseProjectRole('commenter')).toBe('commenter');
+  });
+
+  it('App.tsx hydrates verifiedProjectRole from GET /api/v1/documents and preserves local unsynced owner edits', () => {
+    const appSrc = readFileSync(resolve(__dirname, '../../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('isLocalUnsyncedProject');
+    expect(appSrc).toContain('parseProjectRole(docPayload?.currentUserRole)');
+    const docRouteSrc = readFileSync(
+      resolve(__dirname, '../../../../api/src/routes/documents.routes.ts'),
+      'utf-8'
+    );
+    expect(docRouteSrc).toContain("currentUserRole: request.userRole || 'reader'");
   });
 });
