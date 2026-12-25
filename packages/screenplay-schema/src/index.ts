@@ -1,4 +1,5 @@
 export * from './blocks';
+export * from './paginationMetrics';
 export * from './scenes';
 export * from './document';
 export * from './revisions';

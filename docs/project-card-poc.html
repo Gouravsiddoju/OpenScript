@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenScript project card prototype</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap');
+    @font-face {
+      font-family: "Playfair Display";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("../apps/web/public/fonts/PlayfairDisplay-Semibold-latin.woff2") format("woff2");
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; padding: 32px 20px; font: 14px Inter, system-ui, sans-serif; background: var(--bg); color: var(--ink) }
+    body { --bg:#f3f1ed; --card:#fffdfa; --ink:#253244; --muted:#596575; --line:#d6d8db; --chip:#f1eee8; --avatar:#dce7ef }
+    body.dark { --bg:#161815; --card:#232622; --ink:#f2f0e9; --muted:#b7bdb8; --line:#454a45; --chip:#30352f; --avatar:#354857 }
+    main { max-width: 1100px; margin: auto }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:24px }
+    h1 { font:600 20px system-ui; margin:0 }
+    button { font:inherit; cursor:pointer; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:9px; padding:8px 12px }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:20px }
+    article { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--card); display:flex; flex-direction:column; min-height:220px; box-shadow:0 2px 7px #0000000b }
+    .top { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; gap:8px }
+    .tag,.chip { border:1px solid var(--line); border-radius:6px; padding:3px 8px; font-size:11px; color:var(--muted); background:var(--chip) }
+    .people { display:flex; align-items:center; padding-left:8px }
+    .avatar { width:29px; height:29px; margin-left:-8px; border-radius:50%; border:2px solid var(--card); background:var(--avatar); display:grid; place-items:center; color:var(--ink); font-size:10px; font-weight:700 }
+    .cover { flex:1; text-align:center; padding:10px 18px 20px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px }
+    h2 { font:600 24px/32px "Playfair Display",Georgia,serif; margin:0; overflow-wrap:anywhere; letter-spacing:-.4px }
+    .byline { color:var(--muted); margin:0; font-size:13px }
+    .tags { display:flex; flex-wrap:wrap; justify-content:center; gap:6px }
+    .chip { border-radius:30px; padding:4px 9px }
+    footer { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 16px; font-size:12px; color:var(--muted); flex-wrap:wrap }
+    .stats,.stat { display:flex; align-items:center; gap:7px }
+    .stats { gap:14px; flex-wrap:wrap }
+    svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+    @media(max-width:440px) { body { padding:18px 12px } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Project card prototype</h1><button type="button" onclick="document.body.classList.toggle('dark')">Toggle theme</button></header>
+    <div class="grid">
+      <article>
+        <div class="top"><span class="tag">Feature</span><div class="people" aria-label="Collaborators"><span class="avatar" title="Gourav">GS</span><span class="avatar" title="Nina">NM</span><span class="avatar" title="Sam">S</span><span class="avatar">+2</span></div></div>
+        <div class="cover"><h2>CHAI &amp; CHAPTERS</h2><p class="byline">Screenplay by Gourav Siddarth Siddoju</p><div class="tags"><span class="chip">Drama</span><span class="chip">Feature</span></div></div>
+        <footer><div class="stats"><span class="stat"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg>12 pages</span><span class="stat"><svg viewBox="0 0 24 24"><path d="M3 8h18v12H3z M3 8l16-5 2 5 M8 6l3 3 M14 4l3 3"/></svg>9 scenes</span></div><span>Updated 1h ago</span></footer>
+      </article>
+      <article>
+        <div class="top"><span class="tag">TV</span><div class="people" aria-label="Project owner"><span class="avatar" title="Elena Mercer">EM</span></div></div>
+        <div class="cover"><h2>SALT &amp; TELEMETRY</h2><p class="byline">Screenplay by Elena Mercer</p><div class="tags"><span class="chip">Sci-Fi</span><span class="chip">1-Hour Drama</span></div></div>
+        <footer><div class="stats"><span class="stat"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg>24 pages</span><span class="stat"><svg viewBox="0 0 24 24"><path d="M3 8h18v12H3z M3 8l16-5 2 5 M8 6l3 3 M14 4l3 3"/></svg>14 scenes</span></div><span>Updated yesterday</span></footer>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
