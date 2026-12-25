@@ -23,6 +23,7 @@ import {
   sceneLeases,
 } from '@openscript/database';
 import { eq, and, ne, desc, asc, gt, gte, count, inArray, sql } from 'drizzle-orm';
+import { calculateDocumentMetrics } from './documentMetrics';
 import {
   CanonicalScreenplayDocument,
   ensureSceneIds,
@@ -50,22 +51,7 @@ function summarizeDocumentMetrics(doc: any): {
   docUpdatedAt?: Date;
 } {
   const contentJson = doc?.contentJson as any;
-  const blocks: any[] = Array.isArray(contentJson?.content) ? contentJson.content : [];
-  let sceneCount = 0;
-  let wordCount = 0;
-  for (const blk of blocks) {
-    if (blk?.type === 'sceneHeading' || blk?.type === 'scene_heading') {
-      sceneCount += 1;
-    }
-    const text = typeof blk?.text === 'string' ? blk.text.trim() : '';
-    if (text) {
-      wordCount += text.split(/\s+/).length;
-    }
-  }
-  if (sceneCount === 0 && blocks.length > 0 && wordCount > 0) {
-    sceneCount = 1;
-  }
-  const pageCount = wordCount > 0 ? Math.max(1, Math.ceil(wordCount / 160)) : 0;
+  const { sceneCount, wordCount, pageCount } = calculateDocumentMetrics(doc);
   const meta = contentJson?.metadata || {};
   return {
     sceneCount,
@@ -354,11 +340,32 @@ export class ResilientStore {
 
       if (visibleProjects.length === 0) return [];
       const projectIds = visibleProjects.map((p) => p.id);
+      const peopleByProject = new Map<string, Array<{ id: string; displayName: string }>>();
+      const addPerson = (projectId: string, person: { id: string; displayName: string }) => {
+        const people = peopleByProject.get(projectId) || [];
+        if (!people.some((p) => p.id === person.id)) people.push(person);
+        peopleByProject.set(projectId, people);
+      };
+      const owners = await db.select({ id: users.id, displayName: users.displayName })
+        .from(users).where(inArray(users.id, [...new Set(visibleProjects.map((p) => p.ownerId))]));
+      const ownerById = new Map(owners.map((owner) => [owner.id, owner]));
+      for (const project of visibleProjects) {
+        const owner = ownerById.get(project.ownerId);
+        if (owner) addPerson(project.id, owner);
+      }
+      const members = await db.select({
+        projectId: projectMembers.projectId,
+        id: users.id,
+        displayName: users.displayName,
+      }).from(projectMembers).innerJoin(users, eq(projectMembers.userId, users.id))
+        .where(inArray(projectMembers.projectId, projectIds)).orderBy(asc(projectMembers.createdAt));
+      for (const { projectId, id, displayName } of members) addPerson(projectId, { id, displayName });
       const docRows = await db
         .select({
           id: documents.id,
           projectId: documents.projectId,
           contentJson: documents.contentJson,
+          yjsState: documents.yjsState,
           updatedAt: documents.updatedAt,
         })
         .from(documents)
@@ -375,7 +382,8 @@ export class ResilientStore {
 
       return visibleProjects.map((p) => {
         const doc = docByProjectId.get(p.id);
-        if (!doc) return p;
+        const cardCollaborators = peopleByProject.get(p.id) || [];
+        if (!doc) return { ...p, cardCollaborators };
         const summary = summarizeDocumentMetrics(doc);
         const latestUpdated =
           summary.docUpdatedAt && summary.docUpdatedAt.getTime() > new Date(p.updatedAt).getTime()
@@ -383,6 +391,7 @@ export class ResilientStore {
             : p.updatedAt;
         return {
           ...p,
+          cardCollaborators,
           updatedAt: latestUpdated,
           sceneCount: summary.sceneCount,
           wordCount: summary.wordCount,
@@ -405,10 +414,18 @@ export class ResilientStore {
     }
     return visibleMem.map((p) => {
       const doc = Array.from(memStore.documents.values()).find((d) => (d.projectId || d.id) === p.id);
-      if (!doc) return p;
+      const owner = memStore.users.get(p.ownerId);
+      const cardCollaborators = [
+        ...(owner ? [{ id: owner.id, displayName: owner.displayName }] : []),
+        ...Array.from(memStore.members.values())
+          .filter((m) => m.projectId === p.id && m.userId !== p.ownerId)
+          .map((m) => ({ id: m.userId, displayName: m.displayName || 'Collaborator' })),
+      ];
+      if (!doc) return { ...p, cardCollaborators };
       const summary = summarizeDocumentMetrics(doc);
       return {
         ...p,
+        cardCollaborators,
         sceneCount: summary.sceneCount,
         wordCount: summary.wordCount,
         pageCount: summary.pageCount,

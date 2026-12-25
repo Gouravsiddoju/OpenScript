@@ -7,6 +7,10 @@ import {
 } from '@openscript/screenplay-schema';
 
 export type ScreenplayProjectTemplate = 'blank' | 'feature' | 'tv_drama' | 'sitcom' | 'short';
+export interface ProjectCardCollaborator {
+  id: string;
+  displayName: string;
+}
 export interface ScreenplayProject {
   id: string;
   title: string;
@@ -19,6 +23,7 @@ export interface ScreenplayProject {
   sceneCount: number;
   wordCount: number;
   pageCount?: number;
+  cardCollaborators?: ProjectCardCollaborator[];
   createdAt: string;
   updatedAt: string;
   isLocked?: boolean;
@@ -43,6 +48,7 @@ export interface AuthenticatedServerProject {
   sceneCount?: number;
   wordCount?: number;
   pageCount?: number;
+  cardCollaborators?: ProjectCardCollaborator[];
   draftLabel?: string | null;
   draftColor?: string | null;
 }
@@ -447,6 +453,7 @@ export function reconcileAuthenticatedProjects(
         sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount || 1),
         wordCount: typeof project.wordCount === 'number' ? project.wordCount : (cached?.wordCount || 0),
         ...(typeof project.pageCount === 'number' ? { pageCount: project.pageCount } : {}),
+        ...(Array.isArray(project.cardCollaborators) ? { cardCollaborators: project.cardCollaborators } : {}),
         createdAt: project.createdAt || cached?.createdAt || new Date().toISOString(),
         updatedAt: project.updatedAt || cached?.updatedAt || new Date().toISOString(),
         syncedToServer: true,

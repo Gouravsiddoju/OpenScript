@@ -6,7 +6,8 @@ import StarterKit from '@tiptap/starter-kit';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { CollaborationCursor } from '@tiptap/extension-collaboration-cursor';
 import type * as Y from 'yjs';
-import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, ScreenplaySceneLeaseGuard, ActiveSceneLockInfo, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
+import { screenplayNodes, ScreenplayKeymap, ScreenplayUppercase, ScreenplayVoiceIsolator, ScreenplaySceneIdentity, ScreenplaySceneNumbers, ScreenplaySceneLeaseGuard, ActiveSceneLockInfo, setVoiceIsolatorCharacter, paginateScreenplay } from '@openscript/editor';
+import { screenplayBlockLines } from '@openscript/screenplay-schema';
 import { htmlToBlocks } from '../utils/exporter';
 import { findSceneIdAtPos } from '../utils/sceneRevisionSync';
 import { applyCollaborativeContentIfReady } from '../utils/collabHydration';
@@ -565,6 +566,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       ScreenplayKeymap,
       ScreenplayUppercase,
       ScreenplaySceneIdentity,
+      ScreenplaySceneNumbers,
       ScreenplaySceneLeaseGuard.configure({
         isEnabled: () => collabModeRef.current === 'live',
         getCurrentUserId: () => currentUserIdRef.current,
@@ -969,9 +971,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     let hasChanges = false;
 
     doc.forEach((node: any, offset: number) => {
-      let blockLines = 2;
       const text = node.textContent || '';
       const typeName = node.type.name;
+      const blockLines = screenplayBlockLines({ type: typeName, text });
 
       if (typeName === 'sceneHeading') {
         sceneCounter++;
@@ -982,19 +984,6 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         } else {
           currentSceneNum = sceneCounter;
         }
-        blockLines = 3;
-      } else if (typeName === 'action') {
-        blockLines = Math.max(1, Math.ceil(text.length / 60)) + 1;
-      } else if (typeName === 'character') {
-        blockLines = 2;
-      } else if (typeName === 'parenthetical') {
-        blockLines = 1;
-      } else if (typeName === 'dialogue') {
-        blockLines = Math.max(1, Math.ceil(text.length / 35));
-      } else if (typeName === 'transition') {
-        blockLines = 2;
-      } else if (typeName === 'shot') {
-        blockLines = 2;
       }
 
       const actId = (sceneFolderMap && sceneFolderMap[currentSceneNum]) || 'unassigned';

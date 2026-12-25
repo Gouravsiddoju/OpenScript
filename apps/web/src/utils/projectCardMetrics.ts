@@ -3,8 +3,8 @@ import {
   PRODUCTION_REVISION_SEQUENCE,
   RevisionDraftInfo,
   ScreenplayBlock,
+  countScreenplayPages,
 } from '@openscript/screenplay-schema';
-import { paginateScreenplay } from '@openscript/editor';
 import { parseFountain } from '@openscript/fountain';
 import { htmlToBlocks } from './exporter';
 import { ScreenplayProject } from './projectStore';
@@ -13,6 +13,7 @@ export type ProjectFormatCategory = 'Feature' | 'TV' | 'Short';
 
 export interface ProjectCardMetrics {
   pageCount: number;
+  sceneCount: number;
   runtimeLabel: string;
   pageRuntimeLabel: string;
   draftInfo: RevisionDraftInfo;
@@ -35,7 +36,7 @@ export function inferProjectCategory(project: ScreenplayProject): ProjectFormatC
     combined.includes('pilot') ||
     combined.includes('sitcom') ||
     combined.includes('episodic') ||
-    combined.includes('drama')
+    combined.includes('tv series')
   ) {
     return 'TV';
   }
@@ -103,15 +104,23 @@ function resolveProjectBlocks(project: ScreenplayProject): ScreenplayBlock[] {
  * revision draft color, production lock status, open script notes, format, and logline).
  */
 export function computeProjectCardMetrics(project: ScreenplayProject): ProjectCardMetrics {
-  const blocks = resolveProjectBlocks(project);
+  const hasServerMetrics = project.syncedToServer && typeof project.pageCount === 'number';
+  const blocks = hasServerMetrics ? [] : resolveProjectBlocks(project);
   const pageCount =
-    blocks.length > 0
-      ? paginateScreenplay(blocks).length
+    hasServerMetrics
+      ? project.pageCount!
+      : blocks.length > 0
+      ? countScreenplayPages(blocks)
       : typeof project.pageCount === 'number'
         ? project.pageCount
         : project.wordCount > 0
           ? Math.max(1, Math.ceil(project.wordCount / 160))
           : 0;
+  const sceneCount = hasServerMetrics
+    ? project.sceneCount
+    : blocks.length > 0
+      ? blocks.filter((block) => block.type === 'sceneHeading' && block.text.trim()).length
+      : project.sceneCount;
   const runtimeLabel = formatEstimatedRuntime(pageCount);
   const pageWord = pageCount === 1 ? 'page' : 'pages';
   const pageRuntimeLabel =
@@ -124,6 +133,7 @@ export function computeProjectCardMetrics(project: ScreenplayProject): ProjectCa
 
   return {
     pageCount,
+    sceneCount,
     runtimeLabel,
     pageRuntimeLabel,
     draftInfo,

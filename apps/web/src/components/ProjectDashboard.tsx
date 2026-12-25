@@ -16,7 +16,8 @@ import {
 } from '../utils/projectCardMetrics';
 import { provisionProjectAndDocumentOnServer } from '../utils/projectSync';
 import { CollaboratorRole, PlatformRole, StructureTemplateType, isPlatformAdminRole } from '@openscript/screenplay-schema';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, FileText, Clapperboard } from 'lucide-react';
+import { ProjectCardCollaborators } from './ProjectCardCollaborators';
 import { useTheme } from '../hooks/useTheme';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
 import { OpenScriptLogo } from './OpenScriptLogo';
@@ -448,7 +449,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 <span className="font-label text-[11px] sm:text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                   {latestMetrics.pageRuntimeLabel}
                   <span className="hidden sm:inline">
-                    {' '}· {latestProject.sceneCount} {latestProject.sceneCount === 1 ? 'scene' : 'scenes'}
+                    {' '}· {latestMetrics.sceneCount} {latestMetrics.sceneCount === 1 ? 'scene' : 'scenes'}
                   </span>
                 </span>
                 {latestMetrics.openNotesCount > 0 && (
@@ -684,7 +685,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           )}
                         </div>
                         <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate tabular-nums">
-                          {project.author || 'Screenwriter'} · {metrics.formatCategory} · {metrics.pageRuntimeLabel} · {project.sceneCount} {project.sceneCount === 1 ? 'scene' : 'scenes'} · {formatRelativeTime(project.updatedAt)}
+                          {project.author || 'Screenwriter'} · {metrics.formatCategory} · {metrics.pageRuntimeLabel} · {metrics.sceneCount} {metrics.sceneCount === 1 ? 'scene' : 'scenes'} · {formatRelativeTime(project.updatedAt)}
                         </p>
                       </div>
                     </div>
@@ -748,7 +749,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                         onOpenProject(project.id, project);
                       }
                     }}
-                    className="group relative studio-card-shadow overflow-hidden h-full min-h-48 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary hover:-translate-y-0.5 transition-all duration-state-change flex flex-col justify-between cursor-pointer"
+                    className="group relative studio-card-shadow overflow-hidden h-full min-h-[13rem] rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary hover:-translate-y-0.5 transition-all duration-state-change flex flex-col justify-between cursor-pointer"
                   >
                     <div
                       aria-hidden="true"
@@ -783,28 +784,33 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => handleDelete(project.id, project.title, e)}
                           title="Delete Project"
                           aria-label={`Delete ${project.title}`}
-                          className="p-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-error dark:hover:text-dark-error"
+                          className="p-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-error dark:hover:text-dark-error sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                         >
                           <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
                             delete
                           </span>
                         </button>
+                        <ProjectCardCollaborators people={project.cardCollaborators || (
+                          !project.syncedToServer && currentUser.id
+                            ? [{ id: currentUser.id, displayName: currentUser.displayName }]
+                            : []
+                        )} />
                       </div>
                     </div>
 
                     {/* Centered Editorial Cover Content */}
-                    <div className="relative z-10 px-6 py-4 flex-1 flex flex-col items-center justify-center text-center gap-2">
+                    <div className="relative z-10 px-6 py-5 flex-1 flex flex-col items-center justify-center text-center gap-2">
                       <h3 className="font-editorial text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance uppercase">
                         {project.title.toUpperCase()}
                       </h3>
                       <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {project.author || 'Screenwriter'}
+                        Screenplay by {project.author || 'Screenwriter'}
                       </p>
                       {metrics.logline && (
                         <p className="font-body text-body-sm italic text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2 max-w-md">
@@ -826,14 +832,15 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     </div>
 
                     {/* Card Footer Metadata: Page Count + Runtime, Scenes, Open Notes, Updated */}
-                    <div className="relative z-10 px-4 py-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 flex-wrap font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    <div className="relative z-10 px-4 pb-3 pt-2 flex items-center justify-between gap-2 flex-wrap font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                          {metrics.pageRuntimeLabel}
+                        <span className="inline-flex items-center gap-1.5 text-light-on-surface dark:text-dark-on-surface font-medium" title={metrics.runtimeLabel ? `Estimated runtime ${metrics.runtimeLabel}` : undefined}>
+                          <FileText size={15} aria-hidden="true" />
+                          {metrics.pageCount} {metrics.pageCount === 1 ? 'page' : 'pages'}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {project.sceneCount} {project.sceneCount === 1 ? 'scene' : 'scenes'}
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clapperboard size={15} aria-hidden="true" />
+                          {metrics.sceneCount} {metrics.sceneCount === 1 ? 'scene' : 'scenes'}
                         </span>
                         {metrics.openNotesCount > 0 && (
                           <>
@@ -849,7 +856,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                           </>
                         )}
                       </div>
-                      <span>{formatRelativeTime(project.updatedAt)}</span>
+                      <span>Updated {formatRelativeTime(project.updatedAt).replace(/^Just now$/, 'just now')}</span>
                     </div>
                   </div>
                 );
