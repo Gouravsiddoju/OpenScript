@@ -297,7 +297,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
-              Co-writers edit their own copies. The owner reviews and merges changes in Takes.
+              Co-writers edit their own copies. The owner reviews and merges changes in Review changes.
             </p>
           </div>
 

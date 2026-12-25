@@ -28,16 +28,19 @@ export function CollaboratorWorkingCopy({ documentId, user, authHeaders, metadat
   const [recovery, setRecovery] = useState<ScreenplayBlock[] | null>(null);
   const backupKey = `openscript_working_copy_${user.id}_${documentId}`;
 
-  const save = async () => {
+  const save = async (keepaliveOnUnload = false) => {
     if (saving.current || !pending.current) return;
     const content = pending.current;
     pending.current = null;
     saving.current = true;
     setStatus('Saving…');
     try {
+      const payload = JSON.stringify({ expectedVersion: version.current, content });
       const res = await fetch(`/api/v1/documents/${documentId}/working-copy`, {
-        method: 'PUT', headers: headers.current({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ expectedVersion: version.current, content }),
+        method: 'PUT',
+        headers: headers.current({ 'Content-Type': 'application/json' }),
+        body: payload,
+        ...(keepaliveOnUnload && payload.length < 60_000 ? { keepalive: true } : {}),
       });
       if (!res.ok) throw new Error(res.status === 409 ? 'conflict' : 'offline');
       const data = await res.json();
@@ -84,7 +87,7 @@ export function CollaboratorWorkingCopy({ documentId, user, authHeaders, metadat
     return () => {
       cancelled = true;
       if (timer.current) clearTimeout(timer.current);
-      if (pending.current) void save();
+      if (pending.current) void save(true);
     };
   }, [documentId, user.id]);
 
@@ -111,27 +114,32 @@ export function CollaboratorWorkingCopy({ documentId, user, authHeaders, metadat
     } catch { setStatus('Could not load the main script.'); }
   };
 
-  return <>
-    <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-light-outline-variant dark:border-dark-outline-variant text-sm">
-      <div className="flex items-center gap-2">
-        <strong>{mainHtml === null ? 'My private copy' : 'Owner’s script · View only'}</strong>
-        <button className="underline" onClick={() => mainHtml === null ? void showMain() : setMainHtml(null)}>
-          {mainHtml === null ? 'View owner’s script' : 'Return to my copy'}
-        </button>
+  return (
+    <div className="flex flex-col items-center w-full min-h-0 flex-1">
+      <div
+        data-testid="working-copy-status-bar"
+        className="no-print w-full max-w-[8.5in] mt-10 sm:mt-6 mb-3 px-4 py-2 rounded-xl bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 text-sm shadow-sm shrink-0"
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          <strong>{mainHtml === null ? 'My private copy' : 'Owner’s script · View only'}</strong>
+          <button type="button" className="underline text-light-primary dark:text-dark-primary" onClick={() => mainHtml === null ? void showMain() : setMainHtml(null)}>
+            {mainHtml === null ? 'View owner’s script' : 'Return to my copy'}
+          </button>
+        </div>
+        <span role="status" className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">{status}</span>
+        {ready && status.startsWith('Not synced') && <button type="button" className="text-xs underline" onClick={() => void save()}>Retry save</button>}
+        {conflict && <button type="button" className="text-xs underline" onClick={() => window.location.reload()}>Reload latest</button>}
+        {recovery && <button type="button" className="text-xs underline" onClick={() => {
+          blocks.current = recovery; pending.current = recovery;
+          localStorage.setItem(backupKey, JSON.stringify({ version: version.current, content: recovery }));
+          setInitialHtml(workingCopyHtml(recovery)); setRecovery(null); setMainHtml(null);
+          setStatus('Recovered local changes'); timer.current = setTimeout(() => void save(), 800);
+        }}>Restore local backup</button>}
       </div>
-      <span role="status" className="text-xs">{status}</span>
-      {ready && status.startsWith('Not synced') && <button onClick={() => void save()}>Retry save</button>}
-      {conflict && <button onClick={() => window.location.reload()}>Reload latest</button>}
-      {recovery && <button onClick={() => {
-        blocks.current = recovery; pending.current = recovery;
-        localStorage.setItem(backupKey, JSON.stringify({ version: version.current, content: recovery }));
-        setInitialHtml(workingCopyHtml(recovery)); setRecovery(null); setMainHtml(null);
-        setStatus('Recovered local changes'); timer.current = setTimeout(() => void save(), 800);
-      }}>Restore local backup</button>}
+      {ready && <ScreenplayEditor key={`${documentId}-${mainHtml === null ? 'copy' : 'main'}-${initialHtml.length}`}
+        zoomHost={zoomHost} documentId={documentId} initialContent={mainHtml ?? initialHtml}
+        currentUser={user} currentUserRole="co-writer" isWorkingCopy forceReadOnly={mainHtml !== null}
+        metadata={metadata} onUpdate={onUpdate} />}
     </div>
-    {ready && <ScreenplayEditor key={`${documentId}-${mainHtml === null ? 'copy' : 'main'}-${initialHtml.length}`}
-      zoomHost={zoomHost} documentId={documentId} initialContent={mainHtml ?? initialHtml}
-      currentUser={user} currentUserRole="co-writer" isWorkingCopy forceReadOnly={mainHtml !== null}
-      metadata={metadata} onUpdate={onUpdate} />}
-  </>;
+  );
 }
