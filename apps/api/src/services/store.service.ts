@@ -24,6 +24,56 @@ import {
 } from '@openscript/database';
 import { eq, and, ne, desc, asc, gt, gte, count, inArray, sql } from 'drizzle-orm';
 import { calculateDocumentMetrics } from './documentMetrics';
+
+export function isPlaceholderTitle(title?: string | null): boolean {
+  const t = (title || '').trim().toLowerCase();
+  return !t || t === 'untitled screenplay' || t === 'untitled' || t === 'screenplay project';
+}
+
+export function cleanAuthorValue(raw?: string | null): string {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  let prev = '';
+  while (s !== prev) {
+    prev = s;
+    s = s.replace(/^(screenplay\s+by|written\s+by|by)\s+/i, '').trim();
+  }
+  s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
+  if (
+    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project)/i.test(s)
+  ) {
+    return '';
+  }
+  return s;
+}
+
+export function sanitizeDocumentMetadata(
+  contentJson: any,
+  projectName?: string | null,
+  ownerDisplayName?: string | null
+): { title: string; contentJson: any } {
+  const meta = contentJson?.metadata && typeof contentJson.metadata === 'object' ? { ...contentJson.metadata } : {};
+  const rawTitle = typeof meta.title === 'string' ? meta.title.trim() : '';
+  const resolvedTitle = !isPlaceholderTitle(rawTitle)
+    ? rawTitle
+    : !isPlaceholderTitle(projectName)
+    ? projectName!.trim()
+    : rawTitle || projectName || 'Untitled Screenplay';
+  meta.title = resolvedTitle;
+
+  if (Array.isArray(meta.authors)) {
+    const cleanedAuthors = meta.authors.map((a: unknown) => cleanAuthorValue(typeof a === 'string' ? a : '')).filter(Boolean);
+    meta.authors = cleanedAuthors.length > 0 ? cleanedAuthors : ownerDisplayName ? [ownerDisplayName] : [];
+  } else if (typeof meta.author === 'string') {
+    const cleaned = cleanAuthorValue(meta.author);
+    meta.author = cleaned || ownerDisplayName || '';
+  }
+
+  return {
+    title: resolvedTitle,
+    contentJson: contentJson && typeof contentJson === 'object' ? { ...contentJson, metadata: meta } : contentJson,
+  };
+}
 import {
   CanonicalScreenplayDocument,
   ensureSceneIds,
@@ -382,8 +432,20 @@ export class ResilientStore {
 
       return visibleProjects.map((p) => {
         const doc = docByProjectId.get(p.id);
+        const owner = ownerById.get(p.ownerId);
+        const ownerDisplayName = owner?.displayName || '';
         const cardCollaborators = peopleByProject.get(p.id) || [];
-        if (!doc) return { ...p, cardCollaborators };
+        const docMeta = doc?.contentJson?.metadata;
+        const rawDocAuthor = Array.isArray(docMeta?.authors)
+          ? docMeta.authors.map((a: unknown) => cleanAuthorValue(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+          : cleanAuthorValue(docMeta?.author);
+        const resolvedAuthor = rawDocAuthor || cleanAuthorValue(p.description) || ownerDisplayName || 'Screenwriter';
+        const resolvedName = !isPlaceholderTitle(p.name)
+          ? p.name
+          : !isPlaceholderTitle(docMeta?.title)
+          ? docMeta.title
+          : p.name;
+        if (!doc) return { ...p, name: resolvedName, author: resolvedAuthor, ownerDisplayName, cardCollaborators };
         const summary = summarizeDocumentMetrics(doc);
         const latestUpdated =
           summary.docUpdatedAt && summary.docUpdatedAt.getTime() > new Date(p.updatedAt).getTime()
@@ -391,6 +453,9 @@ export class ResilientStore {
             : p.updatedAt;
         return {
           ...p,
+          name: resolvedName,
+          author: resolvedAuthor,
+          ownerDisplayName,
           cardCollaborators,
           updatedAt: latestUpdated,
           sceneCount: summary.sceneCount,
@@ -415,16 +480,30 @@ export class ResilientStore {
     return visibleMem.map((p) => {
       const doc = Array.from(memStore.documents.values()).find((d) => (d.projectId || d.id) === p.id);
       const owner = memStore.users.get(p.ownerId);
+      const ownerDisplayName = owner?.displayName || '';
       const cardCollaborators = [
         ...(owner ? [{ id: owner.id, displayName: owner.displayName }] : []),
         ...Array.from(memStore.members.values())
           .filter((m) => m.projectId === p.id && m.userId !== p.ownerId)
           .map((m) => ({ id: m.userId, displayName: m.displayName || 'Collaborator' })),
       ];
-      if (!doc) return { ...p, cardCollaborators };
+      const docMeta = doc?.contentJson?.metadata;
+      const rawDocAuthor = Array.isArray(docMeta?.authors)
+        ? docMeta.authors.map((a: unknown) => cleanAuthorValue(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+        : cleanAuthorValue(docMeta?.author);
+      const resolvedAuthor = rawDocAuthor || cleanAuthorValue(p.description) || ownerDisplayName || 'Screenwriter';
+      const resolvedName = !isPlaceholderTitle(p.name)
+        ? p.name
+        : !isPlaceholderTitle(docMeta?.title)
+        ? docMeta.title
+        : p.name;
+      if (!doc) return { ...p, name: resolvedName, author: resolvedAuthor, ownerDisplayName, cardCollaborators };
       const summary = summarizeDocumentMetrics(doc);
       return {
         ...p,
+        name: resolvedName,
+        author: resolvedAuthor,
+        ownerDisplayName,
         cardCollaborators,
         sceneCount: summary.sceneCount,
         wordCount: summary.wordCount,
@@ -497,6 +576,22 @@ export class ResilientStore {
             if (description !== undefined) mem.description = description;
             mem.updatedAt = now;
           }
+          // Keep child document titles synchronized with renamed project
+          if (name && !isPlaceholderTitle(name)) {
+            const childDocs = await db.query.documents.findMany({ where: eq(documents.projectId, id) });
+            for (const d of childDocs) {
+              const nextMeta = d.contentJson && typeof d.contentJson === 'object'
+                ? { ...(d.contentJson as any), metadata: { ...((d.contentJson as any).metadata || {}), title: name } }
+                : d.contentJson;
+              await db.update(documents).set({ title: name, contentJson: nextMeta, updatedAt: now }).where(eq(documents.id, d.id));
+              const memDoc = memStore.documents.get(d.id);
+              if (memDoc) {
+                memDoc.title = name;
+                memDoc.contentJson = nextMeta;
+                memDoc.updatedAt = now;
+              }
+            }
+          }
           return updated;
         }
       } catch (e) {
@@ -508,6 +603,20 @@ export class ResilientStore {
       if (name) mem.name = name;
       if (description !== undefined) mem.description = description;
       mem.updatedAt = now;
+      if (name && !isPlaceholderTitle(name)) {
+        for (const memDoc of memStore.documents.values()) {
+          if (memDoc.projectId === id) {
+            memDoc.title = name;
+            if (memDoc.contentJson && typeof memDoc.contentJson === 'object') {
+              memDoc.contentJson = {
+                ...memDoc.contentJson,
+                metadata: { ...(memDoc.contentJson.metadata || {}), title: name },
+              };
+            }
+            memDoc.updatedAt = now;
+          }
+        }
+      }
       return mem;
     }
     return null;
@@ -732,21 +841,35 @@ export class ResilientStore {
     if (isDbActive()) {
       try {
         // 1. Verify parent project exists in PostgreSQL (never resurrect a deleted project on autosave)
+        let parentProjectName: string | null = null;
+        let ownerDisplayName: string | null = null;
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
           const proj = await db.query.projects.findFirst({ where: eq(projects.id, projectId) });
           if (!proj) {
             return { doc: null, newRevisionNumber: revisionNumber, isConflict: false, projectNotFound: true };
           }
+          parentProjectName = proj.name;
+          const owner = proj.ownerId ? await db.query.users.findFirst({ where: eq(users.id, proj.ownerId) }) : null;
+          ownerDisplayName = owner?.displayName || null;
         }
+
+        const effectiveIncomingTitle = !isPlaceholderTitle(title)
+          ? title
+          : !isPlaceholderTitle(parentProjectName)
+          ? parentProjectName!
+          : title;
+        const sanitized = sanitizeDocumentMetadata(normalizedContentJson, effectiveIncomingTitle, ownerDisplayName);
+        const resolvedTitle = sanitized.title;
+        const resolvedContentJson = sanitized.contentJson;
 
         const existing = await db.query.documents.findFirst({ where: eq(documents.id, id) });
         if (!existing) {
           const [doc] = await db.insert(documents).values({
             id,
             projectId,
-            title,
+            title: resolvedTitle,
             schemaVersion: 2,
-            contentJson: normalizedContentJson,
+            contentJson: resolvedContentJson,
             revisionNumber: 1,
             canonicalVersion: 1,
             collabMode: 'revisions',
@@ -775,9 +898,9 @@ export class ResilientStore {
         const targetRevision = Math.max(existing.revisionNumber || 1, revisionNumber || 1) + 1;
 
         const updateFields: any = {
-          contentJson: normalizedContentJson,
+          contentJson: resolvedContentJson,
           revisionNumber: targetRevision,
-          title,
+          title: resolvedTitle,
           updatedAt: now,
         };
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000' && existing.projectId !== projectId) {
@@ -810,21 +933,36 @@ export class ResilientStore {
     }
 
     // Memory store fallback: never auto-create missing/deleted projects on document save
+    const memProj =
+      projectId && projectId !== '00000000-0000-0000-0000-000000000000'
+        ? memStore.projects.get(projectId)
+        : undefined;
     if (
       projectId &&
       projectId !== '00000000-0000-0000-0000-000000000000' &&
-      !memStore.projects.has(projectId)
+      !memProj
     ) {
       return { doc: null, newRevisionNumber: revisionNumber, isConflict: false, projectNotFound: true };
     }
+    const memOwner = memProj?.ownerId ? memStore.users.get(memProj.ownerId) : undefined;
+    const memEffectiveTitle = !isPlaceholderTitle(title)
+      ? title
+      : !isPlaceholderTitle(memProj?.name)
+      ? memProj!.name
+      : title;
+    const memSanitized = sanitizeDocumentMetadata(
+      normalizedContentJson,
+      memEffectiveTitle,
+      memOwner?.displayName || null
+    );
     const existing = memStore.documents.get(id);
     if (!existing) {
       const doc: InMemDocument = {
         id,
         projectId,
-        title,
+        title: memSanitized.title,
         schemaVersion: 2,
-        contentJson: normalizedContentJson,
+        contentJson: memSanitized.contentJson,
         revisionNumber: 1,
         canonicalVersion: 1,
         collabMode: 'revisions',
@@ -838,9 +976,9 @@ export class ResilientStore {
     }
 
     const targetRevision = Math.max(existing.revisionNumber || 1, revisionNumber || 1) + 1;
-    existing.contentJson = normalizedContentJson;
+    existing.contentJson = memSanitized.contentJson;
+    existing.title = memSanitized.title;
     existing.revisionNumber = targetRevision;
-    existing.title = title;
     if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
       existing.projectId = projectId;
     }
@@ -863,23 +1001,34 @@ export class ResilientStore {
         if (updated.length === 0) {
           // If document does not exist yet in DB, guarantee parent project & document exist
           const proj = await db.query.projects.findFirst({ where: eq(projects.id, id) });
+          let ownerDisplayName: string | null = null;
+          let resolvedProjectName = !isPlaceholderTitle(proj?.name)
+            ? proj!.name
+            : !isPlaceholderTitle(contentJson?.metadata?.title)
+            ? contentJson.metadata.title
+            : 'Untitled Screenplay';
           if (!proj) {
             const u = await db.query.users.findFirst();
             const ownerId = u?.id || crypto.randomUUID();
+            ownerDisplayName = u?.displayName || null;
             await db.insert(projects).values({
               id,
-              name: 'Untitled Screenplay',
+              name: resolvedProjectName,
               ownerId,
               createdAt: now,
               updatedAt: now,
             }).onConflictDoNothing();
+          } else {
+            const owner = proj.ownerId ? await db.query.users.findFirst({ where: eq(users.id, proj.ownerId) }) : null;
+            ownerDisplayName = owner?.displayName || null;
           }
+          const sanitizedYjs = sanitizeDocumentMetadata(contentJson || { content: [] }, resolvedProjectName, ownerDisplayName);
           await db.insert(documents).values({
             id,
             projectId: id,
-            title: 'Untitled Screenplay',
+            title: sanitizedYjs.title,
             schemaVersion: 2,
-            contentJson: contentJson || { content: [] },
+            contentJson: sanitizedYjs.contentJson,
             yjsState: yjsStateBase64,
             revisionNumber: 1,
             isLocked: false,
@@ -905,12 +1054,24 @@ export class ResilientStore {
       if (contentJson) memDoc.contentJson = contentJson;
       memDoc.updatedAt = now;
     } else {
+      const memProj = memStore.projects.get(id);
+      const memOwner = memProj?.ownerId ? memStore.users.get(memProj.ownerId) : undefined;
+      const resolvedMemTitle = !isPlaceholderTitle(memProj?.name)
+        ? memProj!.name
+        : !isPlaceholderTitle(contentJson?.metadata?.title)
+        ? contentJson.metadata.title
+        : 'Untitled Screenplay';
+      const sanitizedMemYjs = sanitizeDocumentMetadata(
+        contentJson || { content: [] },
+        resolvedMemTitle,
+        memOwner?.displayName || null
+      );
       memStore.documents.set(id, {
         id,
         projectId: id,
-        title: 'Untitled Screenplay',
+        title: sanitizedMemYjs.title,
         schemaVersion: 2,
-        contentJson: contentJson || { content: [] },
+        contentJson: sanitizedMemYjs.contentJson,
         yjsState: yjsStateBase64,
         revisionNumber: 1,
         isLocked: false,

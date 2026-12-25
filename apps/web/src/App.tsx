@@ -96,6 +96,9 @@ import {
   ScreenplayProject,
   LEGACY_UNTITLED_PLACEHOLDER_LINE,
   isLegacyUntitledPlaceholder,
+  isPlaceholderTitle,
+  resolveCanonicalTitle,
+  normalizeAuthorName,
 } from './utils/projectStore';
 import {
   CURRENT_VIEW_STORAGE_KEY,
@@ -1024,23 +1027,26 @@ export default function App() {
     setSyncStatus(authToken ? 'saving' : 'local-only');
   };
 
-  const buildCanonicalMetadata = (includeCreatedAt = false) => ({
-    title: titleMetadata.title,
-    credit: titleMetadata.credit,
-    authors: [titleMetadata.author],
-    draftLabel: titleMetadata.draftLabel,
-    draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
-    isLocked: isScriptLocked,
-    isImported: isImportedProjectRef.current,
-    beatSummaries: beatSummariesRef.current,
-    beatGraphPositions: beatGraphPositionsRef.current,
-    beatGraphEdges: beatGraphEdgesRef.current,
-    writersRoom: writersRoomRef.current,
-    sceneFolders: sceneFoldersRef.current,
-    sceneFolderMap: sceneFolderMapRef.current,
-    ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
-    updatedAt: new Date().toISOString(),
-  });
+  const buildCanonicalMetadata = (includeCreatedAt = false) => {
+    const cleanAuthor = normalizeAuthorName(titleMetadata.author);
+    return {
+      title: titleMetadata.title,
+      credit: titleMetadata.credit,
+      authors: cleanAuthor ? [cleanAuthor] : [],
+      draftLabel: titleMetadata.draftLabel,
+      draftColor: normalizeRevisionColor(activeRevisionColorRef.current),
+      isLocked: isScriptLocked,
+      isImported: isImportedProjectRef.current,
+      beatSummaries: beatSummariesRef.current,
+      beatGraphPositions: beatGraphPositionsRef.current,
+      beatGraphEdges: beatGraphEdgesRef.current,
+      writersRoom: writersRoomRef.current,
+      sceneFolders: sceneFoldersRef.current,
+      sceneFolderMap: sceneFolderMapRef.current,
+      ...(includeCreatedAt ? { createdAt: new Date().toISOString() } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  };
 
   const saveCurrentProject = (explicitTargetId?: string) => {
     const activeId = explicitTargetId || documentIdRef.current || documentId;
@@ -1105,13 +1111,14 @@ export default function App() {
     const res = await sendPatch();
     if (res.status === 404 && (authToken || localStorage.getItem('openscript_auth_token'))) {
       // Self-heal missing parent project row (e.g. local draft / import / offline creation)
+      const healAuthor = normalizeAuthorName(titleMetadata.author) || currentUser.displayName || '';
       await fetch('/api/v1/projects', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id: targetDocId,
           name: title || 'Untitled Screenplay',
-          description: 'Synchronized screenplay project',
+          ...(healAuthor ? { description: healAuthor } : {}),
         }),
       }).catch(() => null);
       return sendPatch();
@@ -1200,12 +1207,17 @@ export default function App() {
             currentHtml = fountainToHtml(currentFountain);
             proj.scriptHtml = currentHtml;
             proj.fountainText = currentFountain;
-            if (serverDoc.title) proj.title = serverDoc.title;
-            if (serverDoc.contentJson?.metadata?.draftColor) {
-              proj.draftColor = normalizeRevisionColor(serverDoc.contentJson.metadata.draftColor);
+            const serverMeta = serverDoc.contentJson?.metadata;
+            proj.title = resolveCanonicalTitle(serverMeta?.title || serverDoc.title, proj.title);
+            const rawServerAuthor = Array.isArray(serverMeta?.authors)
+              ? serverMeta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+              : normalizeAuthorName(serverMeta?.author);
+            proj.author = rawServerAuthor || normalizeAuthorName(proj.author) || 'Screenwriter';
+            if (serverMeta?.draftColor) {
+              proj.draftColor = normalizeRevisionColor(serverMeta.draftColor);
             }
-            if (serverDoc.contentJson?.metadata?.draftLabel) {
-              proj.draftLabel = serverDoc.contentJson.metadata.draftLabel;
+            if (serverMeta?.draftLabel) {
+              proj.draftLabel = serverMeta.draftLabel;
             }
             if (!authToken && !proj.syncedToServer) {
               saveProject(proj);
@@ -1247,12 +1259,14 @@ export default function App() {
     } catch {}
 
     // Immediately persist scoped cache for this project
+    const safeProjTitle = proj.title || 'Untitled Screenplay';
+    const safeProjAuthor = normalizeAuthorName(proj.author) || 'Screenwriter';
     try {
       localStorage.setItem('openscript_draft_html_' + proj.id, resolvedHtml);
       localStorage.setItem('openscript_draft_fountain_' + proj.id, resolvedFountain);
       localStorage.setItem(('openscript_title_metadata_' + proj.id), JSON.stringify({
-        title: proj.title || 'Untitled Screenplay',
-        author: proj.author || 'Screenwriter',
+        title: safeProjTitle,
+        author: safeProjAuthor,
         credit: proj.credit || 'written by',
         draftLabel: proj.draftLabel || 'First Draft',
         draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
@@ -1285,8 +1299,8 @@ export default function App() {
     setEditorInstance(null);
 
     setTitleMetadata({
-      title: proj.title || 'Untitled Screenplay',
-      author: proj.author || 'Screenwriter',
+      title: safeProjTitle,
+      author: safeProjAuthor,
       credit: proj.credit || 'written by',
       draftLabel: proj.draftLabel || 'First Draft',
       draftDate: new Date(proj.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
@@ -1430,7 +1444,7 @@ export default function App() {
     if (isDirtyRef.current && documentId) flushDocumentToServer(documentId);
 
     const resolvedTitle = result.title || 'Imported Screenplay';
-    const resolvedAuthor = result.author || currentUser.displayName || 'Author';
+    const resolvedAuthor = normalizeAuthorName(result.author) || currentUser.displayName || 'Author';
     const newProj = createProject(resolvedTitle, resolvedAuthor, 'blank', 'blank');
     newProj.scriptHtml = result.scriptHtml;
     newProj.fountainText = result.fountainText;
@@ -1499,7 +1513,7 @@ export default function App() {
             body: JSON.stringify({
               id: newProj.id,
               name: resolvedTitle,
-              description: `Imported screenplay (${result.sourceApp || 'file'})`,
+              description: resolvedAuthor,
             }),
           });
           if (!response.ok) throw new Error(`Project registration failed (${response.status})`);
@@ -2668,11 +2682,14 @@ export default function App() {
               if (serverDoc.contentJson.metadata) {
                 const meta = serverDoc.contentJson.metadata;
                 if (!isDirtyRef.current) {
+                  const metaAuthors = Array.isArray(meta.authors)
+                    ? meta.authors.map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : '')).filter(Boolean).join(', ')
+                    : normalizeAuthorName(meta.author);
                   setTitleMetadata((prev) => ({
                     ...prev,
-                    title: meta.title || serverDoc.title || prev.title,
+                    title: resolveCanonicalTitle(meta.title || serverDoc.title, prev.title),
                     credit: meta.credit || prev.credit,
-                    author: Array.isArray(meta.authors) ? meta.authors.join(', ') : (meta.author || prev.author),
+                    author: metaAuthors || normalizeAuthorName(prev.author) || prev.author,
                     draftLabel: meta.draftLabel || prev.draftLabel,
                   }));
                   if (meta.draftColor) {
@@ -2729,7 +2746,7 @@ export default function App() {
                   isImportedProjectRef.current = meta.isImported;
                 }
               } else if (serverDoc.title) {
-                setTitleMetadata((prev) => ({ ...prev, title: serverDoc.title }));
+                setTitleMetadata((prev) => ({ ...prev, title: resolveCanonicalTitle(serverDoc.title, prev.title) }));
               }
               setRevisionNumber(serverRev);
               revisionNumberRef.current = serverRev;
@@ -2744,12 +2761,20 @@ export default function App() {
 
               // Automatically register in Projects Dashboard so it appears in the collaborator's projects list
               try {
-                const docTitle = serverDoc.contentJson?.metadata?.title || serverDoc.title || 'Untitled Screenplay';
-                const docAuthor = Array.isArray(serverDoc.contentJson?.metadata?.authors)
-                  ? serverDoc.contentJson.metadata.authors.join(', ')
-                  : (serverDoc.contentJson?.metadata?.author || 'Author');
-
                 const existingLocalProj = getProject(documentId);
+                const docTitle = resolveCanonicalTitle(
+                  serverDoc.contentJson?.metadata?.title || serverDoc.title,
+                  existingLocalProj?.title
+                );
+                const docAuthor =
+                  (Array.isArray(serverDoc.contentJson?.metadata?.authors)
+                    ? serverDoc.contentJson.metadata.authors
+                        .map((a: unknown) => normalizeAuthorName(typeof a === 'string' ? a : ''))
+                        .filter(Boolean)
+                        .join(', ')
+                    : normalizeAuthorName(serverDoc.contentJson?.metadata?.author)) ||
+                  normalizeAuthorName(existingLocalProj?.author) ||
+                  'Screenwriter';
                 const resolvedDraftColor = isDirtyRef.current
                   ? activeRevisionColorRef.current
                   : normalizeRevisionColor(serverDoc.contentJson?.metadata?.draftColor || existingLocalProj?.draftColor);
@@ -4485,17 +4510,24 @@ export default function App() {
           saveCurrentProject();
           const token = localStorage.getItem('openscript_auth_token');
           if (token && documentId) {
-            fetch(`/api/v1/projects/${documentId}`, {
-              method: 'PATCH',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                name: titleMetadata.title,
-                description: `Screenplay by ${titleMetadata.author}`,
-              }),
-            }).catch(() => {});
+            const cleanAuthor = normalizeAuthorName(titleMetadata.author);
+            const patchBody: Record<string, string> = {};
+            if (!isPlaceholderTitle(titleMetadata.title)) {
+              patchBody.name = titleMetadata.title.trim();
+            }
+            if (cleanAuthor) {
+              patchBody.description = cleanAuthor;
+            }
+            if (Object.keys(patchBody).length > 0) {
+              fetch(`/api/v1/projects/${documentId}`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(patchBody),
+              }).catch(() => {});
+            }
           }
         }}
         metadata={titleMetadata}

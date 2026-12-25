@@ -16,6 +16,9 @@ import {
   removeProjectFromLocalCache,
   isProjectDeleted,
   clearSessionWorkspaceCache,
+  isPlaceholderTitle,
+  resolveCanonicalTitle,
+  normalizeAuthorName,
   ScreenplayProject,
 } from '../projectStore';
 import { createDefaultStartingProject } from '../projectStore';
@@ -356,6 +359,50 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(handleDeleteBody).toContain('deleteProject(id);');
       expect(handleDeleteBody).toContain('setProjects((prev) => prev.filter((p) => p.id !== id));');
       expect(handleDeleteBody).not.toContain('refreshProjects()');
+    });
+
+    it('normalizes double-prefixed authors and rejects import/sync description placeholders', () => {
+      expect(normalizeAuthorName('Screenplay by Gourav Siddarth Siddoju')).toBe('Gourav Siddarth Siddoju');
+      expect(normalizeAuthorName('Screenplay by Screenplay by Gourav Siddarth Siddoju (feature)')).toBe('Gourav Siddarth Siddoju');
+      expect(normalizeAuthorName('Written by by Alice Writer (short)')).toBe('Alice Writer');
+      expect(normalizeAuthorName('Imported screenplay (Fountain / Highland)')).toBe('');
+      expect(normalizeAuthorName('Synchronized screenplay project')).toBe('');
+      expect(normalizeAuthorName('Collaborative Screenplay')).toBe('');
+    });
+
+    it('resolves canonical titles without letting placeholders override real project names', () => {
+      expect(isPlaceholderTitle('Untitled Screenplay')).toBe(true);
+      expect(isPlaceholderTitle('untitled')).toBe(true);
+      expect(isPlaceholderTitle('chai & chapters')).toBe(false);
+      expect(resolveCanonicalTitle('Untitled Screenplay', 'chai & chapters')).toBe('chai & chapters');
+      expect(resolveCanonicalTitle('CITY OF STARS', 'Untitled Screenplay')).toBe('CITY OF STARS');
+      expect(resolveCanonicalTitle('', '')).toBe('Untitled Screenplay');
+    });
+
+    it('reconciles server projects with clean author, ownerDisplayName fallback, and canonical title', () => {
+      const reconciled = reconcileAuthenticatedProjects('user-clean-1', [
+        {
+          id: 'proj-chai',
+          name: 'chai & chapters',
+          description: 'Screenplay by Gourav Siddarth Siddoju',
+          author: 'Screenplay by Gourav Siddarth Siddoju',
+          ownerDisplayName: 'Gourav Siddarth Siddoju',
+        },
+        {
+          id: 'proj-city',
+          name: 'CITY OF STARS',
+          description: 'Imported screenplay (Fountain / Highland)',
+          ownerDisplayName: 'Sreethan',
+        },
+      ]);
+
+      expect(reconciled).toHaveLength(2);
+      const chai = reconciled.find((p) => p.id === 'proj-chai')!;
+      const city = reconciled.find((p) => p.id === 'proj-city')!;
+      expect(chai.title).toBe('chai & chapters');
+      expect(chai.author).toBe('Gourav Siddarth Siddoju');
+      expect(city.title).toBe('CITY OF STARS');
+      expect(city.author).toBe('Sreethan');
     });
   });
 });

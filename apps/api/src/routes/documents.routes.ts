@@ -1,6 +1,6 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { ResilientStore } from '../services/store.service';
+import { ResilientStore, sanitizeDocumentMetadata } from '../services/store.service';
 import { 
   CanonicalScreenplayDocumentSchema, 
   CanonicalScreenplayDocument,
@@ -61,7 +61,19 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'Document not found' });
     }
 
-    return { document: doc };
+    const parentProject = doc.projectId && doc.projectId !== '00000000-0000-0000-0000-000000000000'
+      ? await ResilientStore.getProject(doc.projectId)
+      : null;
+    const owner = parentProject?.ownerId ? await ResilientStore.findUserById(parentProject.ownerId) : null;
+    const sanitized = sanitizeDocumentMetadata(doc.contentJson, parentProject?.name || doc.title, owner?.displayName || null);
+
+    return {
+      document: {
+        ...doc,
+        title: sanitized.title,
+        contentJson: sanitized.contentJson,
+      },
+    };
   });
 
   // Patch document with atomic concurrency lock (Protected)

@@ -43,6 +43,8 @@ export interface AuthenticatedServerProject {
   id: string;
   name?: string | null;
   description?: string | null;
+  author?: string | null;
+  ownerDisplayName?: string | null;
   createdAt?: string;
   updatedAt?: string;
   sceneCount?: number;
@@ -51,6 +53,47 @@ export interface AuthenticatedServerProject {
   cardCollaborators?: ProjectCardCollaborator[];
   draftLabel?: string | null;
   draftColor?: string | null;
+}
+
+export function isPlaceholderTitle(title?: string | null): boolean {
+  const normalized = (title || '').trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'untitled screenplay' ||
+    normalized === 'untitled' ||
+    normalized === 'screenplay project'
+  );
+}
+
+export function resolveCanonicalTitle(
+  primary?: string | null,
+  fallback?: string | null,
+  defaultTitle: string = 'Untitled Screenplay'
+): string {
+  const p = (primary || '').trim();
+  if (!isPlaceholderTitle(p)) return p;
+  const f = (fallback || '').trim();
+  if (!isPlaceholderTitle(f)) return f;
+  return p || f || defaultTitle;
+}
+
+export function normalizeAuthorName(raw?: string | null): string {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  let prev = '';
+  while (s !== prev) {
+    prev = s;
+    s = s.replace(/^(screenplay\s+by|written\s+by|by)\s+/i, '').trim();
+  }
+  s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
+  if (
+    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project)/i.test(
+      s
+    )
+  ) {
+    return '';
+  }
+  return s;
 }
 
 export function getDeletedProjectIds(): string[] {
@@ -441,10 +484,17 @@ export function reconcileAuthenticatedProjects(
     .filter((project) => project.id && project.id !== '00000000-0000-0000-0000-000000000000')
     .map((project) => {
       const cached = cachedById.get(project.id);
+      const resolvedTitle = resolveCanonicalTitle(project.name, cached?.title, 'Screenplay Project');
+      const resolvedAuthor =
+        normalizeAuthorName(project.author) ||
+        normalizeAuthorName(project.description) ||
+        (project.ownerDisplayName || '').trim() ||
+        normalizeAuthorName(cached?.author) ||
+        'Screenwriter';
       return {
         id: project.id,
-        title: project.name || cached?.title || 'Screenplay Project',
-        author: project.description || cached?.author || 'Collaborative Screenplay',
+        title: resolvedTitle,
+        author: resolvedAuthor,
         credit: cached?.credit || 'written by',
         draftLabel: project.draftLabel || cached?.draftLabel || 'First Draft',
         draftColor: project.draftColor ? normalizeRevisionColor(project.draftColor) : (cached?.draftColor || 'white'),
