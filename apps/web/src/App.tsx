@@ -4050,6 +4050,7 @@ export default function App() {
           currentUser={currentUser || { displayName: 'Screenwriter', role: 'owner' }}
           isAuthenticated={!!authToken}
           onLogout={handleLogout}
+          enableProductionRevisions={systemFlags.enable_production_revisions}
         />
 
         <ImportModal
