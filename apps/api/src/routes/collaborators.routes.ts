@@ -66,6 +66,11 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
   server.post<{ Params: { id: string } }>('/api/v1/projects/:id/collaborators', {
     preHandler: [requireProjectAccess(['owner'])],
   }, async (request, reply) => {
+    const settings = await ResilientStore.getAllSystemSettings();
+    if (!settings.enable_realtime_collab) {
+      return reply.status(403).send({ error: 'Realtime collaboration and share invites are currently disabled by studio administrator.' });
+    }
+
     const { id } = request.params;
     const parseResult = AddCollaboratorSchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -113,6 +118,11 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
   server.post<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId/resend', {
     preHandler: [requireProjectAccess(['owner'])],
   }, async (request, reply) => {
+    const settings = await ResilientStore.getAllSystemSettings();
+    if (!settings.enable_realtime_collab) {
+      return reply.status(403).send({ error: 'Realtime collaboration and share invites are currently disabled by studio administrator.' });
+    }
+
     const { id, userId } = request.params;
     const members = await ResilientStore.listCollaborators(id);
     const member = members.find((m: any) => m.userId === userId || m.id === userId);

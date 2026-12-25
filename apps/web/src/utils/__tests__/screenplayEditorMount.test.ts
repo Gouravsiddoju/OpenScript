@@ -43,12 +43,20 @@ describe('screenplay editor collaboration mount gate', () => {
       hasYdoc: true,
       hasCollabProvider: true,
     })).toBe(false);
+    expect(shouldMountScreenplayEditor({
+      isScreenplayMode: true,
+      isAuthenticated: true,
+      hasDocumentId: true,
+      hasYdoc: false,
+      hasCollabProvider: false,
+      collabEnabled: false,
+    })).toBe(true);
   });
 
   it('preserves or re-initializes Y.Doc/provider when reopening the active project from the dashboard', () => {
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
     expect(appSrc).toContain('const isSwitchingDocument = proj.id !== documentId;');
     expect(appSrc).toContain('setCollabSessionKey((k) => k + 1);');
-    expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey]);');
+    expect(appSrc).toContain('}, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab]);');
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BottomSheetModal } from './BottomSheetModal';
 import { 
   X, 
@@ -73,6 +73,7 @@ interface UserProfileModalProps {
   onUpdateDisplayName?: (newName: string) => Promise<void>;
   onLogout: () => void;
   onOpenLogin: () => void;
+  enableMcpPat?: boolean;
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
@@ -83,8 +84,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onUpdateDisplayName,
   onLogout,
   onOpenLogin,
+  enableMcpPat = true,
 }) => {
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'ai-mcp'>('profile');
+
+  useEffect(() => {
+    if (!enableMcpPat && activeTab === 'ai-mcp') {
+      setActiveTab('profile');
+    }
+  }, [enableMcpPat, activeTab]);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(user.displayName);
   const [isSaving, setIsSaving] = useState(false);
@@ -307,6 +315,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <span>Security &amp; Password</span>
           </button>
 
+          {enableMcpPat && (
           <button
             type="button"
             onClick={() => setActiveTab('ai-mcp')}
@@ -319,6 +328,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <Bot className="w-3.5 h-3.5" />
             <span>AI &amp; MCP</span>
           </button>
+          )}
         </div>
 
         {/* Modal Body */}
@@ -602,7 +612,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           )}
 
-          {activeTab === 'ai-mcp' && <McpAccessPanel authToken={authToken} />}
+          {enableMcpPat && activeTab === 'ai-mcp' && <McpAccessPanel authToken={authToken} />}
 
           {/* Action Buttons */}
           <div className="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3">

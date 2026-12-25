@@ -8,6 +8,11 @@ export const reportRoutes: FastifyPluginAsync = async (server) => {
   server.get<{ Params: { id: string } }>('/api/v1/documents/:id/reports/speaking-cast', {
     preHandler: [requireDocumentAccess()],
   }, async (request, reply) => {
+    const settings = await ResilientStore.getAllSystemSettings();
+    if (!settings.enable_production_reports) {
+      return reply.status(403).send({ error: 'Production Reports are currently disabled by studio administrator.' });
+    }
+
     const { id } = request.params;
     const docRow = await ResilientStore.getDocument(id);
 

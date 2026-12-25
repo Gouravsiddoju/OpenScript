@@ -1,11 +1,15 @@
-interface Env {}
+interface Env {
+  API_ORIGIN?: string;
+}
 
 export const onRequest: PagesFunction<Env> = async (context) => {
+  const apiOrigin = context.env.API_ORIGIN || 'https://openscript-api-dev.onrender.com';
+  const apiHost = new URL(apiOrigin).host;
   const url = new URL(context.request.url);
-  const targetUrl = new URL(url.pathname + url.search, 'https://openscript-api-dev.onrender.com');
+  const targetUrl = new URL(url.pathname + url.search, apiOrigin);
 
   const modifiedHeaders = new Headers(context.request.headers);
-  modifiedHeaders.set('host', 'openscript-api-dev.onrender.com');
+  modifiedHeaders.set('host', apiHost);
 
   const requestInit: RequestInit = {
     method: context.request.method,

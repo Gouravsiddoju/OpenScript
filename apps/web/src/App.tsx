@@ -135,6 +135,7 @@ import {
   createDefaultWritersRoomData,
   BeatGraphPosition,
   BeatGraphEdge,
+  DEFAULT_SYSTEM_SETTINGS,
 } from '@openscript/screenplay-schema';
 
 const INITIAL_SCRIPT_HTML = DEFAULT_STARTER_SCRIPT_HTML;
@@ -718,18 +719,99 @@ export default function App() {
   } | null>(null);
   const [comingSoonMode, setComingSoonMode] = useState(false);
   const [showEarlyAccessAuth, setShowEarlyAccessAuth] = useState(false);
+  const [systemFlags, setSystemFlags] = useState({
+    enable_production_reports: DEFAULT_SYSTEM_SETTINGS.enable_production_reports,
+    enable_fountain_source_view: DEFAULT_SYSTEM_SETTINGS.enable_fountain_source_view,
+    enable_cloud_storage_modal: DEFAULT_SYSTEM_SETTINGS.enable_cloud_storage_modal,
+    enable_production_revisions: DEFAULT_SYSTEM_SETTINGS.enable_production_revisions,
+    enable_beat_board: DEFAULT_SYSTEM_SETTINGS.enable_beat_board,
+    enable_writers_room: DEFAULT_SYSTEM_SETTINGS.enable_writers_room,
+    enable_realtime_collab: DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab,
+    enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
+  });
+  const [publicRuntimeConfig, setPublicRuntimeConfig] = useState({
+    allowPublicSignups: DEFAULT_SYSTEM_SETTINGS.allow_public_signups,
+    enableGoogleOauth: DEFAULT_SYSTEM_SETTINGS.enable_google_oauth,
+    enableAiCopilot: DEFAULT_SYSTEM_SETTINGS.enable_ai_copilot,
+  });
 
   useEffect(() => {
-    fetch('/api/v1/system/public-config')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.maintenanceBanner) {
-          setMaintenanceBanner(data.maintenanceBanner);
-        }
-        setComingSoonMode(Boolean(data?.comingSoonMode));
-      })
-      .catch(() => {});
+    let cancelled = false;
+    const loadRuntimeFlags = () => {
+      fetch('/api/v1/system/public-config')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !data) return;
+          if (data.maintenanceBanner) {
+            setMaintenanceBanner(data.maintenanceBanner);
+          }
+          setComingSoonMode(Boolean(data.comingSoonMode));
+          setPublicRuntimeConfig({
+            allowPublicSignups:
+              typeof data.allowPublicSignups === 'boolean'
+                ? data.allowPublicSignups
+                : DEFAULT_SYSTEM_SETTINGS.allow_public_signups,
+            enableGoogleOauth:
+              typeof data.enableGoogleOauth === 'boolean'
+                ? data.enableGoogleOauth
+                : DEFAULT_SYSTEM_SETTINGS.enable_google_oauth,
+            enableAiCopilot:
+              typeof data.enableAiCopilot === 'boolean'
+                ? data.enableAiCopilot
+                : DEFAULT_SYSTEM_SETTINGS.enable_ai_copilot,
+          });
+        })
+        .catch(() => {});
+
+      fetch('/api/v1/system/flags')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !data?.flags) return;
+          setSystemFlags((prev) => ({
+            ...prev,
+            ...data.flags,
+          }));
+        })
+        .catch(() => {});
+    };
+
+    loadRuntimeFlags();
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        loadRuntimeFlags();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, [isAdminRoute]);
+
+  useEffect(() => {
+    if (
+      (activeMode === 'beats' && !systemFlags.enable_beat_board) ||
+      (activeMode === 'writers-room' && !systemFlags.enable_writers_room) ||
+      (activeMode === 'reports' && !systemFlags.enable_production_reports) ||
+      (activeMode === 'fountain' && !systemFlags.enable_fountain_source_view)
+    ) {
+      setActiveMode('screenplay');
+    }
+  }, [activeMode, systemFlags]);
+
+  useEffect(() => {
+    if (!systemFlags.enable_cloud_storage_modal && isCloudStorageModalOpen) {
+      setIsCloudStorageModalOpen(false);
+    }
+  }, [systemFlags.enable_cloud_storage_modal, isCloudStorageModalOpen]);
+
+  useEffect(() => {
+    if (!systemFlags.enable_realtime_collab && isShareModalOpen) {
+      setIsShareModalOpen(false);
+    }
+  }, [systemFlags.enable_realtime_collab, isShareModalOpen]);
 
   const navigateToAdmin = () => {
     try {
@@ -1665,7 +1747,7 @@ export default function App() {
 
   // Initialize Word-Grade Real-Time Yjs CRDT Collaboration via Hocuspocus WebSocket
   useEffect(() => {
-    if (!documentId || !authToken) return;
+    if (!documentId || !authToken || !systemFlags.enable_realtime_collab) return;
 
     const doc = new Y.Doc();
     ydocRef.current = doc;
@@ -1744,7 +1826,7 @@ export default function App() {
       setCollabProvider(null);
       setYdoc(null);
     };
-  }, [documentId, authToken, collabSessionKey]);
+  }, [documentId, authToken, collabSessionKey, systemFlags.enable_realtime_collab]);
 
   useEffect(() => {
     if (collabProvider?.awareness) {
@@ -3182,6 +3264,10 @@ export default function App() {
   };
 
   const switchMode = (newMode: 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room') => {
+    if (newMode === 'beats' && !systemFlags.enable_beat_board) return;
+    if (newMode === 'writers-room' && !systemFlags.enable_writers_room) return;
+    if (newMode === 'reports' && !systemFlags.enable_production_reports) return;
+    if (newMode === 'fountain' && !systemFlags.enable_fountain_source_view) return;
     if (activeMode === 'fountain' && newMode !== 'fountain') {
       const generatedHtml = fountainToHtml(fountainText);
       setScriptHtml(generatedHtml);
@@ -3609,6 +3695,7 @@ export default function App() {
 
     // 2. Lock Script: Alt+L or Ctrl+Shift+L
     if ((isAlt && key === 'l') || (isCtrlOrCmd && isShift && key === 'l')) {
+      if (!systemFlags.enable_production_revisions) return;
       e.preventDefault();
       setIsScriptLocked((prev) => !prev);
       return;
@@ -3616,6 +3703,7 @@ export default function App() {
 
     // 3. Track Revisions: Alt+T or Ctrl+Shift+T
     if ((isAlt && key === 't') || (isCtrlOrCmd && isShift && key === 't')) {
+      if (!systemFlags.enable_production_revisions) return;
       e.preventDefault();
       setIsTrackingRevisions((prev) => !prev);
       return;
@@ -3900,6 +3988,8 @@ export default function App() {
             onAuthSuccess={handleAuthSuccess}
             defaultMode={authModalMode}
             initialResetToken={authResetToken}
+            allowPublicSignups={publicRuntimeConfig.allowPublicSignups}
+            enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
           />
         </div>
       </div>
@@ -3997,6 +4087,7 @@ export default function App() {
           onUpdateDisplayName={handleUpdateDisplayName}
           onLogout={handleLogout}
           onOpenLogin={() => setIsAuthModalOpen(true)}
+          enableMcpPat={systemFlags.enable_mcp_pat}
         />
 
         {/* Authentication & Login/Register Modal on Dashboard */}
@@ -4006,6 +4097,8 @@ export default function App() {
           onAuthSuccess={handleAuthSuccess}
           defaultMode={authModalMode}
           initialResetToken={authResetToken}
+          allowPublicSignups={publicRuntimeConfig.allowPublicSignups}
+          enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
         />
       </div>
     );
@@ -4017,6 +4110,7 @@ export default function App() {
     hasDocumentId: Boolean(documentId),
     hasYdoc: Boolean(ydoc),
     hasCollabProvider: Boolean(collabProvider),
+    collabEnabled: systemFlags.enable_realtime_collab,
   });
 
   return (
@@ -4089,6 +4183,7 @@ export default function App() {
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
           onOpenRevisionsDrawer={() => handleOpenRevisionsDrawer()}
+          hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onSaveToLocalDisk={handleSaveToLocalDisk}
           onOpenImportModal={() => setIsImportModalOpen(true)}
@@ -4120,6 +4215,7 @@ export default function App() {
           onOpenShortcutsModal={() => setIsShortcutsModalOpen(true)}
           onEnterFocusMode={() => toggleFocusMode(true)}
           onMobileSheetOpenChange={setIsMobileMenuOpen}
+          systemFlags={systemFlags}
         />
         </div>
       )}
@@ -4150,6 +4246,7 @@ export default function App() {
             onOpenTour={() => setIsTourOpen(true)}
             theme={theme}
             onToggleTheme={toggleTheme}
+            systemFlags={systemFlags}
           />
         )}
 
@@ -4298,10 +4395,10 @@ export default function App() {
               onUpdate={handleEditorUpdate}
               onEditorReady={(editor) => setEditorInstance(editor)}
               metadata={titleMetadata}
-              isTrackingRevisions={isTrackingRevisions}
-              showRevisionMarks={showRevisionMarks}
+              isTrackingRevisions={systemFlags.enable_production_revisions ? isTrackingRevisions : false}
+              showRevisionMarks={systemFlags.enable_production_revisions ? showRevisionMarks : false}
               activeRevisionColor={activeRevisionColor}
-              isScriptLocked={isScriptLocked}
+              isScriptLocked={systemFlags.enable_production_revisions ? isScriptLocked : false}
               isTypewriterMode={isTypewriterMode}
               isolatedCharacter={isolatedCharacter}
               currentUserRole={currentUserRole}
@@ -4335,7 +4432,7 @@ export default function App() {
             />
           )}
 
-          {activeMode === 'beats' && (
+          {activeMode === 'beats' && systemFlags.enable_beat_board && (
             <BeatBoard
               scenes={scenes}
               onOpenScene={scrollToScene}
@@ -4355,7 +4452,7 @@ export default function App() {
             />
           )}
 
-          {activeMode === 'fountain' && (
+          {activeMode === 'fountain' && systemFlags.enable_fountain_source_view && (
             <FountainView
               fountainText={fountainText}
               onChange={(newText) => {
@@ -4365,7 +4462,7 @@ export default function App() {
             />
           )}
 
-          {activeMode === 'reports' && (
+          {activeMode === 'reports' && systemFlags.enable_production_reports && (
             <ProductionReports
               contentHtml={scriptHtml}
               onNavigateToScene={(sceneNum) => {
@@ -4376,7 +4473,7 @@ export default function App() {
             />
           )}
 
-          {activeMode === 'writers-room' && (
+          {activeMode === 'writers-room' && systemFlags.enable_writers_room && (
             <WritersRoom
               projectTitle={titleMetadata.title}
               data={writersRoom}
@@ -4654,6 +4751,7 @@ export default function App() {
       />
 
       {/* Word-Grade Real-Time Collaboration & Sharing Sidebar */}
+      {systemFlags.enable_realtime_collab && (
       <WordShareSidebar
         isOpen={isShareModalOpen && !focusMode}
         onClose={() => setIsShareModalOpen(false)}
@@ -4669,6 +4767,7 @@ export default function App() {
         collabMode={collabMode}
         onChangeCollabMode={handleChangeCollabMode}
       />
+      )}
 
       {/* Scene Revisions ("Takes") & Rollback Drawer */}
       <SceneRevisionsDrawer
@@ -4731,6 +4830,7 @@ export default function App() {
         sceneFolderMap={sceneFolderMap}
         folders={sceneFolders}
         writersRoom={writersRoom}
+        enableCloudStorage={systemFlags.enable_cloud_storage_modal}
       />
 
             {/* Interactive On-Screen Spotlight Tour */}
@@ -4746,6 +4846,7 @@ export default function App() {
       />
 
       {/* Cloud Storage & Automated Snapshots Modal */}
+      {systemFlags.enable_cloud_storage_modal && (
       <CloudStorageModal
         isOpen={isCloudStorageModalOpen}
         onClose={() => setIsCloudStorageModalOpen(false)}
@@ -4757,6 +4858,7 @@ export default function App() {
         revisionNumber={revisionNumber}
         activeRevisionColor={activeRevisionColor}
       />
+      )}
 
       {/* Scene Takes & Alternate Drafts Modal */}
       <SceneTakesModal
@@ -4789,6 +4891,7 @@ export default function App() {
         onUpdateDisplayName={handleUpdateDisplayName}
         onLogout={handleLogout}
         onOpenLogin={() => setIsAuthModalOpen(true)}
+        enableMcpPat={systemFlags.enable_mcp_pat}
       />
 
       {/* Authentication & Login/Register Modal */}
@@ -4798,6 +4901,8 @@ export default function App() {
         onAuthSuccess={handleAuthSuccess}
         defaultMode={authModalMode}
         initialResetToken={authResetToken}
+        allowPublicSignups={publicRuntimeConfig.allowPublicSignups}
+        enableGoogleOauth={publicRuntimeConfig.enableGoogleOauth}
       />
     </div>
   );

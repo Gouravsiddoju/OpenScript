@@ -46,6 +46,7 @@ export interface ExportModalProps {
   projectId?: string;
   onOpenCloudModal?: () => void;
   writersRoom?: WritersRoomData;
+  enableCloudStorage?: boolean;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -64,6 +65,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   projectId = '',
   onOpenCloudModal,
   writersRoom,
+  enableCloudStorage = false,
 }) => {
   const [includePitchSheet, setIncludePitchSheet] = React.useState(false);
   const [cloudSaving, setCloudSaving] = React.useState(false);
@@ -377,6 +379,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           {/* 6. Cloud Storage & Sync Integrations */}
+          {enableCloudStorage && (
           <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <div className="w-10 h-10 rounded-xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0 mt-0.5">
@@ -431,6 +434,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
           </div>
+          )}
 
           {/* 5. Standalone Screenplay HTML (.html) */}
           <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

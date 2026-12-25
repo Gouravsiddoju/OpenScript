@@ -13,9 +13,12 @@ import {
   RefreshCw,
   Loader2,
   Wifi,
+  FileText,
+  ArrowLeft,
 } from 'lucide-react';
 import { CollaboratorRole, ScreenplayBlock, createScreenplayBlock } from '@openscript/screenplay-schema';
 import { EditorSceneSummary } from '../utils/sceneRevisionSync';
+import { ScreenplayPaperScene } from './ScreenplayPaperScene';
 
 export interface SceneTakeSummary {
   id: string;
@@ -88,6 +91,8 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
   const [takes, setTakes] = useState<SceneTakeSummary[]>([]);
   const [snapshots, setSnapshots] = useState<SceneSnapshotItem[]>([]);
   const [selectedTake, setSelectedTake] = useState<SceneTakeDetail | null>(null);
+  const [paperCompareMode, setPaperCompareMode] = useState<'cowriter' | 'side-by-side'>('cowriter');
+  const [expandedSnapshotId, setExpandedSnapshotId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [draftLabel, setDraftLabel] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
@@ -99,7 +104,7 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
 
   const activeSceneId = selectedSceneId || scenes[0]?.sceneId || null;
   const isOwner = currentUserRole === 'owner';
-  const canCreateTake = currentUserRole === 'owner' || currentUserRole === 'co-writer';
+  const canCreateTake = currentUserRole === 'co-writer';
 
   const extractErrorMessage = async (res: Response, fallback: string) => {
     try {
@@ -381,6 +386,138 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
 
   const activeSceneSummary = scenes.find((s) => s.sceneId === activeSceneId);
 
+  if (selectedTake) {
+    const authorName =
+      selectedTake.author?.displayName || selectedTake.authorDisplayName || 'Co-Writer';
+    return (
+      <div
+        className="no-print fixed inset-0 z-[70] bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col animate-fadeIn"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Viewing ${authorName}'s Paper`}
+      >
+        {/* Top Paper Review Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSelectedTake(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to My Paper</span>
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="font-title text-title-sm truncate">
+                  {authorName}&apos;s Paper — {selectedTake.label}
+                </h2>
+                <span className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border shrink-0 ${statusBadgeClass(selectedTake.status)}`}>
+                  {selectedTake.status}
+                </span>
+              </div>
+              <p className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                {activeSceneSummary?.heading || selectedTake.sceneHeading} · Base v{selectedTake.baseSceneVersion}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setPaperCompareMode('cowriter')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  paperCompareMode === 'cowriter'
+                    ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Co-Writer Paper</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaperCompareMode('side-by-side')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  paperCompareMode === 'side-by-side'
+                    ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                <Columns className="w-3.5 h-3.5" />
+                <span>Compare Side-by-Side</span>
+              </button>
+            </div>
+
+            {isOwner && selectedTake.status !== 'rejected' && (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleRejectTake(selectedTake.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-light-error-container/70 dark:bg-red-500/10 hover:bg-light-error-container dark:hover:bg-red-500/20 border border-light-error/30 dark:border-red-500/30 text-xs font-medium text-light-error dark:text-red-300 disabled:opacity-50"
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Ignore</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handlePromoteTake(selectedTake)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-success hover:bg-success/90 text-white text-xs font-semibold disabled:opacity-50 shadow-sm"
+                >
+                  {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>Replace Scene in My Paper</span>
+                </button>
+              </>
+            )}
+          </div>
+        </header>
+
+        {selectedTake.isStale && (
+          <div className="mx-auto mt-4 max-w-3xl px-4 py-2 rounded-lg bg-warning-container/70 dark:bg-amber-500/10 border border-warning/30 dark:border-amber-500/30 text-xs text-warning dark:text-amber-300 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Your main scene changed since this branch was created (now v{selectedTake.currentSceneVersion}). Review before replacing.</span>
+          </div>
+        )}
+
+        {selectedTake.description && (
+          <div className="mx-auto mt-4 max-w-3xl px-4 py-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">{authorName} note:</span>{' '}
+            {selectedTake.description}
+          </div>
+        )}
+
+        {/* Screenplay Paper Canvas */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8 bg-light-surface-container-low/60 dark:bg-dark-surface-container-lowest">
+          {paperCompareMode === 'cowriter' ? (
+            <ScreenplayPaperScene
+              blocks={selectedTake.blocksJson}
+              authorLabel={`${authorName}'s Branch`}
+              sceneHeading={activeSceneSummary?.heading || selectedTake.sceneHeading}
+            />
+          ) : (
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              <ScreenplayPaperScene
+                compact
+                blocks={selectedTake.canonicalSceneBlocks || []}
+                authorLabel="Your Main Paper (Current)"
+                sceneHeading={activeSceneSummary?.heading || selectedTake.sceneHeading}
+              />
+              <ScreenplayPaperScene
+                compact
+                blocks={selectedTake.blocksJson}
+                authorLabel={`${authorName}'s Paper (Proposed)`}
+                sceneHeading={activeSceneSummary?.heading || selectedTake.sceneHeading}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="no-print fixed inset-0 z-[60] bg-light-on-surface/25 dark:bg-black/50 backdrop-blur-[2px] flex justify-end animate-fadeIn"
@@ -401,7 +538,9 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">Scene Revisions (Takes)</h2>
+              <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                {isOwner ? 'Co-Writer Changes' : 'Scene Revisions (Takes)'}
+              </h2>
               {connectionState === 'connected' && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-success-container/70 dark:bg-emerald-500/15 text-success dark:text-emerald-300 font-mono text-[10px] shrink-0">
                   <Wifi className="w-2.5 h-2.5" />
@@ -622,82 +761,6 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
               </button>
             </div>
           </div>
-        ) : selectedTake ? (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setSelectedTake(null)}
-                className="text-xs text-light-primary dark:text-dark-primary hover:underline"
-              >
-                ← Back to Takes
-              </button>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant uppercase">
-                {selectedTake.status}
-              </span>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">{selectedTake.label}</h3>
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                By {selectedTake.author?.displayName || selectedTake.authorDisplayName || 'Collaborator'} • Base v{selectedTake.baseSceneVersion}
-              </p>
-            </div>
-
-            {selectedTake.isStale && (
-              <div className="px-3 py-2 rounded-lg bg-warning-container/70 dark:bg-amber-500/10 border border-warning/30 dark:border-amber-500/30 text-xs text-warning dark:text-amber-300 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Canonical scene changed (now v{selectedTake.currentSceneVersion}). Review carefully before promoting.</span>
-              </div>
-            )}
-
-            {/* Side-by-side comparison */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-3 space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1">
-                  <Columns className="w-3 h-3" /> Current Main Script
-                </div>
-                {(selectedTake.canonicalSceneBlocks || []).map((b) => (
-                  <div key={b.id} className="text-xs font-mono text-light-on-surface dark:text-dark-on-surface">
-                    <span className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant mr-1.5">[{b.type}]</span>
-                    {b.text}
-                  </div>
-                ))}
-              </div>
-              <div className="bg-light-surface-container-low dark:bg-dark-surface-container border border-light-primary/40 dark:border-dark-primary/40 rounded-lg p-3 space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase text-light-primary dark:text-dark-primary">Proposed Take</div>
-                {selectedTake.blocksJson.map((b) => (
-                  <div key={b.id} className="text-xs font-mono text-light-on-surface dark:text-dark-on-surface">
-                    <span className="text-[10px] text-light-primary/80 dark:text-dark-primary/80 mr-1.5">[{b.type}]</span>
-                    {b.text}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {isOwner && selectedTake.status !== 'rejected' && (
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleRejectTake(selectedTake.id)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-light-error-container/70 dark:bg-red-500/10 hover:bg-light-error-container dark:hover:bg-red-500/20 border border-light-error/30 dark:border-red-500/30 text-xs text-light-error dark:text-red-300 disabled:opacity-50"
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handlePromoteTake(selectedTake)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-success hover:bg-success/90 text-white text-xs font-semibold disabled:opacity-50"
-                >
-                  {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  Accept &amp; Use This Version
-                </button>
-              </div>
-            )}
-          </div>
         ) : !activeSceneId ? (
           <div className="text-center py-10 space-y-2">
             <GitBranch className="w-6 h-6 mx-auto text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60" />
@@ -716,7 +779,11 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
             </div>
           ) : takes.length === 0 ? (
             <div className="text-center py-8 space-y-2">
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">No Takes for this scene yet.</p>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {isOwner
+                  ? 'No co-writer changes for this scene yet. When a co-writer submits a scene change from their paper, click it here to read it directly on paper.'
+                  : 'No Takes for this scene yet.'}
+              </p>
               {canCreateTake && activeSceneId && (
                 <button
                   type="button"
@@ -761,32 +828,53 @@ export const SceneRevisionsDrawer: React.FC<SceneRevisionsDrawerProps> = ({
         ) : snapshots.length === 0 ? (
           <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center py-8">No rollback snapshots yet for this scene.</p>
         ) : (
-          snapshots.map((snap) => (
-            <div
-              key={snap.id}
-              className="p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2"
-            >
-              <div>
-                <div className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-                  Scene v{snap.sceneVersion} ({snap.sourceType})
+          snapshots.map((snap) => {
+            const isExpanded = expandedSnapshotId === snap.id;
+            return (
+              <div
+                key={snap.id}
+                className="p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                      Scene v{snap.sceneVersion} ({snap.sourceType})
+                    </div>
+                    <div className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {new Date(snap.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSnapshotId(isExpanded ? null : snap.id)}
+                      className="px-2 py-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                    >
+                      {isExpanded ? 'Hide Paper' : 'View Paper'}
+                    </button>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleRollback(snap)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-secondary-container dark:bg-dark-secondary-container hover:bg-light-primary/20 dark:hover:bg-dark-primary/20 border border-light-primary/30 dark:border-dark-primary/30 text-xs text-light-on-secondary-container dark:text-dark-on-secondary-container disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Rollback Scene
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {new Date(snap.createdAt).toLocaleString()}
-                </div>
+                {isExpanded && (
+                  <ScreenplayPaperScene
+                    compact
+                    blocks={snap.blocksJson}
+                    authorLabel={`Snapshot v${snap.sceneVersion}`}
+                  />
+                )}
               </div>
-              {isOwner && (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleRollback(snap)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-secondary-container dark:bg-dark-secondary-container hover:bg-light-primary/20 dark:hover:bg-dark-primary/20 border border-light-primary/30 dark:border-dark-primary/30 text-xs text-light-on-secondary-container dark:text-dark-on-secondary-container disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Restore
-                </button>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
       </div>
