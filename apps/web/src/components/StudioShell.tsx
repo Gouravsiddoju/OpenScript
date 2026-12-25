@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CollaboratorRole,
+  DEFAULT_SYSTEM_SETTINGS,
   LivePresence,
   PRODUCTION_REVISION_SEQUENCE,
   RevisionDraftInfo,
@@ -11,6 +12,16 @@ import { UserProfileData } from './UserProfileModal';
 import { ShowRevisionMarksToggle } from './ShowRevisionMarksToggle';
 
 export type WorkspaceMode = 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room';
+
+export interface WorkspaceSystemFlags {
+  enable_production_reports?: boolean;
+  enable_fountain_source_view?: boolean;
+  enable_cloud_storage_modal?: boolean;
+  enable_production_revisions?: boolean;
+  enable_beat_board?: boolean;
+  enable_writers_room?: boolean;
+  enable_realtime_collab?: boolean;
+}
 
 interface StudioHeaderProps {
   projectTitle: string;
@@ -27,6 +38,7 @@ interface StudioHeaderProps {
   onSelectPeerProfile?: (peer: LivePresence) => void;
   onOpenShareModal: () => void;
   onOpenRevisionsDrawer?: () => void;
+  hasCollaborators?: boolean;
   onOpenExportModal: () => void;
   onSaveToLocalDisk: () => void;
   onOpenImportModal: () => void;
@@ -58,6 +70,7 @@ interface StudioHeaderProps {
   onOpenShortcutsModal: () => void;
   onEnterFocusMode: () => void;
   onMobileSheetOpenChange?: (isOpen: boolean) => void;
+  systemFlags?: WorkspaceSystemFlags;
 }
 
 const MODE_NAV_ITEMS: Array<{ id: WorkspaceMode; label: string; icon: string }> = [
@@ -83,6 +96,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onSelectPeerProfile,
   onOpenShareModal,
   onOpenRevisionsDrawer,
+  hasCollaborators = true,
   onOpenExportModal,
   onSaveToLocalDisk,
   onOpenImportModal,
@@ -113,7 +127,14 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenShortcutsModal,
   onEnterFocusMode,
   onMobileSheetOpenChange,
+  systemFlags,
 }) => {
+  const enableProductionRevisions =
+    systemFlags?.enable_production_revisions ?? DEFAULT_SYSTEM_SETTINGS.enable_production_revisions;
+  const enableCloudStorageModal =
+    systemFlags?.enable_cloud_storage_modal ?? DEFAULT_SYSTEM_SETTINGS.enable_cloud_storage_modal;
+  const enableRealtimeCollab =
+    systemFlags?.enable_realtime_collab ?? DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab;
   const [isRevisionMenuOpen, setIsRevisionMenuOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -177,6 +198,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           )}
 
           {/* Clickable Draft Color Pill -> Revision Sequence & Title Page Popover */}
+          {enableProductionRevisions && (
           <div className="relative hidden sm:block shrink-0" ref={revisionMenuRef}>
             <button
               type="button"
@@ -256,12 +278,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Right: Collaborators + Share, Export Split Menu, Mobile Tools, User Menu */}
         <div className="flex items-center gap-2 relative shrink-0">
-          {/* Scene Revisions (Takes) Trigger */}
-          {onOpenRevisionsDrawer && (
+          {/* Scene Revisions (Takes) Trigger — only shown when collaborating with other writers */}
+          {onOpenRevisionsDrawer && hasCollaborators && (
             <button
               type="button"
               data-testid="header-takes-button"
@@ -277,7 +300,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           )}
 
           {/* Collaborator Avatars + Share Pill */}
-          {presencePeers.length > 0 ? (
+          {enableRealtimeCollab && (presencePeers.length > 0 ? (
             <div className="hidden sm:inline-flex items-center justify-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
               <div className="flex items-center gap-1" aria-label="Active collaborators">
                 {presencePeers.slice(0, 4).map((peer) => {
@@ -324,7 +347,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               </span>
               <span>Share</span>
             </button>
-          )}
+          ))}
 
           {/* Primary Export Button + Secondary File Dropdown */}
           <div className="relative inline-flex items-center rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" ref={exportMenuRef}>
@@ -393,6 +416,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     .fdx
                   </span>
                 </button>
+                {enableCloudStorageModal && (
                 <button
                   type="button"
                   onClick={() => {
@@ -408,6 +432,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {isSaved && syncStatus === 'synced' ? 'Synced' : 'Backup'}
                   </span>
                 </button>
+                )}
               </div>
             )}
           </div>
@@ -536,6 +561,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             </div>
 
             {/* Draft Revision Color Selector */}
+            {enableProductionRevisions && (
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Draft Revision Color
@@ -554,8 +580,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 ))}
               </select>
             </label>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
+              {enableRealtimeCollab && (
               <button
                 type="button"
                 onClick={() => {
@@ -566,6 +594,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Share &amp; Team
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -576,7 +605,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Title Page &amp; Watermark
               </button>
-              {onOpenRevisionsDrawer && (
+              {onOpenRevisionsDrawer && hasCollaborators && (
                 <button
                   type="button"
                   data-testid="mobile-takes-button"
@@ -615,6 +644,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Save Disk
               </button>
+              {enableCloudStorageModal && (
               <button
                 type="button"
                 onClick={() => {
@@ -625,6 +655,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Backups
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -666,6 +697,7 @@ interface LeftIconRailProps {
   onOpenTour: () => void;
   theme: StudioTheme;
   onToggleTheme: () => void;
+  systemFlags?: WorkspaceSystemFlags;
 }
 
 export const LeftIconRail: React.FC<LeftIconRailProps> = ({
@@ -691,7 +723,23 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
   onOpenTour,
   theme,
   onToggleTheme,
+  systemFlags,
 }) => {
+  const enableBeatBoard = systemFlags?.enable_beat_board ?? DEFAULT_SYSTEM_SETTINGS.enable_beat_board;
+  const enableWritersRoom = systemFlags?.enable_writers_room ?? DEFAULT_SYSTEM_SETTINGS.enable_writers_room;
+  const enableProductionReports =
+    systemFlags?.enable_production_reports ?? DEFAULT_SYSTEM_SETTINGS.enable_production_reports;
+  const enableFountainSourceView =
+    systemFlags?.enable_fountain_source_view ?? DEFAULT_SYSTEM_SETTINGS.enable_fountain_source_view;
+  const enableProductionRevisions =
+    systemFlags?.enable_production_revisions ?? DEFAULT_SYSTEM_SETTINGS.enable_production_revisions;
+  const visibleModeItems = MODE_NAV_ITEMS.filter((item) => {
+    if (item.id === 'beats') return enableBeatBoard;
+    if (item.id === 'writers-room') return enableWritersRoom;
+    if (item.id === 'reports') return enableProductionReports;
+    if (item.id === 'fountain') return enableFountainSourceView;
+    return true;
+  });
   const [isStudioControlsOpen, setIsStudioControlsOpen] = useState(false);
   const studioPopoverRef = useRef<HTMLDivElement>(null);
 
@@ -729,7 +777,7 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
 
         <span className="w-4 sm:w-6 h-px bg-light-outline-variant dark:bg-dark-outline-variant my-0.5 sm:my-1" aria-hidden="true" />
 
-        {MODE_NAV_ITEMS.map((item) => {
+        {visibleModeItems.map((item) => {
           const isActive = activeMode === item.id;
           return (
             <button
@@ -836,6 +884,8 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
               )}
             </div>
 
+            {enableProductionRevisions && (
+            <>
             <button
               type="button"
               onClick={onToggleScriptLocked}
@@ -879,6 +929,8 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
               visible={showRevisionMarks}
               onChange={onToggleShowRevisionMarks}
             />
+            </>
+            )}
 
             <button
               type="button"
