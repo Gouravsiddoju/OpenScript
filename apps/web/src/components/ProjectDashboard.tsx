@@ -190,7 +190,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     const title = newTitle.trim() || 'Untitled Screenplay';
     const author = newAuthor.trim() || currentUser.displayName || 'Screenwriter';
     const created = createProject(title, author, selectedTemplate, selectedStructure);
-    refreshProjects();
+    setProjects((prev) => [...prev.filter((p) => p.id !== created.id), created]);
     setIsNewProjectModalOpen(false);
     setNewTitle('');
     setSelectedTemplate('feature');
@@ -222,7 +222,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     e.stopPropagation();
     if (confirm(`Are you sure you want to delete "${title}"? This cannot be undone.`)) {
       deleteProject(id);
-      refreshProjects();
+      setProjects((prev) => prev.filter((p) => p.id !== id));
 
       const token = localStorage.getItem('openscript_auth_token');
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
