@@ -115,7 +115,7 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const [bannerDraft, setBannerDraft] = useState<MaintenanceBanner>(
     (initialSettings ?? DEFAULT_SYSTEM_SETTINGS).maintenance_banner
   );
-  const [emailHealth, setEmailHealth] = useState<{ resendConfigured: boolean; smtpConfigured: boolean; sender: string } | null>(null);
+  const [emailHealth, setEmailHealth] = useState<{ resendConfigured: boolean; brevoConfigured: boolean; smtpConfigured: boolean; sender: string } | null>(null);
   const [emailLogs, setEmailLogs] = useState<AdminEmailLog[]>([]);
   const [rateLimits, setRateLimits] = useState<AdminRateLimitEntry[]>([]);
   const [testEmailTo, setTestEmailTo] = useState('');
@@ -136,6 +136,7 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
     status: 'pending' | 'approved' | 'declined';
     createdAt: string;
   }>>([]);
+  const [betaLoadError, setBetaLoadError] = useState<string | null>(null);
   const [confirmDeployProd, setConfirmDeployProd] = useState(false);
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
@@ -146,15 +147,27 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const canToggleFlags = actorRole === 'admin' || actorRole === 'super_admin';
   const isSuperAdmin = actorRole === 'super_admin';
 
+  const loadBetaRequests = useCallback(async () => {
+    try {
+      const res = await adminFetch('/api/v1/admin/beta-requests', authToken, targetEnv);
+      if (!res.ok) throw new Error('Could not load early access requests.');
+      const data = await res.json();
+      setBetaRequests(Array.isArray(data.requests) ? data.requests : []);
+      setBetaLoadError(null);
+    } catch {
+      setBetaLoadError('Could not load early access requests. Please refresh.');
+    }
+  }, [authToken, targetEnv]);
+
   const loadOpsState = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [settingsRes, emailsRes, rlRes, releaseRes, betaRes] = await Promise.all([
+      await loadBetaRequests();
+      const [settingsRes, emailsRes, rlRes, releaseRes] = await Promise.all([
         adminFetch('/api/v1/admin/settings', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/emails?limit=50', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/rate-limits', authToken, targetEnv),
         adminFetch('/api/v1/admin/ops/release-status', authToken, targetEnv),
-        adminFetch('/api/v1/admin/beta-requests', authToken, targetEnv),
       ]);
 
       if (settingsRes.ok) {
@@ -184,16 +197,10 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
       } else {
         setReleaseStatus(null);
       }
-      if (betaRes.ok) {
-        const bData = await betaRes.json();
-        setBetaRequests(Array.isArray(bData.requests) ? bData.requests : []);
-      } else {
-        setBetaRequests([]);
-      }
     } finally {
       setIsLoading(false);
     }
-  }, [authToken, targetEnv]);
+  }, [authToken, targetEnv, loadBetaRequests]);
 
   useEffect(() => {
     if (initialSettings) return;
@@ -418,8 +425,8 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
               },
               {
                 key: 'coming_soon_mode' as const,
-                label: 'Coming Soon / Early Access Gate',
-                desc: 'Shows "OpenScript is Coming Soon" and restricts Studio login to approved emails + admins.',
+                label: 'Early Access Waitlist',
+                desc: 'New visitors request access. Only approved emails and admins can sign in while enabled.',
                 superAdminOnly: true,
               },
             ].map((flag) => {
@@ -605,7 +612,7 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
           </div>
 
           <p className="text-[12px] text-admin-muted">
-            When <strong>Coming Soon Mode</strong> is enabled on this environment, only these emails (plus platform admins) can sign in or register.
+            When <strong>Early Access Waitlist</strong> is enabled, only these emails (plus platform admins) can sign in or register.
           </p>
 
           <form onSubmit={handleAddEarlyAccessEmail} className="flex gap-2">
@@ -656,6 +663,16 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
             </div>
           )}
 
+          <div className="pt-3 border-t border-admin-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-admin-muted">Early access requests</span>
+              <button type="button" onClick={loadBetaRequests} className="text-[12px] text-admin-ink underline">Refresh</button>
+            </div>
+            {betaLoadError && <p role="alert" className="text-[12px] text-admin-danger">{betaLoadError}</p>}
+            {!betaLoadError && betaRequests.filter((r) => r.status === 'pending').length === 0 && (
+              <p className="text-[12px] text-admin-muted">No pending access requests.</p>
+            )}
+          </div>
           {betaRequests.filter((r) => r.status === 'pending').length > 0 && (
             <div className="pt-3 border-t border-admin-border space-y-2">
               <div className="flex items-center justify-between">
@@ -715,7 +732,10 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
                                   body: JSON.stringify({ decision: 'approved' }),
                                 });
                                 if (res.ok) {
-                                  setFeedback({ kind: 'ok', text: `Approved ${req.email} for Early Access!` });
+                                  const data = await res.json();
+                                  setFeedback(data.notification?.sent
+                                    ? { kind: 'ok', text: `Approved ${req.email} and sent the setup email.` }
+                                    : { kind: 'err', text: `Approved ${req.email}, but the email could not be sent. Use Resend email below.` });
                                   await loadOpsState();
                                 }
                               } finally {
@@ -733,6 +753,24 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
               </div>
             </div>
           )}
+          {betaRequests.filter((r) => r.status === 'approved').map((req) => (
+            <div key={req.id} className="flex items-center justify-between gap-2 text-[12px] text-admin-muted">
+              <span>{req.email} · Approved</span>
+              {canToggleFlags && <button type="button" disabled={busyKey === `notify-${req.id}`} className="underline"
+                onClick={async () => {
+                  setBusyKey(`notify-${req.id}`);
+                  try {
+                    const res = await adminFetch(`/api/v1/admin/beta-requests/${req.id}/notify`, authToken, targetEnv, { method: 'POST' });
+                    const data = await res.json().catch(() => ({}));
+                    setFeedback(res.ok && data.notification?.sent
+                      ? { kind: 'ok', text: `Setup email sent to ${req.email}.` }
+                      : { kind: 'err', text: `Could not send email to ${req.email}. Check email transport settings.` });
+                  } catch {
+                    setFeedback({ kind: 'err', text: 'Could not send the setup email.' });
+                  } finally { setBusyKey(null); }
+                }}>Resend email</button>}
+            </div>
+          ))}
         </article>
 
         <article className="rounded-xl bg-light-surface-container-lowest border border-admin-border p-5 sm:p-6 flex flex-col gap-4">
@@ -935,6 +973,9 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
               >
                 Resend {emailHealth?.resendConfigured ? 'OK' : 'Off'}
               </span>
+              <span className={`px-2 py-0.5 rounded-lg font-mono text-[11px] ${
+                emailHealth?.brevoConfigured ? 'bg-success-container text-success' : 'bg-admin-panel text-admin-muted'
+              }`}>Brevo {emailHealth?.brevoConfigured ? 'OK' : 'Off'}</span>
               <span
                 className={`px-2 py-0.5 rounded-lg font-mono text-[11px] ${
                   emailHealth?.smtpConfigured ? 'bg-success-container text-success' : 'bg-admin-panel text-admin-muted'

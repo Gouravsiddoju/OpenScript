@@ -12,6 +12,7 @@ import {
   passwordResets,
   adminAuditLogs,
   systemSettings,
+  betaAccessRequests,
   emailDeliveryLogs,
   aiUsageLogs,
   sceneRevisions,
@@ -21,7 +22,7 @@ import {
   collaborationAuditLogs,
   sceneLeases,
 } from '@openscript/database';
-import { eq, and, ne, desc, asc, gt, gte, count, inArray } from 'drizzle-orm';
+import { eq, and, ne, desc, asc, gt, gte, count, inArray, sql } from 'drizzle-orm';
 import {
   CanonicalScreenplayDocument,
   ensureSceneIds,
@@ -1359,6 +1360,33 @@ export class ResilientStore {
         )
       `;
       await queryClient`
+        CREATE TABLE IF NOT EXISTS "beta_access_requests" (
+          "id" text PRIMARY KEY,
+          "email" text UNIQUE NOT NULL,
+          "name" text NOT NULL,
+          "note" text NOT NULL DEFAULT '',
+          "status" text NOT NULL DEFAULT 'pending',
+          "created_at" text NOT NULL,
+          "reviewed_at" text,
+          "reviewed_by" text
+        )
+      `;
+      // Preserve requests stored in the original system setting.
+      await queryClient`
+        INSERT INTO beta_access_requests (id, email, name, note, status, created_at, reviewed_at, reviewed_by)
+        SELECT item->>'id', lower(trim(item->>'email')), coalesce(item->>'name', ''),
+          coalesce(item->>'note', ''),
+          CASE WHEN item->>'status' IN ('approved', 'declined') THEN item->>'status' ELSE 'pending' END,
+          coalesce(item->>'createdAt', now()::text), item->>'reviewedAt', item->>'reviewedBy'
+        FROM system_settings s
+        CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(s.value_json) = 'array' THEN s.value_json ELSE '[]'::jsonb END
+        ) AS item
+        WHERE s.key = 'beta_access_requests' AND nullif(item->>'id', '') IS NOT NULL
+          AND nullif(trim(item->>'email'), '') IS NOT NULL
+        ON CONFLICT DO NOTHING
+      `;
+      await queryClient`
         CREATE TABLE IF NOT EXISTS "email_delivery_logs" (
           "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
           "template_type" text NOT NULL,
@@ -2538,6 +2566,20 @@ export class ResilientStore {
     memStore.systemSettings.set(key, valueJson);
   }
 
+  private static async withBetaRequestDatabase<T>(operation: () => Promise<T>): Promise<T | null> {
+    if (isDbActive()) {
+      try {
+        return await operation();
+      } catch (err) {
+        handleDbErr(err);
+        if (process.env.DATABASE_URL || process.env.NODE_ENV === 'production') throw err;
+      }
+    } else if (process.env.DATABASE_URL || process.env.NODE_ENV === 'production') {
+      throw new Error('The waitlist database is unavailable.');
+    }
+    return null;
+  }
+
   static async listBetaAccessRequests(): Promise<Array<{
     id: string;
     name: string;
@@ -2548,14 +2590,19 @@ export class ResilientStore {
     reviewedAt: string | null;
     reviewedBy: string | null;
   }>> {
-    const raw = await this.getRawSettingJson<any[]>('beta_access_requests');
+    const rows = await this.withBetaRequestDatabase(() => db.select().from(betaAccessRequests));
+    const raw = rows ?? memStore.systemSettings.get('beta_access_requests');
     if (!Array.isArray(raw)) return [];
     const statusOrder = { pending: 0, approved: 1, declined: 2 };
     return [...raw].sort((a, b) => {
       const sDiff = (statusOrder[a.status as keyof typeof statusOrder] ?? 9) - (statusOrder[b.status as keyof typeof statusOrder] ?? 9);
       if (sDiff !== 0) return sDiff;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
+    }) as Array<{
+      id: string; name: string; email: string; note: string;
+      status: 'pending' | 'approved' | 'declined'; createdAt: string;
+      reviewedAt: string | null; reviewedBy: string | null;
+    }>;
   }
 
   static async submitBetaAccessRequest(input: {
@@ -2581,6 +2628,24 @@ export class ResilientStore {
         },
       };
     }
+
+    const saved = await this.withBetaRequestDatabase(async () => {
+      const [row] = await db.insert(betaAccessRequests).values({
+        id: crypto.randomUUID(), email: normalizedEmail, name: input.name.trim(),
+        note: (input.note || '').trim(), status: 'pending', createdAt: new Date().toISOString(),
+      }).onConflictDoUpdate({
+        target: betaAccessRequests.email,
+        set: {
+          name: input.name.trim(),
+          ...(input.note !== undefined ? { note: input.note.trim() } : {}),
+          status: sql`case when ${betaAccessRequests.status} = 'approved' then 'approved' else 'pending' end`,
+          reviewedAt: sql`case when ${betaAccessRequests.status} = 'approved' then ${betaAccessRequests.reviewedAt} else null end`,
+          reviewedBy: sql`case when ${betaAccessRequests.status} = 'approved' then ${betaAccessRequests.reviewedBy} else null end`,
+        },
+      }).returning();
+      return row;
+    });
+    if (saved) return { status: saved.status === 'approved' ? 'already_approved' : 'pending', request: saved };
 
     const existing = await this.listBetaAccessRequests();
     const now = new Date().toISOString();
@@ -2608,7 +2673,7 @@ export class ResilientStore {
       existing.unshift(record);
     }
 
-    await this.setRawSettingJson('beta_access_requests', existing, null);
+    memStore.systemSettings.set('beta_access_requests', existing);
     return { status: record.status === 'approved' ? 'already_approved' : 'pending', request: record };
   }
 
@@ -2618,6 +2683,25 @@ export class ResilientStore {
     reviewerUserId?: string | null,
     reviewerEmail?: string | null
   ): Promise<{ request: any; earlyAccessEmails: string[] } | null> {
+    const stored = await this.withBetaRequestDatabase(() => db.transaction(async (tx) => {
+      const [row] = await tx.update(betaAccessRequests).set({
+        status: decision, reviewedAt: new Date().toISOString(),
+        reviewedBy: reviewerEmail || reviewerUserId || null,
+      }).where(eq(betaAccessRequests.id, id)).returning();
+      if (!row) return false;
+      if (decision === 'approved') {
+        await tx.insert(systemSettings).values({ key: 'early_access_emails', valueJson: [row.email] })
+          .onConflictDoUpdate({ target: systemSettings.key, set: {
+            valueJson: sql`case when ${systemSettings.valueJson} @> ${JSON.stringify([row.email])}::jsonb
+              then ${systemSettings.valueJson} else ${systemSettings.valueJson} || ${JSON.stringify([row.email])}::jsonb end`,
+            updatedAt: new Date(),
+          } });
+      }
+      const [setting] = await tx.select().from(systemSettings).where(eq(systemSettings.key, 'early_access_emails'));
+      return { request: row, earlyAccessEmails: Array.isArray(setting?.valueJson) ? setting.valueJson as string[] : [] };
+    }));
+    if (stored === false) return null;
+    if (stored) return stored;
     const existing = await this.listBetaAccessRequests();
     const idx = existing.findIndex((r) => r.id === id);
     if (idx < 0) return null;
@@ -2629,7 +2713,7 @@ export class ResilientStore {
       reviewedAt: now,
       reviewedBy: reviewerEmail || reviewerUserId || null,
     };
-    await this.setRawSettingJson('beta_access_requests', existing, reviewerUserId);
+    memStore.systemSettings.set('beta_access_requests', existing);
 
     const settings = await this.getAllSystemSettings();
     let earlyAccessEmails = [...(settings.early_access_emails || [])];
