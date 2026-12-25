@@ -51,6 +51,7 @@
   :root {
     --studio-desk-bg: #F0EEE7;
     --studio-paper-border: #C3C7CD;
+    --studio-banner-height: 0px;
   }
 
   .dark {

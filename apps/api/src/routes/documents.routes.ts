@@ -1,6 +1,6 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { ResilientStore } from '../services/store.service';
+import { ResilientStore, sanitizeDocumentMetadata, isPlaceholderTitle, cleanAuthorValue } from '../services/store.service';
 import { 
   CanonicalScreenplayDocumentSchema, 
   CanonicalScreenplayDocument,
@@ -27,6 +27,18 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
 
     const { title } = parseResult.data;
     const documentId = crypto.randomUUID();
+    const parentProject = await ResilientStore.getProject(projectId);
+    const owner = parentProject?.ownerId ? await ResilientStore.findUserById(parentProject.ownerId) : null;
+    const resolvedTitle = !isPlaceholderTitle(title)
+      ? title.trim()
+      : !isPlaceholderTitle(parentProject?.name)
+      ? parentProject!.name.trim()
+      : title || 'Untitled Screenplay';
+    const resolvedAuthor =
+      cleanAuthorValue(owner?.displayName) ||
+      cleanAuthorValue(request.user?.displayName) ||
+      cleanAuthorValue(parentProject?.description) ||
+      '';
 
     const initialAst: CanonicalScreenplayDocument = {
       schemaVersion: 2,
@@ -34,9 +46,9 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       projectId,
       revisionNumber: 1,
       metadata: {
-        title,
+        title: resolvedTitle,
         credit: 'written by',
-        authors: ['Writer'],
+        authors: resolvedAuthor ? [resolvedAuthor] : [],
         draftLabel: 'First Draft',
         draftColor: 'White',
         isLocked: false,
@@ -46,7 +58,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       content: [],
     };
 
-    const res = await ResilientStore.saveDocument(documentId, projectId, title, initialAst, 0, request.user?.id);
+    const res = await ResilientStore.saveDocument(documentId, projectId, resolvedTitle, initialAst, 0, request.user?.id);
     return reply.status(201).send({ document: res.doc });
   });
 
@@ -61,7 +73,19 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'Document not found' });
     }
 
-    return { document: doc };
+    const parentProject = doc.projectId && doc.projectId !== '00000000-0000-0000-0000-000000000000'
+      ? await ResilientStore.getProject(doc.projectId)
+      : null;
+    const owner = parentProject?.ownerId ? await ResilientStore.findUserById(parentProject.ownerId) : null;
+    const sanitized = sanitizeDocumentMetadata(doc.contentJson, parentProject?.name || doc.title, owner?.displayName || null);
+
+    return {
+      document: {
+        ...doc,
+        title: sanitized.title,
+        contentJson: sanitized.contentJson,
+      },
+    };
   });
 
   // Patch document with atomic concurrency lock (Protected)
