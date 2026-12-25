@@ -179,6 +179,11 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
     quiet: process.env.NODE_ENV === 'test',
 
     async onAuthenticate(data: onAuthenticatePayload) {
+      const settings = await ResilientStore.getAllSystemSettings();
+      if (!settings.enable_realtime_collab) {
+        throw new Error('Forbidden: Realtime collaboration is currently disabled by studio administrator.');
+      }
+
       const { token, documentName } = data;
       const isSandbox = !documentName || documentName === SANDBOX_DOC_ID;
 
