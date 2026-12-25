@@ -87,7 +87,6 @@ import {
   saveProject,
   removeProjectFromLocalCache,
   createProject,
-  createDefaultStartingProject,
   clearActiveWorkspaceSelection,
   getActiveProjectId,
   setActiveProjectId,
@@ -3280,36 +3279,24 @@ export default function App() {
       setActiveMode('screenplay');
     }
 
-    let defaultSlugline: string;
     let sceneNumberAttr: string;
 
     if (isScriptLocked) {
       const existingSceneNumbers = scenes.map((s) => String(s.id));
       sceneNumberAttr = calculateLockedSceneNumber(existingSceneNumbers, scenes.length);
-      defaultSlugline = `INT. SCENE ${sceneNumberAttr} - DAY`;
     } else {
       sceneNumberAttr = String(scenes.length + 1);
-      defaultSlugline = `INT. SCENE ${sceneNumberAttr} - DAY`;
     }
-    
+
     const newSceneNodes = [
-      { 
-        type: 'sceneHeading', 
-        attrs: { 
+      {
+        type: 'sceneHeading',
+        attrs: {
           sceneNumber: sceneNumberAttr,
           revisionMark: false,
-          revisionColor: null 
+          revisionColor: null,
         },
-        content: [{ type: 'text', text: defaultSlugline }] 
       },
-      { 
-        type: 'action', 
-        attrs: { 
-          revisionMark: false,
-          revisionColor: null 
-        },
-        content: [{ type: 'text', text: 'Action description...' }] 
-      }
     ];
 
     if (editorInstance) {
@@ -3331,7 +3318,12 @@ export default function App() {
         });
 
         if (targetPos !== null) {
-          editorInstance.chain().focus().insertContentAt(targetPos, newSceneNodes).run();
+          editorInstance
+            .chain()
+            .focus()
+            .insertContentAt(targetPos, newSceneNodes)
+            .setTextSelection(targetPos + 1)
+            .run();
           handleEditorUpdate(editorInstance.getHTML());
           setTimeout(() => {
             scrollToScene(targetInsertIndex + 1);
@@ -3343,7 +3335,7 @@ export default function App() {
       editorInstance.chain().focus('end').insertContent(newSceneNodes).run();
       handleEditorUpdate(editorInstance.getHTML());
     } else {
-      const addedHtml = `<div class="script-scene-heading" data-scene-number="${sceneNumberAttr}">${defaultSlugline}</div><div class="script-action">Action description...</div>`;
+      const addedHtml = `<div class="script-scene-heading" data-scene-number="${sceneNumberAttr}"></div>`;
       setScriptHtml((prev) => prev + addedHtml);
     }
     
@@ -3378,18 +3370,7 @@ export default function App() {
         }
 
         if (scenes.length <= 1) {
-          const defaultSlugline = 'INT. SCENE 1 - DAY';
-          editorInstance.chain().focus().setContent([
-            {
-              type: 'sceneHeading',
-              attrs: { sceneNumber: '1' },
-              content: [{ type: 'text', text: defaultSlugline }],
-            },
-            {
-              type: 'action',
-              content: [{ type: 'text', text: 'Action description begins here.' }],
-            },
-          ]).run();
+          editorInstance.chain().focus().setContent('').run();
         } else {
           editorInstance.view.dispatch(editorInstance.state.tr.delete(targetStart, targetEnd));
         }
@@ -3403,10 +3384,10 @@ export default function App() {
     const remainingScenes = scenes.filter((_, idx) => idx !== sceneIndex);
     const newHtml = remainingScenes.length > 0
       ? remainingScenes.map((s) => s.sceneHtml || fountainToHtml(s.fountainText)).join('')
-      : fountainToHtml('INT. SCENE 1 - DAY\n\nAction description begins here.');
+      : '';
     const newFountain = remainingScenes.length > 0
       ? remainingScenes.map((s) => s.fountainText).join('\n\n')
-      : 'INT. SCENE 1 - DAY\n\nAction description begins here.';
+      : '';
     setScriptHtml(newHtml);
     setFountainText(newFountain);
     setIsSaved(false);
