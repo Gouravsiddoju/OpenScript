@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { canApplyRestContentToEditor, seedCollaborativeYdocIfEmpty } from '../collabHydration';
+import { canApplyRestContentToEditor, resolveCollabWsUrl, seedCollaborativeYdocIfEmpty } from '../collabHydration';
 
 describe('collaborative hydration safety', () => {
   it('does not seed a Y.Doc until Hocuspocus confirms sync', () => {
@@ -62,5 +62,16 @@ describe('collaborative hydration safety', () => {
     expect(canApplyRestContentToEditor({ hasEditor: true, ydoc: null, collabProvider: null, hasAuthToken: true })).toBe(false);
     expect(canApplyRestContentToEditor({ hasEditor: true, ydoc: {}, collabProvider: {}, hasAuthToken: false })).toBe(false);
     expect(canApplyRestContentToEditor({ hasEditor: true, ydoc: null, collabProvider: null, hasAuthToken: false })).toBe(true);
+  });
+
+  it('routes Cloudflare Pages hosts directly to Render collaboration WebSocket endpoints', () => {
+    expect(resolveCollabWsUrl({ hostname: 'openscript.ssnpictures.in', host: 'openscript.ssnpictures.in', protocol: 'https:' }))
+      .toBe('wss://openscript-api.onrender.com/api/collaboration');
+    expect(resolveCollabWsUrl({ hostname: 'dev-openscript.ssnpictures.in', host: 'dev-openscript.ssnpictures.in', protocol: 'https:' }))
+      .toBe('wss://openscript-api-dev.onrender.com/api/collaboration');
+    expect(resolveCollabWsUrl({ hostname: 'localhost', host: 'localhost:5173', protocol: 'http:' }))
+      .toBe('ws://localhost:3000/api/collaboration');
+    expect(resolveCollabWsUrl({ hostname: 'openscript.ssnpictures.in', host: 'openscript.ssnpictures.in', protocol: 'https:', envWsUrl: 'wss://custom.example/ws' }))
+      .toBe('wss://custom.example/ws');
   });
 });

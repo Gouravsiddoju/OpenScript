@@ -45,7 +45,7 @@ import { WritersRoom, WritersRoomTabId } from './components/writersRoom/WritersR
 import { normalizeWritersRoomData } from './utils/writersRoomSync';
 import { shouldToggleFocusModeOnDoubleClick, shouldExitFocusModeOnEscape } from './utils/focusMode';
 import { useDismissibleMenu } from './hooks/useDismissibleMenu';
-import { canApplyRestContentToEditor } from './utils/collabHydration';
+import { canApplyRestContentToEditor, resolveCollabWsUrl } from './utils/collabHydration';
 import { resolveProjectRevision } from './utils/projectOpenRevision';
 import { readRevisionMarksVisibility, writeRevisionMarksVisibility } from './utils/revisionMarksVisibility';
 import { TitlePageModal, TitlePageMetadata } from './components/TitlePageModal';
@@ -1783,13 +1783,12 @@ export default function App() {
     ydocRef.current = doc;
     setYdoc(doc);
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const defaultWsUrl = isLocalhost
-      ? `ws://${window.location.hostname}:3000/api/collaboration`
-      : `${protocol}//${window.location.host}/api/collaboration`;
-
-    const wsUrl = (import.meta as any).env?.VITE_COLLAB_WS_URL || defaultWsUrl;
+    const wsUrl = resolveCollabWsUrl({
+      hostname: window.location.hostname,
+      host: window.location.host,
+      protocol: window.location.protocol,
+      envWsUrl: (import.meta as any).env?.VITE_COLLAB_WS_URL,
+    });
 
     console.log(`[OpenScript Collab] Initializing WebSocket provider for doc ${documentId} at ${wsUrl}`);
 
