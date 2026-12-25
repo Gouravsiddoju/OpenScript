@@ -34,6 +34,7 @@ interface StudioHeaderProps {
   onBackToProjects: () => void;
   presencePeers: LivePresence[];
   currentUserRole: CollaboratorRole;
+  isProjectRoleVerified?: boolean;
   currentUser?: UserProfileData | null;
   onSelectPeerProfile?: (peer: LivePresence) => void;
   onOpenShareModal: () => void;
@@ -92,6 +93,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onBackToProjects,
   presencePeers,
   currentUserRole,
+  isProjectRoleVerified = true,
   currentUser,
   onSelectPeerProfile,
   onOpenShareModal,
@@ -467,7 +469,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 {userInitials}
               </span>
               <span className="hidden md:inline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                {currentUser?.role || currentUserRole}
+                {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
               </span>
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 16 }} aria-hidden="true">
                 expand_more
@@ -484,7 +486,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {currentUser?.displayName || 'Screenwriter'}
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                    {currentUser?.role || currentUserRole} · Studio Pro
+                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'} · Studio Pro
                   </p>
                 </div>
 
