@@ -378,6 +378,7 @@ export default function App() {
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
   const [isToolbarVisible, setIsToolbarVisible] = useState(true);
   const [isTourOpen, setIsTourOpen] = useState(false);
+  const [earlyAccessWelcomeName, setEarlyAccessWelcomeName] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollTopRef = useRef(0);
   const revisionMenuRef = useRef<HTMLDivElement>(null);
@@ -469,7 +470,9 @@ export default function App() {
   // User Profile & Authentication state
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>(() =>
+    new URLSearchParams(window.location.search).get('access') === 'request' ? 'beta-request' : 'login'
+  );
   const [authResetToken, setAuthResetToken] = useState<string | null>(null);
   const [adminSetupToken, setAdminSetupToken] = useState<string | null>(null);
   const [selectedPeerProfile, setSelectedPeerProfile] = useState<UserProfileData | null>(null);
@@ -2029,6 +2032,15 @@ export default function App() {
   };
 
   const handleAuthSuccess = (user: UserProfileData, token: string, isNewUser?: boolean) => {
+    if (user.earlyAccessWelcome && user.id) {
+      const welcomeKey = `openscript_early_access_welcomed_${user.id}`;
+      try {
+        if (!localStorage.getItem(welcomeKey)) {
+          setEarlyAccessWelcomeName(user.displayName || 'writer');
+          localStorage.setItem(welcomeKey, 'true');
+        }
+      } catch {}
+    }
     const prevUserId = localStorage.getItem('openscript_session_user_id') || currentUser?.id;
     const isSwitchingAccount = Boolean(prevUserId && prevUserId !== 'default-owner' && user.id && prevUserId !== user.id);
 
@@ -4459,6 +4471,13 @@ export default function App() {
         </main>
       </div>
 
+      {earlyAccessWelcomeName && (
+        <aside role="status" className="no-print fixed top-5 right-5 z-50 w-80 max-w-[calc(100vw-2.5rem)] rounded-xl border border-[#B45309]/30 bg-[#FAF8F3] p-5 text-[#1B2A3D] shadow-xl">
+          <h2 className="font-semibold">Welcome to OpenScript, {earlyAccessWelcomeName}!</h2>
+          <p className="mt-2 text-sm">Your early access has been approved. Your writing studio is ready to explore.</p>
+          <button type="button" className="mt-4 rounded-lg bg-[#1B2A3D] px-4 py-2 text-sm text-white" onClick={() => setEarlyAccessWelcomeName(null)}>Get started</button>
+        </aside>
+      )}
       {/* Local Disk Save Notification Toast */}
       {localSaveNotification && (
         <aside

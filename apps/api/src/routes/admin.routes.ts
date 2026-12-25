@@ -29,6 +29,23 @@ import {
 import { getCollabTelemetry } from '../collab/server';
 import { getPresenceTelemetry } from './collaboration.routes';
 
+async function notifyApprovedBetaRequest(entry: { email: string; name: string }) {
+  try {
+    let user = await ResilientStore.findUserByEmail(entry.email);
+    if (!user) {
+      const passwordHash = await AuthService.hashPassword(AuthService.generateSessionToken());
+      user = await ResilientStore.createUser(entry.email, passwordHash, entry.name);
+    }
+    const token = AuthService.generateSessionToken();
+    await ResilientStore.createPasswordReset(user.id, AuthService.hashToken(token), new Date(Date.now() + 60 * 60 * 1000));
+    const result = await EmailService.sendBetaApprovalEmail(entry.email, token, entry.name);
+    return { sent: result.sent };
+  } catch (err) {
+    console.error('[BetaAccess] Approval notification failed', err);
+    return { sent: false };
+  }
+}
+
 const AuditLogsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
@@ -1422,6 +1439,18 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       ipAddress: request.ip,
     });
 
-    return updated;
+    const notification = parsed.data.decision === 'approved'
+      ? await notifyApprovedBetaRequest(updated.request)
+      : undefined;
+    return { ...updated, notification };
+  });
+
+  server.post<{ Params: { id: string } }>('/api/v1/admin/beta-requests/:id/notify', {
+    preHandler: [requireAdmin(['super_admin', 'admin'])],
+  }, async (request, reply) => {
+    const entry = (await ResilientStore.listBetaAccessRequests()).find((r) => r.id === request.params.id);
+    if (!entry || entry.status !== 'approved') return reply.status(404).send({ error: 'Approved request not found' });
+    const notification = await notifyApprovedBetaRequest(entry);
+    return { notification };
   });
 };

@@ -84,6 +84,7 @@ function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
     email: resolvedEmail,
     displayName,
     role,
+    earlyAccessWelcome: Boolean(user?.earlyAccessWelcome),
     studio: user?.studio || `${displayName}'s Studio`,
     color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
   };
@@ -201,6 +202,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (errData.code === 'COMING_SOON_EARLY_ACCESS') {
+          setMode('beta-request');
+          throw new Error('This Google account does not have early access yet. Submit a request below for review.');
+        }
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
@@ -233,6 +238,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (errData.code === 'COMING_SOON_EARLY_ACCESS') {
+          setMode('beta-request');
+          throw new Error('This Google account does not have early access yet. Submit a request below for review.');
+        }
         throw new Error(errData.error || 'Failed to authenticate with Google');
       }
 
@@ -518,7 +527,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       : mode === 'register'
       ? 'Create your studio'
       : mode === 'beta-request'
-      ? 'OpenScript Closed Beta'
+      ? 'Request Early Access'
       : mode === 'forgot-password'
       ? 'Reset your password'
       : 'Set a new password';
@@ -863,7 +872,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {mode === 'beta-request' && (
               <>
                 <p className="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Private Early Access — request beta access below or sign in with Google if your email is already approved.
+                  Request access to OpenScript Studio. Enter your details for review, or continue with Google if you already have access.
                 </p>
 
                 <label className="flex flex-col gap-1.5 w-full">
