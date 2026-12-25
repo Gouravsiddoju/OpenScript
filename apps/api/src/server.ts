@@ -23,6 +23,7 @@ import { sceneLeaseRoutes } from './routes/scene-leases.routes';
 import { patRoutes } from './routes/pat.routes';
 import { mcpRoutes } from './routes/mcp.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
+import { getCachedSchemaHealth } from './services/schemaGuard.service';
 import { getValidatedCorsOrigins } from './utils/cors';
 
 const API_CSP: ContentSecurityPolicyOptions = {
@@ -219,6 +220,15 @@ export function buildServer() {
               },
               required: ['status'],
             },
+            databaseSchema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                status: { type: 'string', enum: ['ok', 'drift', 'offline'] },
+                missingCount: { type: 'integer' },
+              },
+              required: ['status', 'missingCount'],
+            },
             timestamp: { type: 'string' },
           },
         },
@@ -226,10 +236,12 @@ export function buildServer() {
     },
   }, async () => {
     const storageStatus = CloudStorageService.getStatus();
+    const databaseSchema = getCachedSchemaHealth();
     return {
       status: 'ok',
       service: 'openscript-api',
       storage: { status: storageStatus.configured ? 'connected' : 'local' },
+      databaseSchema,
       timestamp: new Date().toISOString(),
     };
   });

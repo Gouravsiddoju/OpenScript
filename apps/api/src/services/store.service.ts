@@ -25,55 +25,13 @@ import {
 import { eq, and, ne, desc, asc, gt, gte, count, inArray, sql } from 'drizzle-orm';
 import { calculateDocumentMetrics } from './documentMetrics';
 
-export function isPlaceholderTitle(title?: string | null): boolean {
-  const t = (title || '').trim().toLowerCase();
-  return !t || t === 'untitled screenplay' || t === 'untitled' || t === 'screenplay project';
-}
+import {
+  isPlaceholderTitle,
+  cleanAuthorValue,
+  sanitizeDocumentMetadata,
+} from '@openscript/screenplay-schema';
 
-export function cleanAuthorValue(raw?: string | null): string {
-  let s = (raw || '').trim();
-  if (!s) return '';
-  let prev = '';
-  while (s !== prev) {
-    prev = s;
-    s = s.replace(/^(screenplay\s+by|written\s+by|by)\s+/i, '').trim();
-  }
-  s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
-  if (
-    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project|unknown author|scrivener import|screenplay import|author name)/i.test(s)
-  ) {
-    return '';
-  }
-  return s;
-}
-
-export function sanitizeDocumentMetadata(
-  contentJson: any,
-  projectName?: string | null,
-  ownerDisplayName?: string | null
-): { title: string; contentJson: any } {
-  const meta = contentJson?.metadata && typeof contentJson.metadata === 'object' ? { ...contentJson.metadata } : {};
-  const rawTitle = typeof meta.title === 'string' ? meta.title.trim() : '';
-  const resolvedTitle = !isPlaceholderTitle(rawTitle)
-    ? rawTitle
-    : !isPlaceholderTitle(projectName)
-    ? projectName!.trim()
-    : rawTitle || projectName || 'Untitled Screenplay';
-  meta.title = resolvedTitle;
-
-  if (Array.isArray(meta.authors)) {
-    const cleanedAuthors = meta.authors.map((a: unknown) => cleanAuthorValue(typeof a === 'string' ? a : '')).filter(Boolean);
-    meta.authors = cleanedAuthors.length > 0 ? cleanedAuthors : ownerDisplayName ? [ownerDisplayName] : [];
-  } else if (typeof meta.author === 'string') {
-    const cleaned = cleanAuthorValue(meta.author);
-    meta.author = cleaned || ownerDisplayName || '';
-  }
-
-  return {
-    title: resolvedTitle,
-    contentJson: contentJson && typeof contentJson === 'object' ? { ...contentJson, metadata: meta } : contentJson,
-  };
-}
+export { isPlaceholderTitle, cleanAuthorValue, sanitizeDocumentMetadata };
 import {
   CanonicalScreenplayDocument,
   ensureSceneIds,
@@ -1612,6 +1570,7 @@ export class ResilientStore {
           "created_at" timestamp DEFAULT now() NOT NULL
         )
       `;
+      await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "yjs_state" text`;
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "canonical_version" integer DEFAULT 1 NOT NULL`;
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode" text DEFAULT 'revisions' NOT NULL`;
       await queryClient`ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "collab_mode_version" integer DEFAULT 1 NOT NULL`;
@@ -1717,6 +1676,22 @@ export class ResilientStore {
         )
       `;
       await queryClient`CREATE UNIQUE INDEX IF NOT EXISTS "scene_lease_doc_scene_unique_idx" ON "scene_leases" ("document_id", "scene_id")`;
+      await queryClient`
+        CREATE TABLE IF NOT EXISTS "user_personal_access_tokens" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "user_id" uuid REFERENCES "users"("id") ON DELETE CASCADE NOT NULL,
+          "name" text NOT NULL,
+          "token_prefix" text NOT NULL,
+          "token_hash" text UNIQUE NOT NULL,
+          "scopes" jsonb NOT NULL,
+          "allowed_project_ids" jsonb,
+          "expires_at" timestamp,
+          "last_used_at" timestamp,
+          "revoked_at" timestamp,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        )
+      `;
+      await queryClient`CREATE INDEX IF NOT EXISTS "pat_user_created_idx" ON "user_personal_access_tokens" ("user_id", "created_at")`;
       console.log('[Database] PostgreSQL connected and admin/platform schema verified.');
     } catch (err: any) {
       handleDbErr(err);

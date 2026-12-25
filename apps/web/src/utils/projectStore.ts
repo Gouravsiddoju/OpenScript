@@ -4,7 +4,12 @@ import {
   StructureTemplateType,
   createDefaultWritersRoomData,
   normalizeRevisionColor,
+  isPlaceholderTitle,
+  resolveCanonicalTitle,
+  normalizeAuthorName,
 } from '@openscript/screenplay-schema';
+
+export { isPlaceholderTitle, resolveCanonicalTitle, normalizeAuthorName };
 
 export type ScreenplayProjectTemplate = 'blank' | 'feature' | 'tv_drama' | 'sitcom' | 'short';
 export interface ProjectCardCollaborator {
@@ -53,47 +58,6 @@ export interface AuthenticatedServerProject {
   cardCollaborators?: ProjectCardCollaborator[];
   draftLabel?: string | null;
   draftColor?: string | null;
-}
-
-export function isPlaceholderTitle(title?: string | null): boolean {
-  const normalized = (title || '').trim().toLowerCase();
-  return (
-    !normalized ||
-    normalized === 'untitled screenplay' ||
-    normalized === 'untitled' ||
-    normalized === 'screenplay project'
-  );
-}
-
-export function resolveCanonicalTitle(
-  primary?: string | null,
-  fallback?: string | null,
-  defaultTitle: string = 'Untitled Screenplay'
-): string {
-  const p = (primary || '').trim();
-  if (!isPlaceholderTitle(p)) return p;
-  const f = (fallback || '').trim();
-  if (!isPlaceholderTitle(f)) return f;
-  return p || f || defaultTitle;
-}
-
-export function normalizeAuthorName(raw?: string | null): string {
-  let s = (raw || '').trim();
-  if (!s) return '';
-  let prev = '';
-  while (s !== prev) {
-    prev = s;
-    s = s.replace(/^(screenplay\s+by|written\s+by|by)\s+/i, '').trim();
-  }
-  s = s.replace(/\s*\((feature|tv|short|blank|pilot)\)\s*$/i, '').trim();
-  if (
-    /^(imported screenplay|synchronized screenplay project|collaborative screenplay|default studio project|screenplay project|unknown author|scrivener import|screenplay import|author name)/i.test(
-      s
-    )
-  ) {
-    return '';
-  }
-  return s;
 }
 
 export function getDeletedProjectIds(): string[] {
