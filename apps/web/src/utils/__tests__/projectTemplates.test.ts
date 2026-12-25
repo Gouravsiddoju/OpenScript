@@ -27,29 +27,29 @@ describe('Screenplay Project Templates & Store', () => {
   it('creates clean blank content for each project template type without hardcoded sample scripts', () => {
     const blank = createProject('My Blank Project', 'Writer A', 'blank');
     expect(blank.title).toBe('My Blank Project');
-    expect(blank.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
-    expect(blank.fountainText).toBe('INT. ');
+    expect(blank.scriptHtml).toBe('');
+    expect(blank.fountainText).toBe('');
 
     const feature = createProject('Cyber Heist', 'Writer B', 'feature');
     expect(feature.title).toBe('Cyber Heist');
     expect(feature.draftLabel).toContain('Feature Spec');
-    expect(feature.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(feature.scriptHtml).toBe('');
     expect(feature.scriptHtml).not.toContain('LOS ANGELES SKYLINE');
     expect(feature.scriptHtml).not.toContain('MAYA CHEN');
 
     const tvDrama = createProject('Neon Precinct', 'Writer C', 'tv_drama');
     expect(tvDrama.draftLabel).toContain('Pilot Episode');
-    expect(tvDrama.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(tvDrama.scriptHtml).toBe('');
     expect(tvDrama.scriptHtml).not.toContain('DETECTIVE REYES');
 
     const sitcom = createProject('Roommates', 'Writer D', 'sitcom');
     expect(sitcom.draftLabel).toContain('Production Draft');
-    expect(sitcom.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(sitcom.scriptHtml).toBe('');
     expect(sitcom.scriptHtml).not.toContain('COZY APARTMENT');
 
     const shortProj = createProject('The Lighthouse', 'Writer E', 'short');
     expect(shortProj.draftLabel).toContain('Festival Submission');
-    expect(shortProj.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(shortProj.scriptHtml).toBe('');
     expect(shortProj.scriptHtml).not.toContain('LONELY HIGHWAY');
 
     // Verify all created projects persist in projectStore with unique UUIDs
@@ -68,7 +68,7 @@ describe('Screenplay Project Templates & Store', () => {
 
     expect(fetched).not.toBeNull();
     expect(fetched?.title).toBe('Midnight Station');
-    expect(fetched?.scriptHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(fetched?.scriptHtml).toBe('');
     expect(fetched?.scriptHtml).not.toContain('EXT. LONELY HIGHWAY - TWILIGHT');
     expect(fetched?.scriptHtml).not.toContain('THE LAST DOWNLOAD');
   });

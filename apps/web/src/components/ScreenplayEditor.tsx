@@ -108,7 +108,7 @@ interface ScreenplayEditorProps {
   onShowHeader?: () => void;
 }
 
-const DEFAULT_SCRIPT_HTML = '<div class="script-scene-heading">INT. </div>';
+const DEFAULT_SCRIPT_HTML = '';
 
 const STANDARD_TRANSITIONS = [
   'CUT TO:',

@@ -134,7 +134,7 @@ import {
   DEFAULT_SYSTEM_SETTINGS,
 } from '@openscript/screenplay-schema';
 
-const INITIAL_SCRIPT_HTML = '<div class="script-scene-heading">INT. </div>';
+const INITIAL_SCRIPT_HTML = '';
 
 function computeEighths(lineCount: number): string {
   const eighths = Math.max(1, Math.round((lineCount / 54) * 8));
@@ -2411,7 +2411,7 @@ export default function App() {
         return saved;
       }
     }
-    return 'INT. ';
+    return '';
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);

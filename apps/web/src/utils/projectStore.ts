@@ -639,8 +639,8 @@ export function createProject(
   storyStructure: StructureTemplateType = 'blank'
 ): ScreenplayProject {
   const id = crypto.randomUUID();
-  let scriptHtml = '<div class="script-scene-heading">INT. </div>';
-  let fountainText = 'INT. ';
+  let scriptHtml = '';
+  let fountainText = '';
   let draftLabel = 'First Draft';
 
   if (template === 'feature') {
