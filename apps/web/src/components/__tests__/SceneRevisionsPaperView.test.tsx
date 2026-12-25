@@ -7,7 +7,7 @@ import { ScreenplayPaperScene } from '../ScreenplayPaperScene';
 import { PRODUCTION_REVISION_SEQUENCE, createScreenplayBlock } from '@openscript/screenplay-schema';
 
 describe('Co-Writer Paper Review & Solo Writer Takes Gating', () => {
-  it('hides Takes button in StudioHeader when there are no collaborators (solo writer)', () => {
+  it('keeps owner review available even if the collaborator roster is empty', () => {
     const soloMarkup = renderToStaticMarkup(
       <StudioHeader
         projectTitle="Solo Script"
@@ -53,7 +53,7 @@ describe('Co-Writer Paper Review & Solo Writer Takes Gating', () => {
       />
     );
 
-    expect(soloMarkup).not.toContain('data-testid="header-takes-button"');
+    expect(soloMarkup).toContain('data-testid="header-takes-button"');
   });
 
   it('hides New Take button for owner in SceneRevisionsDrawer and shows it for co-writer', () => {

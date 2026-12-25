@@ -293,40 +293,12 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                     collabMode === 'live' ? 'bg-success animate-pulse' : 'bg-warning'
                   }`}
                 />
-                {collabMode === 'live' ? 'Live Co-Writing' : 'Revisions (Takes)'}
+                Working copies
               </span>
             </div>
             <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
-              {collabMode === 'live'
-                ? 'Co-writers can edit unlocked scenes live on the main paper.'
-                : 'Co-writers submit Scene Takes for Owner approval; main script stays protected.'}
+              Co-writers edit their own copies. The owner reviews and merges changes in Takes.
             </p>
-            {isOwner && onChangeCollabMode && (
-              <div className="flex items-center gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => collabMode !== 'revisions' && onChangeCollabMode('revisions')}
-                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
-                    collabMode === 'revisions'
-                      ? 'bg-warning-container/60 dark:bg-amber-500/20 text-warning dark:text-amber-300 border-warning/50 dark:border-amber-500/50'
-                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-                  }`}
-                >
-                  Revisions (Safe)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => collabMode !== 'live' && onChangeCollabMode('live')}
-                  className={`flex-1 py-1 px-2 rounded text-[11px] font-medium border transition-colors ${
-                    collabMode === 'live'
-                      ? 'bg-success-container/60 dark:bg-emerald-500/20 text-success dark:text-emerald-300 border-success/50 dark:border-emerald-500/50'
-                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-                  }`}
-                >
-                  Live Co-Writing
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Collaborators List (Word-Style Real-Time Presence) */}

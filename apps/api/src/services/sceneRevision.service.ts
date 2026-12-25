@@ -84,7 +84,7 @@ export class SceneRevisionService {
     if (!doc) throw new ServiceError(404, 'Document not found');
     return {
       documentId: doc.id,
-      mode: ((doc as any).collabMode === 'live' ? 'live' : 'revisions') as CollabMode,
+      mode: 'revisions' as CollabMode,
       modeVersion: Number((doc as any).collabModeVersion || 1),
       canonicalVersion: Number((doc as any).canonicalVersion || 1),
     };

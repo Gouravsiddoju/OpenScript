@@ -161,6 +161,21 @@ export const aiUsageLogs = pgTable('ai_usage_logs', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const scriptWorkingCopies = pgTable('script_working_copies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  documentId: uuid('document_id').references(() => documents.id, { onDelete: 'cascade' }).notNull(),
+  authorId: uuid('author_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  authorDisplayName: text('author_display_name').notNull(),
+  baseContent: jsonb('base_content').notNull(),
+  content: jsonb('content').notNull(),
+  reviewHistory: jsonb('review_history').default([]).notNull(),
+  version: integer('version').default(1).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  documentAuthorUnique: uniqueIndex('script_working_copy_document_author_idx').on(table.documentId, table.authorId),
+}));
+
 export const sceneRevisions = pgTable('scene_revisions', {
   id: uuid('id').primaryKey().defaultRandom(),
   documentId: uuid('document_id').references(() => documents.id, { onDelete: 'cascade' }).notNull(),

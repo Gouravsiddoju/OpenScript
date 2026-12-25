@@ -170,6 +170,19 @@ export async function syncSceneBlocksInActiveCollabRoom(
   return true;
 }
 
+export async function syncCanonicalBlocksInActiveCollabRoom(documentId: string, blocks: unknown[]): Promise<boolean> {
+  const activeDoc: Y.Doc | undefined = (activeCollabServer as any)?.documents?.get?.(documentId);
+  if (!activeDoc) return false;
+  const fragment = activeDoc.getXmlFragment('default');
+  activeDoc.transact(() => {
+    fragment.delete(0, fragment.length);
+    fragment.insert(0, blocks.map(canonicalBlockToYXmlElement));
+  });
+  const state = Y.encodeStateAsUpdate(activeDoc);
+  await ResilientStore.saveYjsState(documentId, Buffer.from(state).toString('base64'));
+  return true;
+}
+
 export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 3002) {
   const collabServer = new Server({
     port,
@@ -234,7 +247,7 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
         }
       }
 
-      const isReadOnlyInRevisionsMode = resolvedCollabMode === 'revisions' && resolvedRole !== 'owner';
+      const isReadOnlyInRevisionsMode = resolvedRole !== 'owner';
       if ((READ_ONLY_ROLES.has(resolvedRole) || isReadOnlyInRevisionsMode) && (data as any).connectionConfig) {
         (data as any).connectionConfig.readOnly = true;
       }
@@ -274,7 +287,7 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
         throw new Error('Forbidden: Read-only or anonymous collaborators cannot persist document updates');
       }
       const existingDoc = await ResilientStore.getDocument(documentName);
-      if (existingDoc && ((existingDoc as any).collabMode || 'revisions') === 'revisions' && ctxUser?.role !== 'owner') {
+      if (existingDoc && ctxUser?.role !== 'owner') {
         throw new Error('Forbidden: Canonical screenplay is read-only for co-writers in Revisions Mode');
       }
 

@@ -19,6 +19,7 @@ import { collaborationRoutes } from './routes/collaboration.routes';
 import { storageRoutes } from './routes/storage.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { sceneRevisionRoutes } from './routes/scene-revisions.routes';
+import { workingCopyRoutes } from './routes/working-copy.routes';
 import { sceneLeaseRoutes } from './routes/scene-leases.routes';
 import { patRoutes } from './routes/pat.routes';
 import { mcpRoutes } from './routes/mcp.routes';
@@ -259,6 +260,7 @@ export function buildServer() {
   server.register(storageRoutes);
   server.register(adminRoutes);
   server.register(sceneRevisionRoutes);
+  server.register(workingCopyRoutes);
   server.register(sceneLeaseRoutes);
 
   return server;
