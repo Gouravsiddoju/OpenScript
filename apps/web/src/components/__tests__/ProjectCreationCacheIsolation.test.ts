@@ -98,8 +98,10 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
 
     expect(scopedHtml).not.toBe(staleHtml);
     expect(scopedFountain).not.toBe(staleFountain);
-    expect(scopedHtml).toContain('MAYA CHEN');
-    expect(scopedFountain).toContain('EXT. LOS ANGELES SKYLINE - DAWN');
+    expect(scopedHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(scopedFountain).toBe('INT. ');
+    expect(scopedHtml).not.toContain('MAYA CHEN');
+    expect(scopedFountain).not.toContain('EXT. LOS ANGELES SKYLINE - DAWN');
   });
 
   it('3. Retains clean template content even when creating a blank project while stale cache exists', () => {
@@ -114,8 +116,8 @@ describe('Project Creation & Cache Isolation Engine (Issue #41)', () => {
 
     expect(scopedHtml).not.toContain('STALE SCRIPT DATA');
     expect(scopedFountain).not.toContain('STALE SCRIPT DATA');
-    expect(scopedHtml).toContain('INT. COFFEE SHOP - DAY');
-    expect(scopedFountain).toContain('Every great screenplay begins with a single line.');
+    expect(scopedHtml).toBe('<div class="script-scene-heading">INT. </div>');
+    expect(scopedFountain).toBe('INT. ');
   });
 
   it('4. Isolates duplicated project into unique scoped storage without mutating original project', () => {

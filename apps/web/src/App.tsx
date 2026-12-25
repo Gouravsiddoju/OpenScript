@@ -94,10 +94,6 @@ import {
   reconcileAuthenticatedProjects,
   clearSessionWorkspaceCache,
   ScreenplayProject,
-  DEFAULT_STARTER_TITLE,
-  DEFAULT_STARTER_AUTHOR,
-  DEFAULT_STARTER_SCRIPT_HTML,
-  DEFAULT_STARTER_FOUNTAIN,
   LEGACY_UNTITLED_PLACEHOLDER_LINE,
   isLegacyUntitledPlaceholder,
 } from './utils/projectStore';
@@ -2360,12 +2356,12 @@ export default function App() {
     const activeProject = getProject(documentId);
     if (activeProject) {
       return {
-        title: activeProject.title || DEFAULT_STARTER_TITLE,
-        credit: activeProject.credit || 'screenplay by',
-        author: activeProject.author || DEFAULT_STARTER_AUTHOR,
+        title: activeProject.title || 'Untitled Screenplay',
+        credit: activeProject.credit || 'written by',
+        author: activeProject.author || '',
         basedOn: '',
         contact: activeProject.contact || '',
-        draftLabel: activeProject.draftLabel || 'Shooting Script (1940)',
+        draftLabel: activeProject.draftLabel || 'First Draft',
         draftDate: new Date(activeProject.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
         showTitlePage: true,
         watermarkText: 'CONFIDENTIAL',
@@ -2373,12 +2369,12 @@ export default function App() {
       };
     }
     return {
-      title: DEFAULT_STARTER_TITLE,
-      credit: 'screenplay by',
-      author: DEFAULT_STARTER_AUTHOR,
+      title: 'Untitled Screenplay',
+      credit: 'written by',
+      author: '',
       basedOn: '',
       contact: '',
-      draftLabel: 'Shooting Script (1940)',
+      draftLabel: 'First Draft',
       draftDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
       showTitlePage: true,
       watermarkText: 'CONFIDENTIAL',
@@ -2415,7 +2411,7 @@ export default function App() {
         return saved;
       }
     }
-    return DEFAULT_STARTER_FOUNTAIN;
+    return 'INT. ';
   });
 
   const [editorInstance, setEditorInstance] = useState<any>(null);

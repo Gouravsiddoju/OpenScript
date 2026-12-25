@@ -47,12 +47,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
         createScreenplayBlock({
           id: crypto.randomUUID(),
           type: 'sceneHeading',
-          text: 'INT. COFFEE SHOP - DAY',
-        }),
-        createScreenplayBlock({
-          id: crypto.randomUUID(),
-          type: 'action',
-          text: 'Rain drums against the tall glass windows. A steaming cup of espresso rests on the counter.',
+          text: 'INT. ',
         }),
       ],
     };
