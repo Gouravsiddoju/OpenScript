@@ -3,6 +3,7 @@ import {
   StructureBeat,
   StructureTemplateType,
   createDefaultWritersRoomData,
+  normalizeRevisionColor,
 } from '@openscript/screenplay-schema';
 
 export type ScreenplayProjectTemplate = 'blank' | 'feature' | 'tv_drama' | 'sitcom' | 'short';
@@ -17,6 +18,7 @@ export interface ScreenplayProject {
   fountainText: string;
   sceneCount: number;
   wordCount: number;
+  pageCount?: number;
   createdAt: string;
   updatedAt: string;
   isLocked?: boolean;
@@ -38,6 +40,11 @@ export interface AuthenticatedServerProject {
   description?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  sceneCount?: number;
+  wordCount?: number;
+  pageCount?: number;
+  draftLabel?: string | null;
+  draftColor?: string | null;
 }
 
 export function getDeletedProjectIds(): string[] {
@@ -454,12 +461,13 @@ export function reconcileAuthenticatedProjects(
         title: project.name || cached?.title || 'Screenplay Project',
         author: project.description || cached?.author || 'Collaborative Screenplay',
         credit: cached?.credit || 'written by',
-        draftLabel: cached?.draftLabel || 'First Draft',
-        draftColor: cached?.draftColor || 'white',
+        draftLabel: project.draftLabel || cached?.draftLabel || 'First Draft',
+        draftColor: project.draftColor ? normalizeRevisionColor(project.draftColor) : (cached?.draftColor || 'white'),
         scriptHtml: cached?.scriptHtml || '',
         fountainText: cached?.fountainText || '',
-        sceneCount: cached?.sceneCount || 1,
-        wordCount: cached?.wordCount || 0,
+        sceneCount: typeof project.sceneCount === 'number' ? project.sceneCount : (cached?.sceneCount || 1),
+        wordCount: typeof project.wordCount === 'number' ? project.wordCount : (cached?.wordCount || 0),
+        ...(typeof project.pageCount === 'number' ? { pageCount: project.pageCount } : {}),
         createdAt: project.createdAt || cached?.createdAt || new Date().toISOString(),
         updatedAt: project.updatedAt || cached?.updatedAt || new Date().toISOString(),
         syncedToServer: true,
