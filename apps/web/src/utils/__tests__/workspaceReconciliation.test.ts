@@ -266,12 +266,14 @@ describe('Issue #202: Post-login workspace reconciliation prevents blank duplica
       expect(localStorage.getItem('openscript_loaded_doc_proj-1')).toBeNull();
     });
 
-    it('never seeds hardcoded classic starter scripts when an authenticated session has an empty cache', () => {
-      localStorage.setItem('openscript_auth_token', 'test-jwt-token');
+    it('never seeds hardcoded classic starter scripts when cache is empty (authenticated or unauthenticated)', () => {
+      localStorage.removeItem('openscript_auth_token');
       localStorage.removeItem('openscript_studio_projects');
+      expect(listProjects()).toEqual([]);
+      expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
 
-      const projects = listProjects();
-      expect(projects).toEqual([]);
+      localStorage.setItem('openscript_auth_token', 'test-jwt-token');
+      expect(listProjects()).toEqual([]);
       expect(localStorage.getItem('openscript_studio_projects')).toBeNull();
     });
 

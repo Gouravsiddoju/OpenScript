@@ -1894,29 +1894,25 @@ export default function App() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch {}
 
-    const freshStarter = createDefaultStartingProject();
-    saveProject(freshStarter);
-    setActiveProjectId(freshStarter.id);
-    documentIdRef.current = freshStarter.id;
-    setDocumentId(freshStarter.id);
-    setScriptHtml(freshStarter.scriptHtml);
-    setFountainText(freshStarter.fountainText);
-    fountainTextRef.current = freshStarter.fountainText;
-    lastSavedFountainRef.current = freshStarter.fountainText;
+    documentIdRef.current = '';
+    setDocumentId('');
+    setScriptHtml('');
+    setFountainText('');
+    fountainTextRef.current = '';
+    lastSavedFountainRef.current = '';
     isDirtyRef.current = false;
     setTitleMetadata({
-      title: freshStarter.title,
-      credit: freshStarter.credit,
-      author: freshStarter.author,
+      title: 'Untitled Screenplay',
+      credit: 'written by',
+      author: 'Screenwriter',
       basedOn: '',
-      contact: freshStarter.contact || '',
-      draftLabel: freshStarter.draftLabel,
+      contact: '',
+      draftLabel: 'First Draft',
       draftDate: '',
       showTitlePage: true,
     });
-    const starterColor = normalizeRevisionColor(freshStarter.draftColor);
-    setActiveRevisionColor(starterColor);
-    activeRevisionColorRef.current = starterColor;
+    setActiveRevisionColor('white');
+    activeRevisionColorRef.current = 'white';
     setRevisionNumber(1);
     revisionNumberRef.current = 1;
     setNotes([]);
