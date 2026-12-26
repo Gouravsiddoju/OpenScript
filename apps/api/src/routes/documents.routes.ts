@@ -85,6 +85,7 @@ export const documentRoutes: FastifyPluginAsync = async (server) => {
         title: sanitized.title,
         contentJson: sanitized.contentJson,
       },
+      currentUserRole: request.userRole || 'reader',
     };
   });
 

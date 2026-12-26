@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -b",
-    "test": "vitest run src/__tests__/requestBounds.test.ts src/__tests__/collab-bootstrap.test.ts src/__tests__/scene-revisions-e2e.test.ts src/__tests__/scene-leases-e2e.test.ts src/__tests__/deleted-project-guard.test.ts src/__tests__/system-flags.test.ts src/__tests__/mcp-pat.test.ts src/__tests__/document-metadata-consistency.test.ts src/__tests__/preventive-guardrails.test.ts src/__tests__/working-copy.test.ts",
+    "test": "vitest run src/__tests__",
     "start": "tsx src/index.ts"
   },
   "dependencies": {
