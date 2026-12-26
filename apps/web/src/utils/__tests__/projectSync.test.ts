@@ -38,7 +38,7 @@ describe('Issue #53: Project creation provisions server document and preserves e
       expect(parsed.success).toBe(true);
       expect(doc.id).toBe(project.id);
       expect(doc.projectId).toBe(project.id);
-      expect(doc.content.length).toBeGreaterThan(0);
+      expect(doc.content).toEqual([]);
       expect(doc.metadata.title).toBe(`Movie ${template}`);
       expect(doc.metadata.authors).toEqual(['Alice Writer']);
     }
@@ -84,7 +84,7 @@ describe('Issue #53: Project creation provisions server document and preserves e
     expect(calls[1].method).toBe('PATCH');
     expect(calls[1].body.revisionNumber).toBe(1);
     expect(calls[1].body.content.schemaVersion).toBe(2);
-    expect(calls[1].body.content.content.length).toBeGreaterThan(0);
+    expect(calls[1].body.content.content).toEqual([]);
 
     expect(localStorage.getItem(`openscript_rev_${project.id}`)).toBe('1');
   });

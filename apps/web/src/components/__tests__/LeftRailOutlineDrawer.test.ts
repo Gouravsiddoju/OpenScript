@@ -14,9 +14,9 @@ describe('Constant LeftIconRail + Story Outline drawer toggle', () => {
     expect(shellSrc).toContain('onClick={onToggleOutline}');
 
     expect(appSrc).toContain('id="left-drawer"');
-    expect(appSrc).toContain('sm:left-12 z-20');
+    expect(appSrc).toContain('md:left-12 z-20');
     expect(appSrc).toContain('-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible');
-    expect(appSrc).not.toContain('sm:left-12 z-30');
+    expect(appSrc).not.toContain('md:left-12 z-30');
   });
 
   it('toggles only sidebarOpen from LeftIconRail onToggleOutline without hiding the rail', () => {

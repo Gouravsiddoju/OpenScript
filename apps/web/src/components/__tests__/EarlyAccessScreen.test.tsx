@@ -16,7 +16,7 @@ describe('AuthModal Closed Beta / Coming Soon mode', () => {
       />
     );
 
-    expect(markup).toContain('OpenScript Closed Beta');
+    expect(markup).toContain('Request access to OpenScript Studio');
     expect(markup).toContain('Request Beta Access');
     expect(markup).toContain('data-testid="google-sso-button"');
     expect(markup).toContain('Continue with Google');
