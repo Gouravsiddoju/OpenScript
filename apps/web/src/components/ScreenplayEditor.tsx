@@ -1516,9 +1516,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-testid="mobile-keyboard-accessory-toolbar"
             style={{
               position: 'fixed',
-              left: isFocusMode ? 0 : '2.25rem',
+              left: 0,
               right: 0,
-              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : '2rem',
+              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
               zIndex: 35,
               transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
               opacity: isToolbarVisible ? 1 : 0,
@@ -1718,16 +1718,18 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-tour="format-bar"
             style={{
               position: 'fixed',
-              left: isFocusMode ? 0 : '2.25rem',
+              left: 0,
               right: 0,
-              bottom: '2rem',
+              bottom: 0,
               zIndex: 35,
             }}
-            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-warning/35 shadow-lg px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
+            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-light-outline-variant dark:border-dark-outline-variant shadow-lg px-4 py-2.5 pb-[max(env(safe-area-inset-bottom,0px),10px)] flex items-center justify-center gap-2 text-center"
           >
             <Eye className="w-4 h-4 text-warning shrink-0" />
-            <span className="text-xs font-mono font-semibold text-warning">
-              Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
+            <span className="text-xs font-label font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {currentUserRole === 'commenter' || currentUserRole === 'guest'
+                ? 'Comment only · Tap text or Notes to add feedback'
+                : 'Read only · Clean viewing mode'}
             </span>
           </div>
         ) : (
@@ -1765,9 +1767,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           data-testid="mobile-smarttype-ribbon"
           style={{
             position: 'fixed',
-            left: isFocusMode ? 0 : '2.25rem',
+            left: 0,
             right: 0,
-            bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
+            bottom: `calc(${Math.max(0, viewportBottomOffset) + 64}px + env(safe-area-inset-bottom, 0px))`,
             zIndex: 36,
             transition: 'bottom 0.15s ease-out',
           }}

@@ -134,6 +134,10 @@ import {
   LivePresence,
   SceneTake,
   canFinalizeSceneTake,
+  canAccessWorkspaceViews,
+  canAddNotes,
+  canEditTitlePage,
+  canExportScript,
   WritersRoomData,
   createDefaultWritersRoomData,
   BeatGraphPosition,
@@ -3386,7 +3390,7 @@ export default function App() {
   };
 
   const switchMode = (newMode: 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room') => {
-    if (authToken && currentUserRole === 'co-writer' && newMode !== 'screenplay') return;
+    if (authToken && !canAccessWorkspaceViews(currentUserRole) && newMode !== 'screenplay') return;
     if (newMode === 'beats' && !systemFlags.enable_beat_board) return;
     if (newMode === 'writers-room' && !systemFlags.enable_writers_room) return;
     if (newMode === 'reports' && !systemFlags.enable_production_reports) return;
@@ -4202,7 +4206,7 @@ export default function App() {
     <div
       id="studio-root"
       style={{ '--studio-banner-height': `${bannerHeight}px` } as React.CSSProperties}
-      className="flex flex-col h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body"
+      className="flex flex-col h-screen h-[100dvh] bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-hidden font-body"
     >
       {maintenanceNoticeBar}
       <input
@@ -4272,6 +4276,8 @@ export default function App() {
             setIsProfileModalOpen(true);
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
+          onOpenNotes={() => setIsNotesPanelOpen(true)}
+          notesCount={notes.filter((n) => !n.resolved).length}
           onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
           hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
@@ -4316,6 +4322,7 @@ export default function App() {
           <LeftIconRail
             activeMode={activeMode}
             onSwitchMode={(mode) => switchMode(mode)}
+            currentUserRole={currentUserRole}
             isOutlineOpen={sidebarOpen}
             onToggleOutline={() => setSidebarOpen((p) => !p)}
             currentUserDisplayName={currentUser?.displayName || 'Screenwriter'}
@@ -4344,7 +4351,7 @@ export default function App() {
         {effectiveSidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="no-print fixed inset-0 top-[calc(var(--studio-banner-height,0px)+2.75rem)] left-9 bg-light-on-surface/20 dark:bg-black/50 z-[45] sm:hidden"
+            className="no-print fixed inset-0 top-[calc(var(--studio-banner-height,0px)+2.75rem)] bg-light-on-surface/20 dark:bg-black/50 z-[45] md:hidden"
           />
         )}
 
@@ -4354,7 +4361,7 @@ export default function App() {
           data-tour="sidebar"
           aria-label="Story Outline"
           aria-hidden={!effectiveSidebarOpen}
-          className={`no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] bottom-0 sm:bottom-7 left-9 sm:left-12 z-20 max-sm:z-50 w-52 sm:w-64 max-w-[calc(100vw-2.25rem)] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
+          className={`no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] bottom-0 md:bottom-7 left-0 md:left-12 z-20 max-md:z-50 w-72 sm:w-64 max-w-[90vw] sm:max-w-[85vw] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col p-3 gap-3 shadow-lg transition-all duration-150 ease-out ${
             effectiveSidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-full sm:-translate-x-2 opacity-0 pointer-events-none invisible'
@@ -4364,7 +4371,7 @@ export default function App() {
             <SceneNavigator
               scenes={scenes}
               sceneTakes={sceneTakes}
-              onSelectScene={scrollToScene}
+              onSelectScene={(id) => { scrollToScene(id); if (window.matchMedia('(max-width: 767px)').matches) setSidebarOpen(false); }}
               onAddScene={handleAddScene}
               onDeleteScene={handleDeleteScene}
               onExportSelectedScenes={handleExportSelectedScenes}
@@ -4380,6 +4387,7 @@ export default function App() {
             />
           </div>
 
+          {canEditTitlePage(currentUserRole) && (
           <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant shrink-0">
             <button
               id="outline-title-page-link"
@@ -4392,6 +4400,7 @@ export default function App() {
               <span className="sr-only">PROJECT METADATA</span>
             </button>
           </div>
+          )}
         </aside>
 
         {/* Main Studio Viewport */}
@@ -4439,8 +4448,8 @@ export default function App() {
               </button>
             )}
 
-            {/* Right-Side Translucent Script Notes Margin Pill */}
-            {!focusMode && activeMode === 'screenplay' && !isNotesPanelOpen && (
+            {/* Right-Side Translucent Script Notes Margin Pill (hidden for readers) */}
+            {!focusMode && activeMode === 'screenplay' && !isNotesPanelOpen && canAddNotes(currentUserRole) && (
               <button
                 id="toggle-right-sidebar"
                 type="button"
@@ -4448,7 +4457,7 @@ export default function App() {
                 aria-label={`Open Script Notes (${notes.filter((n) => !n.resolved).length})`}
                 aria-expanded={isNotesPanelOpen}
                 title="Toggle Comments & Production Feedback (Alt+N)"
-                className="no-print fixed right-4 sm:right-5 top-[calc(var(--studio-banner-height,0px)+3.5rem)] sm:top-[calc(var(--studio-banner-height,0px)+4rem)] z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+                className="no-print hidden md:inline-flex fixed right-4 sm:right-5 top-[calc(var(--studio-banner-height,0px)+3.5rem)] sm:top-[calc(var(--studio-banner-height,0px)+4rem)] z-20 items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               >
                 <span className="material-symbols-outlined text-light-primary dark:text-dark-primary" style={{ fontSize: 16 }} aria-hidden="true">
                   sticky_note_2
@@ -4864,7 +4873,7 @@ export default function App() {
 
       {/* Phase 3 ScriptNotes Flyout Panel */}
       <ScriptNotesPanel
-        isOpen={isNotesPanelOpen && !focusMode}
+        isOpen={isNotesPanelOpen && !focusMode && canAddNotes(currentUserRole)}
         onClose={() => setIsNotesPanelOpen(false)}
         notes={notes}
         onAddNote={handleAddNote}
@@ -4960,7 +4969,7 @@ export default function App() {
       {/* Universal Screenplay Export Modal */}
       <ExportModal
         projectId={documentId}
-        isOpen={isExportModalOpen}
+        isOpen={isExportModalOpen && canExportScript(currentUserRole)}
         onClose={() => setIsExportModalOpen(false)}
         blocks={htmlToBlocks(scriptHtml)}
         metadata={titleMetadata}

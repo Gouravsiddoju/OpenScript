@@ -102,6 +102,7 @@ describe('Runtime system flags UI gating', () => {
         presencePeers={[]}
         currentUserRole="owner"
         onOpenShareModal={vi.fn()}
+        onOpenNotes={vi.fn()}
         onOpenExportModal={vi.fn()}
         onSaveToLocalDisk={vi.fn()}
         onOpenImportModal={vi.fn()}

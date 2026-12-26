@@ -100,6 +100,50 @@ export function isWatermarkRequired(role: CollaboratorRole): boolean {
 }
 
 /**
+ * Checks if a given role is allowed to export, save to disk, or back up the screenplay.
+ * Strictly owner-only so readers, commenters, and co-writers cannot export the script.
+ */
+export function canExportScript(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
+ * Checks if a given role is allowed to import/replace screenplay files
+ */
+export function canImportScript(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
+ * Checks if a given role can edit Title Page & Watermark metadata
+ */
+export function canEditTitlePage(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
+ * Checks if a given role can switch to non-screenplay workspace views
+ * (Beat Board, Writers' Room, Production Reports, Fountain Source)
+ */
+export function canAccessWorkspaceViews(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
+ * Checks if a given role can change the draft revision color sequence
+ */
+export function canManageDraftRevisions(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
+ * Checks if a given role can open the Share & Team controls
+ */
+export function canShareProject(role: CollaboratorRole): boolean {
+  return role === 'owner';
+}
+
+/**
  * Alternate Scene Versions (Takes / Alts) Schema
  */
 export const SceneTakeSchema = z.object({

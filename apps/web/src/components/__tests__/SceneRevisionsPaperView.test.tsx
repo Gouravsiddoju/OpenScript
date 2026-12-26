@@ -21,6 +21,7 @@ describe('Co-Writer Paper Review & Solo Writer Takes Gating', () => {
         presencePeers={[]}
         currentUserRole="owner"
         onOpenShareModal={vi.fn()}
+        onOpenNotes={vi.fn()}
         onOpenRevisionsDrawer={vi.fn()}
         hasCollaborators={false}
         onOpenExportModal={vi.fn()}

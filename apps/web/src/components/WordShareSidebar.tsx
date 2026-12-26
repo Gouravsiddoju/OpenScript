@@ -170,7 +170,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 sm:top-[calc(var(--studio-banner-height,0px)+2.75rem)] sm:bottom-7 right-0 z-50 flex">
+    <div className="fixed inset-y-0 md:top-[calc(var(--studio-banner-height,0px)+2.75rem)] md:bottom-7 right-0 z-50 flex">
       {/* Backdrop for mobile */}
       <div 
         className="fixed inset-0 bg-black/45 dark:bg-black/60 backdrop-blur-xs transition-opacity md:hidden"
@@ -178,7 +178,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
       />
 
       {/* Right Collaboration Drawer */}
-      <aside className="relative w-full max-w-sm md:w-96 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col h-full text-light-on-surface dark:text-dark-on-surface z-10 animate-fadeIn">
+      <aside className="relative w-screen md:w-96 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col h-full pb-[env(safe-area-inset-bottom,0px)] text-light-on-surface dark:text-dark-on-surface z-10 animate-fadeIn">
         
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container">
@@ -188,7 +188,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
+            aria-label="Close share panel"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
             title="Close Share Panel"
           >
             <X className="w-4 h-4" />

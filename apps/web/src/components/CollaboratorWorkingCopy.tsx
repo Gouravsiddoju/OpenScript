@@ -118,23 +118,47 @@ export function CollaboratorWorkingCopy({ documentId, user, authHeaders, metadat
     <div className="flex flex-col items-center w-full min-h-0 flex-1">
       <div
         data-testid="working-copy-status-bar"
-        className="no-print w-full max-w-[8.5in] mt-10 sm:mt-6 mb-3 px-4 py-2 rounded-xl bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 text-sm shadow-sm shrink-0"
+        className="no-print w-full max-w-[8.5in] mt-1 sm:mt-6 mb-3 px-2.5 sm:px-4 py-2 rounded-xl bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 border border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm shadow-sm shrink-0"
       >
-        <div className="flex items-center gap-2 flex-wrap">
-          <strong>{mainHtml === null ? 'My private copy' : 'Owner’s script · View only'}</strong>
-          <button type="button" className="underline text-light-primary dark:text-dark-primary" onClick={() => mainHtml === null ? void showMain() : setMainHtml(null)}>
-            {mainHtml === null ? 'View owner’s script' : 'Return to my copy'}
+        <div
+          role="group"
+          aria-label="Script copy selector"
+          className="inline-flex items-center rounded-lg bg-light-surface-container dark:bg-dark-surface-container p-0.5 border border-light-outline-variant dark:border-dark-outline-variant"
+        >
+          <button
+            type="button"
+            aria-pressed={mainHtml === null}
+            onClick={() => setMainHtml(null)}
+            className={`min-h-[34px] px-3 rounded-md font-label text-label-sm transition-colors ${
+              mainHtml === null
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            My copy
+          </button>
+          <button
+            type="button"
+            aria-pressed={mainHtml !== null}
+            onClick={() => mainHtml === null && void showMain()}
+            className={`min-h-[34px] px-3 rounded-md font-label text-label-sm transition-colors ${
+              mainHtml !== null
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            Owner’s script
           </button>
         </div>
         <span role="status" className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">{status}</span>
-        {ready && status.startsWith('Not synced') && <button type="button" className="text-xs underline" onClick={() => void save()}>Retry save</button>}
-        {conflict && <button type="button" className="text-xs underline" onClick={() => window.location.reload()}>Reload latest</button>}
-        {recovery && <button type="button" className="text-xs underline" onClick={() => {
+        {ready && status.startsWith('Not synced') && <button type="button" className="min-h-[34px] px-2 text-xs underline" onClick={() => void save()}>Retry</button>}
+        {conflict && <button type="button" className="min-h-[34px] px-2 text-xs underline" onClick={() => window.location.reload()}>Reload</button>}
+        {recovery && <button type="button" className="min-h-[34px] px-2 text-xs underline" onClick={() => {
           blocks.current = recovery; pending.current = recovery;
           localStorage.setItem(backupKey, JSON.stringify({ version: version.current, content: recovery }));
           setInitialHtml(workingCopyHtml(recovery)); setRecovery(null); setMainHtml(null);
           setStatus('Recovered local changes'); timer.current = setTimeout(() => void save(), 800);
-        }}>Restore local backup</button>}
+        }}>Restore backup</button>}
       </div>
       {ready && <ScreenplayEditor key={`${documentId}-${mainHtml === null ? 'copy' : 'main'}-${initialHtml.length}`}
         zoomHost={zoomHost} documentId={documentId} initialContent={mainHtml ?? initialHtml}
