@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import * as Y from 'yjs';
 import { canApplyRestContentToEditor, resolveCollabWsUrl, seedCollaborativeYdocIfEmpty } from '../collabHydration';
 
@@ -73,5 +75,11 @@ describe('collaborative hydration safety', () => {
       .toBe('ws://localhost:3000/api/collaboration');
     expect(resolveCollabWsUrl({ hostname: 'openscript.ssnpictures.in', host: 'openscript.ssnpictures.in', protocol: 'https:', envWsUrl: 'wss://custom.example/ws' }))
       .toBe('wss://custom.example/ws');
+  });
+
+  it('allows Render collaboration WebSocket hosts in Cloudflare Pages CSP _headers', () => {
+    const headersSrc = readFileSync(resolve(__dirname, '../../../public/_headers'), 'utf-8');
+    expect(headersSrc).toContain('wss://openscript-api.onrender.com');
+    expect(headersSrc).toContain('wss://openscript-api-dev.onrender.com');
   });
 });
