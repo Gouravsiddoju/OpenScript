@@ -6,14 +6,14 @@ import { EmailService } from '../services/email.service';
 
 const AddCollaboratorSchema = z.object({
   email: z.string().email(),
-  role: z.enum(['owner', 'co-writer', 'commenter', 'reader']).default('co-writer'),
+  role: z.enum(['co-writer', 'commenter', 'reader']).default('co-writer'),
   invitedBy: z.string().uuid().optional(),
   documentId: z.string().optional(),
   projectName: z.string().optional(),
 });
 
 const UpdateRoleSchema = z.object({
-  role: z.enum(['owner', 'co-writer', 'commenter', 'reader']),
+  role: z.enum(['co-writer', 'commenter', 'reader']),
 });
 
 export const collaboratorRoutes: FastifyPluginAsync = async (server) => {

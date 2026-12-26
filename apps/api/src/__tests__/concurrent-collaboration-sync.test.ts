@@ -124,94 +124,23 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
     expect(navatejaMember.status).toBe('active');
   });
 
-  it('3. Both writers send concurrent autosave updates without 409 conflict lockup', async () => {
-    const baseRev = 1;
-
-    const nowIso = new Date().toISOString();
-    const meta = {
-      title: 'THE LAST DOWNLOAD',
-      credit: 'written by',
-      authors: ['Gourav Siddoju'],
-      draftLabel: 'First Draft',
-      draftColor: 'White',
-      isLocked: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    const b1Id = crypto.randomUUID();
-    const b2Id = crypto.randomUUID();
-    const b3Id = crypto.randomUUID();
-    const b4Id = crypto.randomUUID();
-
-    const writer1Payload = {
-      schemaVersion: 2,
-      id: documentId,
-      projectId,
-      revisionNumber: baseRev,
-      metadata: meta,
-      content: [
-        { id: b1Id, type: 'sceneHeading', text: 'INT. CONTROL ROOM - NIGHT', marks: [], isOmitted: false },
-        { id: b2Id, type: 'action', text: 'Gourav monitors the mainframe terminal. Alarm sounds.', marks: [], isOmitted: false },
-      ],
-    };
-
-    const writer2Payload = {
-      schemaVersion: 2,
-      id: documentId,
-      projectId,
-      revisionNumber: baseRev,
-      metadata: meta,
-      content: [
-        { id: b1Id, type: 'sceneHeading', text: 'INT. CONTROL ROOM - NIGHT', marks: [], isOmitted: false },
-        { id: b2Id, type: 'action', text: 'Gourav monitors the mainframe terminal.', marks: [], isOmitted: false },
-        { id: b3Id, type: 'character', text: 'NAVATEJA', marks: [], isOmitted: false },
-        { id: b4Id, type: 'dialogue', text: 'The download is at 99 percent.', marks: [], isOmitted: false },
-      ],
-    };
-
-    // Owner enables Live Co-Writing mode for concurrent live autosave test
-    const modeRes = await server.inject({
-      method: 'PATCH',
-      url: `/api/v1/documents/${documentId}/collab-mode`,
-      headers: { authorization: `Bearer ${writer1Token}` },
-      payload: { mode: 'live', expectedModeVersion: 1 },
-    });
-    expect(modeRes.statusCode).toBe(200);
-
-    // Dispatch concurrently
-    const [res1, res2] = await Promise.all([
-      server.inject({
-        method: 'PATCH',
-        url: `/api/v1/documents/${documentId}`,
-        headers: { authorization: `Bearer ${writer1Token}` },
-        payload: {
-          revisionNumber: baseRev,
-          content: writer1Payload,
-        },
-      }),
-      server.inject({
-        method: 'PATCH',
-        url: `/api/v1/documents/${documentId}`,
-        headers: { authorization: `Bearer ${writer2Token}` },
-        payload: {
-          revisionNumber: baseRev,
-          content: writer2Payload,
-        },
-      }),
-    ]);
-
-    // Neither request must fail with 409
-    expect(res1.statusCode).toBe(200);
-    expect(res2.statusCode).toBe(200);
-
-    const data1 = JSON.parse(res1.body);
-    const data2 = JSON.parse(res2.body);
-
-    expect(data1.newRevisionNumber).toBeGreaterThan(baseRev);
-    expect(data2.newRevisionNumber).toBeGreaterThan(baseRev);
+  it('3. Co-writer autosaves to a working copy without changing the main script', async () => {
+    const headers = { authorization: `Bearer ${writer2Token}` };
+    const url = `/api/v1/documents/${documentId}`;
+    const opened = await server.inject({ method: 'POST', url: `${url}/working-copy/open`, headers });
+    expect(opened.statusCode).toBe(200);
+    const copy = JSON.parse(opened.body).copy;
+    const content = [
+      { id: crypto.randomUUID(), type: 'sceneHeading', sceneId: crypto.randomUUID(), text: 'INT. CONTROL ROOM - NIGHT' },
+      { id: crypto.randomUUID(), type: 'action', text: 'A private edit.' },
+    ];
+    const saved = await server.inject({ method: 'PUT', url: `${url}/working-copy`, headers, payload: { expectedVersion: copy.version, content } });
+    expect(saved.statusCode).toBe(200);
+    const forbidden = await server.inject({ method: 'PATCH', url, headers, payload: { revisionNumber: 1, content: {} } });
+    expect(forbidden.statusCode).toBe(403);
+    const main = await server.inject({ method: 'GET', url, headers: { authorization: `Bearer ${writer1Token}` } });
+    expect(JSON.parse(main.body).document.contentJson.content.some((b: any) => b.text === 'A private edit.')).toBe(false);
   });
-
   it('4. Realtime presence broadcasts scene locations and typing status between co-writers', async () => {
     // Writer 1 pings presence in Scene 1
     const p1Res = await server.inject({

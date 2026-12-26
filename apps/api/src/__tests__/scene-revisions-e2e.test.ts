@@ -370,7 +370,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     expect(content.some((b: any) => b.text === 'Original lab action.')).toBe(true);
     expect(content.some((b: any) => b.text === 'Untouched roof scene.')).toBe(true);
 
-    // Owner switches to Live Mode with optimistic concurrency
+    // Main-script live editing is disabled for collaborators.
     const coModeAttempt = await server.inject({
       method: 'PATCH',
       url: `/api/v1/documents/${documentId}/collab-mode`,
@@ -385,8 +385,15 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
       headers: { authorization: `Bearer ${ownerToken}` },
       payload: { mode: 'live', expectedModeVersion: 1 },
     });
-    expect(modeChange.statusCode).toBe(200);
-    expect(JSON.parse(modeChange.body).modeVersion).toBe(2);
+    expect(modeChange.statusCode).toBe(409);
+
+    const revisionsMode = await server.inject({
+      method: 'PATCH', url: `/api/v1/documents/${documentId}/collab-mode`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { mode: 'revisions', expectedModeVersion: 1 },
+    });
+    expect(revisionsMode.statusCode).toBe(200);
+    expect(JSON.parse(revisionsMode.body).modeVersion).toBe(2);
 
     const staleModeChange = await server.inject({
       method: 'PATCH',
