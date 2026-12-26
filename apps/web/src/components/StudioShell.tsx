@@ -5,6 +5,13 @@ import {
   LivePresence,
   PRODUCTION_REVISION_SEQUENCE,
   RevisionDraftInfo,
+  canAccessWorkspaceViews,
+  canAddNotes,
+  canEditTitlePage,
+  canExportScript,
+  canImportScript,
+  canManageDraftRevisions,
+  canShareProject,
 } from '@openscript/screenplay-schema';
 import { StudioTheme } from '../hooks/useTheme';
 import { useDismissibleMenu } from '../hooks/useDismissibleMenu';
@@ -39,6 +46,7 @@ interface StudioHeaderProps {
   onSelectPeerProfile?: (peer: LivePresence) => void;
   onOpenShareModal: () => void;
   onOpenNotes: () => void;
+  notesCount?: number;
   onOpenRevisionsDrawer?: () => void;
   hasCollaborators?: boolean;
   onOpenExportModal: () => void;
@@ -102,6 +110,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onSelectPeerProfile,
   onOpenShareModal,
   onOpenNotes,
+  notesCount = 0,
   onOpenRevisionsDrawer,
   hasCollaborators = true,
   onOpenExportModal,
@@ -176,6 +185,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     .join('') || 'U';
 
   const shortDraftName = currentRevDraft.name.split(' (')[0];
+  const isOwner = currentUserRole === 'owner';
+  const allowNotes = canAddNotes(currentUserRole);
+  const allowExport = canExportScript(currentUserRole);
+  const allowImport = canImportScript(currentUserRole);
+  const allowTitlePage = canEditTitlePage(currentUserRole);
+  const allowViews = canAccessWorkspaceViews(currentUserRole);
+  const allowRevisions = canManageDraftRevisions(currentUserRole);
+  const allowShare = canShareProject(currentUserRole);
+  const roleBadgeLabel =
+    currentUserRole === 'reader'
+      ? 'Read only'
+      : currentUserRole === 'commenter' || currentUserRole === 'guest'
+        ? 'Comment'
+        : currentUserRole === 'co-writer'
+          ? 'My copy'
+          : null;
 
   return (
     <>
@@ -212,8 +237,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             </span>
           )}
 
-          {/* Clickable Draft Color Pill -> Revision Sequence & Title Page Popover */}
-          {enableProductionRevisions && (
+          {/* Clickable Draft Color Pill -> Revision Sequence & Title Page Popover (Owner only) */}
+          {allowRevisions && enableProductionRevisions && (
           <div className="relative hidden md:block shrink-0" ref={revisionMenuRef}>
             <button
               type="button"
@@ -294,12 +319,21 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             )}
           </div>
           )}
+
+          {roleBadgeLabel && (
+            <span
+              data-testid="header-role-badge"
+              className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0"
+            >
+              {roleBadgeLabel}
+            </span>
+          )}
         </div>
 
-        {/* Right: Collaborators + Share, Export Split Menu, Mobile Tools, User Menu */}
-        <div className="flex items-center gap-2 relative shrink-0">
-          {/* Scene Revisions (Takes) Trigger — only shown when collaborating with other writers */}
-          {onOpenRevisionsDrawer && currentUserRole === 'owner' && (
+        {/* Right: Role-tailored actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
+          {/* Scene Revisions (Review changes) Trigger — Owner only */}
+          {onOpenRevisionsDrawer && isOwner && (
             <button
               type="button"
               data-testid="header-takes-button"
@@ -314,8 +348,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             </button>
           )}
 
-          {/* Collaborator Avatars + Share Pill */}
-          {enableRealtimeCollab && (presencePeers.length > 0 ? (
+          {/* Collaborator Avatars + Share Pill (Owner only) */}
+          {allowShare && enableRealtimeCollab && (presencePeers.length > 0 ? (
             <div className="hidden md:inline-flex items-center justify-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
               <div className="flex items-center gap-1" aria-label="Active collaborators">
                 {presencePeers.slice(0, 4).map((peer) => {
@@ -364,7 +398,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             </button>
           ))}
 
-          {/* Primary Export Button + Secondary File Dropdown */}
+          {/* Primary Export Button + Secondary File Dropdown (Owner only) */}
+          {allowExport && (
           <div className="relative hidden md:inline-flex items-center rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" ref={exportMenuRef}>
             {exportButtonSlot ?? (
               <div data-tour="header-actions" className="inline-flex">
@@ -416,6 +451,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     ⌘S
                   </span>
                 </button>
+                {allowImport && (
                 <button
                   type="button"
                   onClick={() => {
@@ -431,6 +467,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     .fdx
                   </span>
                 </button>
+                )}
                 {enableCloudStorageModal && (
                 <button
                   type="button"
@@ -451,18 +488,67 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               </div>
             )}
           </div>
+          )}
 
-          {/* Mobile Studio Tools & Mode Menu Button (< sm) */}
+          {/* Mobile Quick Actions — Distinct per role (no cramped all-in-one sheet for non-owners) */}
+          {!isOwner && (
+            <button
+              type="button"
+              data-testid="mobile-outline-button"
+              onClick={onToggleOutline}
+              aria-label="Story outline"
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+                toc
+              </span>
+            </button>
+          )}
+
+          {currentUserRole === 'reader' && (
+            <button
+              type="button"
+              data-testid="mobile-focus-button"
+              onClick={onEnterFocusMode}
+              aria-label="Reading mode"
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+                menu_book
+              </span>
+            </button>
+          )}
+
+          {!isOwner && allowNotes && (
+            <button
+              type="button"
+              data-testid="mobile-notes-button"
+              onClick={onOpenNotes}
+              aria-label={`Script notes (${notesCount})`}
+              className="md:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+                comment
+              </span>
+              {currentUserRole !== 'co-writer' && <span>Notes</span>}
+              {notesCount > 0 && <span className="tabular-nums">{notesCount}</span>}
+            </button>
+          )}
+
+          {/* Owner Mobile Studio Tools Sheet Trigger */}
+          {isOwner && (
           <button
             type="button"
+            data-testid="mobile-tools-button"
             onClick={() => setIsMobileSheetOpen((p) => !p)}
             aria-label="Studio Tools & Views"
-            className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
           >
             <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
               tune
             </span>
           </button>
+          )}
 
           {/* User Avatar / Role Menu */}
           <div className="relative" ref={userMenuRef}>
@@ -549,8 +635,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         </div>
       </header>
 
-      {/* Mobile Bottom Sheet Menu for Workspace Modes & Studio Controls (< 640px) */}
-      {isMobileSheetOpen && (
+      {/* Owner Mobile Bottom Sheet Menu for Workspace Modes & Studio Controls (< 768px) */}
+      {isOwner && isMobileSheetOpen && (
         <div
           className="no-print md:hidden fixed inset-0 z-[60] bg-light-on-surface/40 dark:bg-dark-surface-container-lowest/70 flex items-end"
           onClick={() => setIsMobileSheetOpen(false)}
@@ -583,7 +669,11 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   className={`${mobileToolButton} ${mobileToolIdle}`}>
                   Story outline
                 </button>
-                {MODE_NAV_ITEMS.filter((item) => {
+                <button type="button" onClick={() => { setIsMobileSheetOpen(false); onOpenNotes(); }}
+                  className={`${mobileToolButton} ${mobileToolIdle}`}>
+                  Script notes{notesCount > 0 ? ` (${notesCount})` : ''}
+                </button>
+                {allowViews && MODE_NAV_ITEMS.filter((item) => {
                   if (item.id === 'beats') return systemFlags?.enable_beat_board ?? DEFAULT_SYSTEM_SETTINGS.enable_beat_board;
                   if (item.id === 'writers-room') return systemFlags?.enable_writers_room ?? DEFAULT_SYSTEM_SETTINGS.enable_writers_room;
                   if (item.id === 'reports') return systemFlags?.enable_production_reports ?? DEFAULT_SYSTEM_SETTINGS.enable_production_reports;
@@ -594,15 +684,11 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   className={`${mobileToolButton} ${activeMode === item.id ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container' : mobileToolIdle}`}>
                   {item.label}
                 </button>)}
-                <button type="button" onClick={() => { setIsMobileSheetOpen(false); onOpenNotes(); }}
-                  className={`${mobileToolButton} ${mobileToolIdle}`}>
-                  Script notes
-                </button>
               </div>
             </section>
 
             {/* Draft Revision Color Selector */}
-            {enableProductionRevisions && (
+            {allowRevisions && enableProductionRevisions && (
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Draft Revision Color
@@ -624,7 +710,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             )}
 
             <div className="grid grid-cols-2 gap-2">
-              {enableRealtimeCollab && (
+              {allowShare && enableRealtimeCollab && (
               <button
                 type="button"
                 onClick={() => {
@@ -636,6 +722,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 Share &amp; Team
               </button>
               )}
+              {allowTitlePage && (
               <button
                 type="button"
                 onClick={() => {
@@ -646,6 +733,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               >
                 Title Page &amp; Watermark
               </button>
+              )}
               {onOpenRevisionsDrawer && currentUserRole === 'owner' && (
                 <button
                   type="button"
@@ -728,6 +816,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 interface LeftIconRailProps {
   activeMode: WorkspaceMode;
   onSwitchMode: (mode: WorkspaceMode) => void;
+  currentUserRole?: CollaboratorRole;
   isOutlineOpen: boolean;
   onToggleOutline: () => void;
   currentUserDisplayName: string;
@@ -754,6 +843,7 @@ interface LeftIconRailProps {
 export const LeftIconRail: React.FC<LeftIconRailProps> = ({
   activeMode,
   onSwitchMode,
+  currentUserRole = 'owner',
   isOutlineOpen,
   onToggleOutline,
   currentUserDisplayName,
@@ -785,6 +875,7 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
   const enableProductionRevisions =
     systemFlags?.enable_production_revisions ?? DEFAULT_SYSTEM_SETTINGS.enable_production_revisions;
   const visibleModeItems = MODE_NAV_ITEMS.filter((item) => {
+    if (!canAccessWorkspaceViews(currentUserRole) && item.id !== 'screenplay') return false;
     if (item.id === 'beats') return enableBeatBoard;
     if (item.id === 'writers-room') return enableWritersRoom;
     if (item.id === 'reports') return enableProductionReports;

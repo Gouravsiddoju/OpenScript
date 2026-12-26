@@ -134,6 +134,10 @@ import {
   LivePresence,
   SceneTake,
   canFinalizeSceneTake,
+  canAccessWorkspaceViews,
+  canAddNotes,
+  canEditTitlePage,
+  canExportScript,
   WritersRoomData,
   createDefaultWritersRoomData,
   BeatGraphPosition,
@@ -3357,7 +3361,7 @@ export default function App() {
   };
 
   const switchMode = (newMode: 'screenplay' | 'beats' | 'fountain' | 'reports' | 'writers-room') => {
-    if (authToken && currentUserRole === 'co-writer' && newMode !== 'screenplay') return;
+    if (authToken && !canAccessWorkspaceViews(currentUserRole) && newMode !== 'screenplay') return;
     if (newMode === 'beats' && !systemFlags.enable_beat_board) return;
     if (newMode === 'writers-room' && !systemFlags.enable_writers_room) return;
     if (newMode === 'reports' && !systemFlags.enable_production_reports) return;
@@ -4244,6 +4248,7 @@ export default function App() {
           }}
           onOpenShareModal={() => setIsShareModalOpen(true)}
           onOpenNotes={() => setIsNotesPanelOpen(true)}
+          notesCount={notes.filter((n) => !n.resolved).length}
           onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
           hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
@@ -4288,6 +4293,7 @@ export default function App() {
           <LeftIconRail
             activeMode={activeMode}
             onSwitchMode={(mode) => switchMode(mode)}
+            currentUserRole={currentUserRole}
             isOutlineOpen={sidebarOpen}
             onToggleOutline={() => setSidebarOpen((p) => !p)}
             currentUserDisplayName={currentUser?.displayName || 'Screenwriter'}
@@ -4352,6 +4358,7 @@ export default function App() {
             />
           </div>
 
+          {canEditTitlePage(currentUserRole) && (
           <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant shrink-0">
             <button
               id="outline-title-page-link"
@@ -4364,6 +4371,7 @@ export default function App() {
               <span className="sr-only">PROJECT METADATA</span>
             </button>
           </div>
+          )}
         </aside>
 
         {/* Main Studio Viewport */}
@@ -4411,8 +4419,8 @@ export default function App() {
               </button>
             )}
 
-            {/* Right-Side Translucent Script Notes Margin Pill */}
-            {!focusMode && activeMode === 'screenplay' && !isNotesPanelOpen && (
+            {/* Right-Side Translucent Script Notes Margin Pill (hidden for readers) */}
+            {!focusMode && activeMode === 'screenplay' && !isNotesPanelOpen && canAddNotes(currentUserRole) && (
               <button
                 id="toggle-right-sidebar"
                 type="button"
@@ -4829,7 +4837,7 @@ export default function App() {
 
       {/* Phase 3 ScriptNotes Flyout Panel */}
       <ScriptNotesPanel
-        isOpen={isNotesPanelOpen && !focusMode}
+        isOpen={isNotesPanelOpen && !focusMode && canAddNotes(currentUserRole)}
         onClose={() => setIsNotesPanelOpen(false)}
         notes={notes}
         onAddNote={handleAddNote}
@@ -4925,7 +4933,7 @@ export default function App() {
       {/* Universal Screenplay Export Modal */}
       <ExportModal
         projectId={documentId}
-        isOpen={isExportModalOpen}
+        isOpen={isExportModalOpen && canExportScript(currentUserRole)}
         onClose={() => setIsExportModalOpen(false)}
         blocks={htmlToBlocks(scriptHtml)}
         metadata={titleMetadata}
