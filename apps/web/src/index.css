@@ -150,11 +150,13 @@
   background: #5D656E;
 }
 
-/* Hide scrollbar utility */
-.no-scrollbar::-webkit-scrollbar {
+/* Hide scrollbar utility (both class names supported) */
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none !important;
 }
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
 }
@@ -429,8 +431,18 @@
 }
 @media screen and (max-width: 768px) {
   .screenplay-stack > .screenplay-page {
-    width: var(--paper-width, 100%) !important;
-    max-width: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+  }
+  .screenplay-page .ProseMirror {
+    font-size: 9.5pt !important;
+    line-height: 1.28 !important;
+    min-height: 55vh !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
   }
 }
 .paper-zoom-controls { display: flex; align-items: center; gap: 2px; }

@@ -36,15 +36,20 @@ export function PaperZoomControls({ paper, host, toolbarVisible, focusMode, mobi
       const end = bar && mobile ? Math.min(bottom, bar.top - 6) : bottom;
       // Mobile already has responsive paper typography and a fluid page width.
       // Freeze its unzoomed width so scaling never rewraps the text.
-      const paperWidth = matchMedia('(max-width: 768px)').matches ? Math.max(1, width) : LETTER_WIDTH;
+      const isNarrowViewport = matchMedia('(max-width: 768px)').matches;
+      const paperWidth = isNarrowViewport ? Math.max(1, width) : LETTER_WIDTH;
       const value = mode === 'fit' ? fitZoom(width, end - top - inset, paperWidth) : mode;
-      const scale = value / 100;
+      const scale = isNarrowViewport && mode === 100 ? 1 : value / 100;
       const pages = Array.from(stack.querySelectorAll<HTMLElement>(':scope > .screenplay-page'));
       const anchor = pages.find(page => page.getBoundingClientRect().bottom > top + inset) ?? body;
       const offset = Math.max(0, (top + inset - anchor.getBoundingClientRect().top) / applied.current);
       const changed = scale !== applied.current || stack.dataset.paperFit !== String(mode === 'fit');
       stack.style.setProperty('--paper-scale', String(scale));
-      stack.style.setProperty('--paper-width', paperWidth + 'px');
+      if (isNarrowViewport && mode === 100) {
+        stack.style.removeProperty('--paper-width');
+      } else {
+        stack.style.setProperty('--paper-width', paperWidth + 'px');
+      }
       stack.style.setProperty('--paper-top', inset + 'px');
       stack.dataset.paperFit = String(mode === 'fit');
       if (changed && desk.scrollTop > 0) {
