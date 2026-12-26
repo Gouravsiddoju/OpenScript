@@ -32,6 +32,7 @@ describe('Beta Access Request & Admin Approval API', () => {
       const login = await server.inject({ method: 'POST', url: '/api/v1/auth/login',
         payload: { email: 'waitlist-writer@example.com', password: 'WriterTest123' } });
       expect(login.statusCode).toBe(200);
+      expect(login.json().user.earlyAccessWelcome).toBe(true);
     } finally {
       mail.mockRestore();
       await ResilientStore.setSystemSetting('coming_soon_mode', false);
