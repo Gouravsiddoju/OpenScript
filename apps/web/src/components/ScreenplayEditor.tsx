@@ -1516,9 +1516,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-testid="mobile-keyboard-accessory-toolbar"
             style={{
               position: 'fixed',
-              left: isFocusMode ? 0 : '2.25rem',
+              left: 0,
               right: 0,
-              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : '2rem',
+              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
               zIndex: 35,
               transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
               opacity: isToolbarVisible ? 1 : 0,
@@ -1765,9 +1765,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           data-testid="mobile-smarttype-ribbon"
           style={{
             position: 'fixed',
-            left: isFocusMode ? 0 : '2.25rem',
+            left: 0,
             right: 0,
-            bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
+            bottom: `calc(${Math.max(0, viewportBottomOffset) + 64}px + env(safe-area-inset-bottom, 0px))`,
             zIndex: 36,
             transition: 'bottom 0.15s ease-out',
           }}
