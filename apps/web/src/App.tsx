@@ -4425,11 +4425,11 @@ export default function App() {
                 toggleFocusMode();
               }
             }}
-            className={`flex-1 overflow-y-auto flex justify-center transition-colors duration-300 ${
+            className={`flex-1 overflow-y-auto max-md:overflow-x-hidden flex justify-center transition-colors duration-300 ${
               focusMode
-                ? 'bg-light-surface-container dark:bg-dark-surface px-4 py-10 sm:py-14'
+                ? 'bg-light-surface-container dark:bg-dark-surface px-2 sm:px-4 py-10 sm:py-14'
                 : activeMode === 'screenplay'
-                ? 'bg-light-surface-container dark:bg-dark-surface p-2 sm:p-8'
+                ? 'bg-light-surface-container dark:bg-dark-surface px-2 pt-2 pb-24 sm:p-8'
                 : 'bg-light-surface-container dark:bg-dark-surface'
             }`}
           >
