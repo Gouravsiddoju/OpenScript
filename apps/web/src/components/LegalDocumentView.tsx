@@ -27,7 +27,7 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
   return (
     <div className="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
       <header className="sticky top-0 z-20 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/95 dark:bg-dark-surface-container/95 backdrop-blur">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -38,9 +38,8 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
               <span>Back to Studio</span>
             </button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center">
             <OpenScriptLogo />
-            <span className="font-display text-sm font-semibold tracking-tight">OpenScript Studio</span>
           </div>
           <nav className="flex items-center gap-3 text-xs font-medium">
             <a
@@ -168,11 +167,10 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
                   1. Information We Collect
                 </h2>
                 <p>
-                  When you request early access, register, or sign in to OpenScript Studio, we collect your email
-                  address, display name, authentication metadata (including Google account email and profile identifier if
-                  you use Google Sign-In), and any optional role or project note you submit. While using the studio, we
-                  store your screenplay documents, revisions, notes, collaborator memberships, and security audit logs
-                  (such as IP address and login timestamps).
+                  When you request access, create an account, or sign in to OpenScript Studio, we collect your name,
+                  email address, and sign-in details (including basic profile information if you use Google Sign-In).
+                  As you use the Service, we store your screenplays, notes, collaborator permissions, and basic
+                  security logs needed to keep your account safe.
                 </p>
               </section>
 
@@ -181,10 +179,10 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
                   2. How We Use Your Data
                 </h2>
                 <p>
-                  We use your information strictly to authenticate your account, persist and synchronize your screenplays
-                  and collaborator edits, send transactional emails (such as invitations, beta approvals, and password
-                  resets), and protect the platform against abuse. We do <strong>not</strong> sell your personal data,
-                  and we do <strong>not</strong> use your scripts to train AI models.
+                  We use your information strictly to authenticate your account, save and sync your screenplays and
+                  collaborator edits, send essential account emails (such as invitations, access approvals, and password
+                  resets), and protect the Service against misuse. We do <strong>not</strong> sell your personal
+                  information, and we do <strong>not</strong> use your scripts to train AI models.
                 </p>
               </section>
 
@@ -194,22 +192,20 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
                 </h2>
                 <p>
                   OpenScript Studio&rsquo;s use of information received from Google APIs adheres to the Google API
-                  Services User Data Policy, including Limited Use requirements. To operate the Service, data is
-                  processed by infrastructure providers including Cloudflare (edge routing &amp; hosting), Render
-                  (application hosting), managed PostgreSQL (database storage), and transactional email providers
-                  (Resend/Brevo).
+                  Services User Data Policy, including Limited Use requirements. We rely on trusted cloud hosting,
+                  database, and email service providers solely to operate and secure the Service on our behalf.
                 </p>
               </section>
 
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
-                  4. Browser Storage, Retention &amp; Deletion
+                  4. Retention, Security &amp; Your Choices
                 </h2>
                 <p>
-                  OpenScript Studio uses browser storage (`localStorage` and `sessionStorage`) to keep your session
-                  active and preserve unsynced offline edits. We retain your account and script data while your account
-                  is active or as needed to provide the Service. You may delete projects at any time from your
-                  dashboard or request account and data deletion by emailing{' '}
+                  We use essential browser storage to keep you signed in and protect unsaved drafts while you write. We
+                  retain your data while your account remains active or as required to provide the Service. You may
+                  delete your projects at any time from your dashboard, or request full account and data deletion by
+                  contacting{' '}
                   <a href="mailto:studio@ssnpictures.in" className="text-light-primary dark:text-dark-primary underline">
                     studio@ssnpictures.in
                   </a>
@@ -219,6 +215,9 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
             </div>
           )}
         </div>
+        <p className="text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-8">
+          &copy; {new Date().getFullYear()} SSN Pictures. All rights reserved.
+        </p>
       </main>
     </div>
   );
