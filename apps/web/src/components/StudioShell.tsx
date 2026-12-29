@@ -322,6 +322,20 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </div>
           )}
 
+          {allowTitlePage && !enableProductionRevisions && (
+            <button
+              type="button"
+              data-testid="header-title-page-button"
+              onClick={onOpenTitleModal}
+              title="Title Page & Watermark"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+                edit_note
+              </span>
+              <span className="hidden md:inline">Title Page</span>
+            </button>
+          )}
           {roleBadgeLabel && (
             <span
               data-testid="header-role-badge"
