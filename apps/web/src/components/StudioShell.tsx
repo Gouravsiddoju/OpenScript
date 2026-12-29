@@ -570,7 +570,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 {userInitials}
               </span>
               <span className="hidden md:inline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'} · Studio Pro
+                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
               </span>
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 16 }} aria-hidden="true">
                 expand_more
