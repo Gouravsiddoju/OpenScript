@@ -25,6 +25,7 @@ import { patRoutes } from './routes/pat.routes';
 import { mcpRoutes } from './routes/mcp.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 import { getCachedSchemaHealth } from './services/schemaGuard.service';
+import { getAppVersionManifest } from './utils/appVersion';
 import { getValidatedCorsOrigins } from './utils/cors';
 
 const API_CSP: ContentSecurityPolicyOptions = {
@@ -213,6 +214,7 @@ export function buildServer() {
           properties: {
             status: { type: 'string' },
             service: { type: 'string' },
+            version: { type: 'string' },
             storage: {
               type: 'object',
               additionalProperties: false,
@@ -238,9 +240,11 @@ export function buildServer() {
   }, async () => {
     const storageStatus = CloudStorageService.getStatus();
     const databaseSchema = getCachedSchemaHealth();
+    const versionManifest = getAppVersionManifest();
     return {
       status: 'ok',
       service: 'openscript-api',
+      version: versionManifest.version,
       storage: { status: storageStatus.configured ? 'connected' : 'local' },
       databaseSchema,
       timestamp: new Date().toISOString(),
