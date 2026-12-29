@@ -162,7 +162,7 @@ export class PatService {
 
   static async verifyToken(rawToken: string): Promise<{
     pat: PatRecord;
-    user: { id: string; email: string; displayName: string; role: string; status: string };
+    user: { id: string; email: string; displayName: string; role: string; status: string; acceptedTermsVersion: string | null };
   } | null> {
     if (!rawToken || !rawToken.startsWith('os_pat_')) return null;
     const tokenHash = hashPat(rawToken);
@@ -219,6 +219,7 @@ export class PatService {
         displayName: user.displayName,
         role: user.role,
         status: user.status,
+        acceptedTermsVersion: user.acceptedTermsVersion ?? null,
       },
     };
   }

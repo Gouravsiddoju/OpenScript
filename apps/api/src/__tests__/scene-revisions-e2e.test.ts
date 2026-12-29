@@ -44,7 +44,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
     expect(regOwner.statusCode).toBe(201);
     ownerToken = JSON.parse(regOwner.body).token;
@@ -52,7 +52,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     const regCo = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: coWriterCredentials.email, password: coWriterCredentials.password, displayName: coWriterCredentials.displayName },
+      payload: { email: coWriterCredentials.email, password: coWriterCredentials.password, displayName: coWriterCredentials.displayName, acceptedTerms: true },
     });
     expect(regCo.statusCode).toBe(201);
     coWriterToken = JSON.parse(regCo.body).token;
@@ -60,7 +60,7 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     const regReader = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName },
+      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName, acceptedTerms: true },
     });
     expect(regReader.statusCode).toBe(201);
     readerToken = JSON.parse(regReader.body).token;

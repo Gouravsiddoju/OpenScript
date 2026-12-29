@@ -12,6 +12,8 @@ export const users = pgTable('users', {
   planExpiresAt: timestamp('plan_expires_at'),
   bonusAiCredits: integer('bonus_ai_credits').default(0).notNull(),
   mustChangePassword: boolean('must_change_password').default(false).notNull(),
+  acceptedTermsVersion: text('accepted_terms_version'),
+  acceptedTermsAt: timestamp('accepted_terms_at'),
   lastLoginAt: timestamp('last_login_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),

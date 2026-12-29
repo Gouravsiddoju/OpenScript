@@ -29,7 +29,7 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
@@ -37,7 +37,7 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
     const regCollab = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: collaboratorCredentials.email, password: collaboratorCredentials.password, displayName: collaboratorCredentials.displayName },
+      payload: { email: collaboratorCredentials.email, password: collaboratorCredentials.password, displayName: collaboratorCredentials.displayName, acceptedTerms: true },
     });
     collaboratorToken = JSON.parse(regCollab.body).token;
 
@@ -45,7 +45,7 @@ describe('Backend API: Projects Lifecycle, RBAC Access & Share Joining', () => {
     const regStranger = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: strangerCredentials.email, password: strangerCredentials.password, displayName: strangerCredentials.displayName },
+      payload: { email: strangerCredentials.email, password: strangerCredentials.password, displayName: strangerCredentials.displayName, acceptedTerms: true },
     });
     strangerToken = JSON.parse(regStranger.body).token;
   });

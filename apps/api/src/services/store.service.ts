@@ -84,6 +84,8 @@ export interface InMemUser {
   planExpiresAt?: Date | null;
   bonusAiCredits: number;
   mustChangePassword: boolean;
+  acceptedTermsVersion?: string | null;
+  acceptedTermsAt?: Date | null;
   lastLoginAt?: Date | null;
   createdAt: Date;
 }
@@ -168,6 +170,8 @@ function mapUserRow(u: any): InMemUser {
     planExpiresAt: u.planExpiresAt ? new Date(u.planExpiresAt) : null,
     bonusAiCredits: typeof u.bonusAiCredits === 'number' ? u.bonusAiCredits : Number(u.bonusAiCredits || 0),
     mustChangePassword: Boolean(u.mustChangePassword),
+    acceptedTermsVersion: u.acceptedTermsVersion ?? null,
+    acceptedTermsAt: u.acceptedTermsAt ? new Date(u.acceptedTermsAt) : null,
     lastLoginAt: u.lastLoginAt ?? null,
     createdAt: u.createdAt,
   };
@@ -1487,6 +1491,8 @@ export class ResilientStore {
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan_expires_at" timestamp`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "bonus_ai_credits" integer DEFAULT 0 NOT NULL`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "must_change_password" boolean DEFAULT false NOT NULL`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_version" text`;
+      await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_at" timestamp`;
       await queryClient`
         CREATE TABLE IF NOT EXISTS "password_resets" (
           "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -1791,11 +1797,34 @@ export class ResilientStore {
       planExpiresAt: null,
       bonusAiCredits: 0,
       mustChangePassword: false,
+      acceptedTermsVersion: null,
+      acceptedTermsAt: null,
       lastLoginAt: null,
       createdAt: new Date(),
     };
     memStore.users.set(id, userObj);
     return userObj;
+  }
+
+  static async acceptTerms(userId: string, version: string): Promise<InMemUser | null> {
+    const now = new Date();
+    if (isDbActive()) try {
+      const [u] = await db.update(users)
+        .set({ acceptedTermsVersion: version, acceptedTermsAt: now, updatedAt: now })
+        .where(eq(users.id, userId))
+        .returning();
+      if (u) {
+        const mapped = mapUserRow(u);
+        memStore.users.set(u.id, mapped);
+        return mapped;
+      }
+    } catch (err) { handleDbErr(err); }
+
+    const memUser = memStore.users.get(userId);
+    if (!memUser) return null;
+    memUser.acceptedTermsVersion = version;
+    memUser.acceptedTermsAt = now;
+    return memUser;
   }
 
   static async createSession(userId: string, tokenHash: string, expiresAt: Date) {
