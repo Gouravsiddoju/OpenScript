@@ -80,6 +80,7 @@ import { ProjectDashboard } from './components/ProjectDashboard';
 import {
   LegalDocumentView,
   LegalDocType,
+  TermsAcceptanceGate,
   resolveLegalPathname,
 } from './components/LegalDocumentView';
 import {
@@ -153,6 +154,7 @@ import {
   BeatGraphPosition,
   BeatGraphEdge,
   DEFAULT_SYSTEM_SETTINGS,
+  CURRENT_TERMS_VERSION,
 } from '@openscript/screenplay-schema';
 
 const INITIAL_SCRIPT_HTML = '';
@@ -273,6 +275,20 @@ function extractScenes(html: string): SceneItem[] {
   }
 
   return scenes;
+}
+
+/**
+ * Records acceptance of the current Terms of Service and Privacy Policy.
+ * Sends a bodyless POST with only the Authorization header (no Content-Type)
+ * to avoid HTTP 400 on servers that reject content-type headers with empty bodies.
+ */
+export async function acceptTerms(authToken: string): Promise<Response> {
+  return fetch('/api/v1/auth/accept-terms', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${authToken}`,
+    },
+  });
 }
 
 export default function App() {
@@ -2019,6 +2035,8 @@ export default function App() {
           role: data.user.role || prev.role,
           platformRole: data.user.platformRole || prev.platformRole || 'user',
           status: data.user.status || prev.status || 'active',
+          acceptedTermsVersion: data.user.acceptedTermsVersion ?? null,
+          acceptedTermsAt: data.user.acceptedTermsAt ?? null,
         }));
         setCurrentUserRole(data.user.role || 'owner');
         if (data.user.id) {
@@ -4151,6 +4169,39 @@ export default function App() {
     );
   }
 
+  // Compulsory Terms & Privacy Acceptance Gate: blocks entry for any user who has not accepted CURRENT_TERMS_VERSION
+  if (
+    authToken &&
+    shouldVerifySessionWithServer(authToken) &&
+    currentUser?.acceptedTermsVersion !== CURRENT_TERMS_VERSION
+  ) {
+    return (
+      <TermsAcceptanceGate
+        userDisplayName={currentUser?.displayName || currentUser?.email}
+        onOpenDoc={(docType) => navigateLegalRoute(docType)}
+        onLogout={handleLogout}
+        onAccept={async () => {
+           const res = await acceptTerms(authToken);
+           const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error || 'Failed to record terms acceptance');
+          }
+          setCurrentUser((prev) => {
+            const next = {
+              ...prev,
+              acceptedTermsVersion: data?.user?.acceptedTermsVersion || CURRENT_TERMS_VERSION,
+              acceptedTermsAt: data?.user?.acceptedTermsAt || new Date().toISOString(),
+            };
+            try {
+              localStorage.setItem('openscript_user', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }}
+      />
+    );
+  }
+
   if (isAdminRoute) {
     return (
       <React.Suspense
@@ -4346,6 +4397,7 @@ export default function App() {
           onOpenNotes={() => setIsNotesPanelOpen(true)}
           notesCount={notes.filter((n) => !n.resolved).length}
           onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
+          hasExistingTakes={sceneTakes.length > 0}
           hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onSaveToLocalDisk={handleSaveToLocalDisk}

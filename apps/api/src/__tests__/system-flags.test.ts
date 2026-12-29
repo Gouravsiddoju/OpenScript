@@ -17,6 +17,12 @@ const PUBLIC_FLAGS: SystemSettingKey[] = [
   'enable_writers_room',
   'enable_realtime_collab',
   'enable_mcp_pat',
+  'watermark_free_pdf',
+];
+
+const ALL_PUBLIC_SYSTEM_KEYS: SystemSettingKey[] = [
+  ...PUBLIC_FLAGS,
+  'free_project_limit',
 ];
 
 describe('System Feature Flags API (S1-A1 #225)', () => {
@@ -29,8 +35,8 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
   });
 
   afterAll(async () => {
-    // Reset all public flags to defaults so subsequent test suites are unaffected
-    for (const key of PUBLIC_FLAGS) {
+    // Reset all public flags and freemium settings to defaults so subsequent test suites are unaffected
+    for (const key of ALL_PUBLIC_SYSTEM_KEYS) {
       await ResilientStore.setSystemSetting(key, DEFAULT_SYSTEM_SETTINGS[key], null);
     }
     if (originalBootstrap === undefined) {
@@ -66,7 +72,7 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
   }
 
   describe('GET /api/v1/system/flags (public, no auth)', () => {
-    it('returns all seven flags with default values', async () => {
+    it('returns all public flags and freemium limits with default values', async () => {
       const res = await server.inject({
         method: 'GET',
         url: '/api/v1/system/flags',
@@ -82,6 +88,8 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
         enable_writers_room: true,
         enable_realtime_collab: true,
         enable_mcp_pat: true,
+        watermark_free_pdf: true,
+        free_project_limit: 3,
       });
     });
 
@@ -94,7 +102,7 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
       const body = JSON.parse(res.body);
       const keys = Object.keys(body.flags);
       for (const key of keys) {
-        expect(PUBLIC_FLAGS).toContain(key as SystemSettingKey);
+        expect(ALL_PUBLIC_SYSTEM_KEYS).toContain(key as SystemSettingKey);
       }
       expect(body.flags).not.toHaveProperty('early_access_emails');
       expect(body.flags).not.toHaveProperty('maintenance_banner');
@@ -203,16 +211,90 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
       const body = JSON.parse(res.body);
       expect(body.flags.enable_production_revisions).toBe(true);
     });
+
+    it('updates free_project_limit with validation and audit logging (#230)', async () => {
+      const superAuth = await createReadySuperAdmin('flags_limit_admin');
+
+      const badZero = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/free_project_limit',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: 0, reason: 'Invalid zero limit' },
+      });
+      expect(badZero.statusCode).toBe(400);
+
+      const badFloat = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/free_project_limit',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: 2.5, reason: 'Invalid float limit' },
+      });
+      expect(badFloat.statusCode).toBe(400);
+
+      const badString = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/free_project_limit',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: '5', reason: 'Invalid string limit' },
+      });
+      expect(badString.statusCode).toBe(400);
+
+      const okRes = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/free_project_limit',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: 5, reason: 'Raise free limit for beta' },
+      });
+      expect(okRes.statusCode).toBe(200);
+      expect(JSON.parse(okRes.body).settings.free_project_limit).toBe(5);
+
+      const publicRes = await server.inject({ method: 'GET', url: '/api/v1/system/flags' });
+      expect(publicRes.statusCode).toBe(200);
+      expect(JSON.parse(publicRes.body).flags.free_project_limit).toBe(5);
+
+      const logs = await ResilientStore.listAdminAuditLogs({ action: 'admin.setting.free_project_limit' });
+      expect(logs.logs.length).toBeGreaterThan(0);
+      expect(logs.logs[0].metadataJson).toMatchObject({ value: 5 });
+    });
+
+    it('updates watermark_free_pdf with validation and audit logging (#230)', async () => {
+      const superAuth = await createReadySuperAdmin('flags_watermark_admin');
+
+      const badRes = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/watermark_free_pdf',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: 'yes', reason: 'Invalid watermark value' },
+      });
+      expect(badRes.statusCode).toBe(400);
+
+      const okRes = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/settings/watermark_free_pdf',
+        headers: { authorization: `Bearer ${superAuth.token}` },
+        payload: { value: false, reason: 'Disable watermark for beta' },
+      });
+      expect(okRes.statusCode).toBe(200);
+      expect(JSON.parse(okRes.body).settings.watermark_free_pdf).toBe(false);
+
+      const publicRes = await server.inject({ method: 'GET', url: '/api/v1/system/flags' });
+      expect(publicRes.statusCode).toBe(200);
+      expect(JSON.parse(publicRes.body).flags.watermark_free_pdf).toBe(false);
+
+      const logs = await ResilientStore.listAdminAuditLogs({ action: 'admin.setting.watermark_free_pdf' });
+      expect(logs.logs.length).toBeGreaterThan(0);
+      expect(logs.logs[0].metadataJson).toMatchObject({ value: false });
+    });
   });
 
   describe('SystemSettingsMap schema', () => {
-    it('includes all seven new keys in SYSTEM_SETTING_KEYS', () => {
-      for (const key of PUBLIC_FLAGS) {
+    it('includes all public keys in SYSTEM_SETTING_KEYS', () => {
+      for (const key of ALL_PUBLIC_SYSTEM_KEYS) {
         expect(SYSTEM_SETTING_KEYS).toContain(key);
       }
     });
 
-    it('DEFAULT_SYSTEM_SETTINGS has exact defaults for all seven flags', () => {
+    it('DEFAULT_SYSTEM_SETTINGS has exact defaults for all flags and freemium settings', () => {
       expect(DEFAULT_SYSTEM_SETTINGS.enable_production_reports).toBe(false);
       expect(DEFAULT_SYSTEM_SETTINGS.enable_fountain_source_view).toBe(false);
       expect(DEFAULT_SYSTEM_SETTINGS.enable_cloud_storage_modal).toBe(false);
@@ -220,6 +302,8 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
       expect(DEFAULT_SYSTEM_SETTINGS.enable_beat_board).toBe(true);
       expect(DEFAULT_SYSTEM_SETTINGS.enable_writers_room).toBe(true);
       expect(DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab).toBe(true);
+      expect(DEFAULT_SYSTEM_SETTINGS.free_project_limit).toBe(3);
+      expect(DEFAULT_SYSTEM_SETTINGS.watermark_free_pdf).toBe(true);
     });
   });
 });

@@ -32,6 +32,7 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
         email: ownerCredentials.email,
         password: ownerCredentials.password,
         displayName: ownerCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     const ownerData = JSON.parse(userRes.body);
@@ -46,6 +47,7 @@ describe('Backend API: Collaboration Server & Real-time Rooms', () => {
         email: writer2Credentials.email,
         password: writer2Credentials.password,
         displayName: writer2Credentials.displayName,
+        acceptedTerms: true,
       },
     });
     const w2Data = JSON.parse(w2Res.body);

@@ -72,6 +72,18 @@ function runCheck() {
     process.exit(1);
   }
 
+  const schemaIndexPath = join(ROOT_DIR, 'packages', 'screenplay-schema', 'src', 'index.ts');
+  if (existsSync(schemaIndexPath)) {
+    const schemaSrc = readFileSync(schemaIndexPath, 'utf-8');
+    const termsMatch = schemaSrc.match(/export\s+const\s+CURRENT_TERMS_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    if (termsMatch && termsMatch[1] !== meta.termsVersion) {
+      console.error(
+        `Terms version parity check failed! version.json termsVersion ("${meta.termsVersion}") !== CURRENT_TERMS_VERSION ("${termsMatch[1]}") in packages/screenplay-schema/src/index.ts`
+      );
+      process.exit(1);
+    }
+  }
+
   console.log(`Version parity OK: v${meta.version} (minClient: v${meta.minSupportedClientVersion}, terms: ${meta.termsVersion})`);
 }
 

@@ -32,6 +32,7 @@ function renderHeader(role: CollaboratorRole, notesCount = 2) {
       onOpenNotes={vi.fn()}
       notesCount={notesCount}
       onOpenRevisionsDrawer={vi.fn()}
+      hasExistingTakes={true}
       hasCollaborators={true}
       onOpenExportModal={vi.fn()}
       onSaveToLocalDisk={vi.fn()}

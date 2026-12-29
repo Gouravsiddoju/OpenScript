@@ -86,6 +86,8 @@ function buildUserProfile(user: any, fallbackEmail = ''): UserProfileData {
     displayName,
     role,
     earlyAccessWelcome: Boolean(user?.earlyAccessWelcome),
+    acceptedTermsVersion: user?.acceptedTermsVersion ?? null,
+    acceptedTermsAt: user?.acceptedTermsAt ?? null,
     studio: user?.studio || `${displayName}'s Studio`,
     color: user?.color || (role === 'co-writer' ? '#3b82f6' : role === 'commenter' ? '#ec4899' : '#f59e0b'),
   };
@@ -113,6 +115,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [betaNote, setBetaNote] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [resetToken, setResetToken] = useState(initialResetToken || '');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -437,6 +440,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setError('Please enter your name and a valid email address.');
         return;
       }
+      if (!acceptedTerms) {
+        setError('Please agree to the Terms of Service and Privacy Policy to continue.');
+        return;
+      }
       setIsLoading(true);
       try {
         const res = await fetch('/api/v1/system/beta-request', {
@@ -473,6 +480,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setError('Password must be at least 8 characters long and contain at least one letter and one number.');
         return;
       }
+      if (!acceptedTerms) {
+        setError('Please agree to the Terms of Service and Privacy Policy to create an account.');
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -483,6 +494,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         email,
         password,
         displayName,
+        acceptedTerms: mode === 'register' ? acceptedTerms : undefined,
       });
 
       const userProfile = buildUserProfile(data.user, email.trim());
@@ -928,9 +940,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   />
                 </label>
 
+                <label className="flex items-start gap-2.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-light-outline-variant dark:border-dark-outline-variant accent-light-primary dark:accent-dark-primary shrink-0"
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <a href="/terms" className="underline text-light-primary dark:text-dark-primary">
+                      Terms of Service
+                    </a>{' '}
+                    and{' '}
+                    <a href="/privacy" className="underline text-light-primary dark:text-dark-primary">
+                      Privacy Policy
+                    </a>
+                    .
+                  </span>
+                </label>
+
                 <button
                   type="submit"
-                  disabled={isLoading || isGoogleLoading}
+                  disabled={isLoading || isGoogleLoading || !acceptedTerms}
                   className="w-full min-h-[44px] mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container disabled:opacity-50 transition-colors duration-state-change"
                 >
                   {isLoading ? (
@@ -1047,9 +1079,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   )}
                 </div>
 
+                {mode === 'register' && (
+                  <label className="flex items-start gap-2.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-light-outline-variant dark:border-dark-outline-variant accent-light-primary dark:accent-dark-primary shrink-0"
+                    />
+                    <span>
+                      I agree to the{' '}
+                      <a href="/terms" className="underline text-light-primary dark:text-dark-primary">
+                        Terms of Service
+                      </a>{' '}
+                      and{' '}
+                      <a href="/privacy" className="underline text-light-primary dark:text-dark-primary">
+                        Privacy Policy
+                      </a>
+                      .
+                    </span>
+                  </label>
+                )}
+
                 <button
                   type="submit"
-                  disabled={isLoading || (mode === 'register' && !pwStrength.isValid)}
+                  disabled={isLoading || (mode === 'register' && (!pwStrength.isValid || !acceptedTerms))}
                   className="w-full min-h-[44px] mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container disabled:opacity-50 transition-colors duration-state-change"
                 >
                   {isLoading ? (
@@ -1200,7 +1254,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       {/* Quiet Studio Footer (desktop/tablet; moved inside sheet on mobile so it never occludes bottom CTA) */}
       <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-4 py-2 text-center">
         <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          SSN Pictures · v{CLIENT_APP_VERSION} · Offline-ready PWA · Fountain &amp; FDX
+          SSN Pictures · v{CLIENT_APP_VERSION}
         </span>
         <span className="text-light-outline-variant dark:text-dark-outline-variant">·</span>
         <a

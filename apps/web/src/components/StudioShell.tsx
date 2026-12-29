@@ -48,6 +48,7 @@ interface StudioHeaderProps {
   onOpenNotes: () => void;
   notesCount?: number;
   onOpenRevisionsDrawer?: () => void;
+  hasExistingTakes?: boolean;
   hasCollaborators?: boolean;
   onOpenExportModal: () => void;
   onSaveToLocalDisk: () => void;
@@ -112,6 +113,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenNotes,
   notesCount = 0,
   onOpenRevisionsDrawer,
+  hasExistingTakes = false,
   hasCollaborators = true,
   onOpenExportModal,
   onSaveToLocalDisk,
@@ -320,6 +322,20 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </div>
           )}
 
+          {allowTitlePage && !enableProductionRevisions && (
+            <button
+              type="button"
+              data-testid="header-title-page-button"
+              onClick={onOpenTitleModal}
+              title="Title Page & Watermark"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+                edit_note
+              </span>
+              <span className="hidden md:inline">Title Page</span>
+            </button>
+          )}
           {roleBadgeLabel && (
             <span
               data-testid="header-role-badge"
@@ -333,7 +349,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         {/* Right: Role-tailored actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
           {/* Scene Revisions (Review changes) Trigger — Owner only */}
-          {onOpenRevisionsDrawer && isOwner && (
+          {onOpenRevisionsDrawer && isOwner && (hasCollaborators || hasExistingTakes) && (
             <button
               type="button"
               data-testid="header-takes-button"
@@ -568,7 +584,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 {userInitials}
               </span>
               <span className="hidden md:inline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
+                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
               </span>
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 16 }} aria-hidden="true">
                 expand_more
@@ -585,7 +601,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {currentUser?.displayName || 'Screenwriter'}
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'} · Studio Pro
+{isProjectRoleVerified ? currentUserRole : 'Access unverified'}
                   </p>
                 </div>
 
@@ -734,7 +750,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 Title Page &amp; Watermark
               </button>
               )}
-              {onOpenRevisionsDrawer && currentUserRole === 'owner' && (
+              {onOpenRevisionsDrawer && currentUserRole === 'owner' && (hasCollaborators || hasExistingTakes) && (
                 <button
                   type="button"
                   data-testid="mobile-takes-button"
@@ -1123,24 +1139,10 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 15 }}>
                 help
               </span>
-            </button>
+             </button>
 
-            <div className="pt-1 border-t border-light-outline-variant dark:border-dark-outline-variant">
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                className="w-full flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-              >
-                <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                  Studio Theme
-                </span>
-                <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-                  {theme === 'dark' ? 'Light studio' : 'Dark studio'}
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
+           </div>
+         )}
       </div>
     </aside>
   );

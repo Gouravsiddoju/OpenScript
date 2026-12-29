@@ -10,3 +10,5 @@ export * from './writersRoom';
 export * from './admin';
 export * from './metadata';
 export * from './version';
+
+export const CURRENT_TERMS_VERSION = '2026-12-29';

@@ -72,6 +72,7 @@ describe('Google OAuth 2.0 Single Sign-On (SSO) API Tests (Issue #43)', () => {
         email: existingEmail,
         password: existingUser.password,
         displayName: existingUser.displayName,
+        acceptedTerms: true,
       },
     });
     expect(regRes.statusCode).toBe(201);
