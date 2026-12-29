@@ -22,7 +22,9 @@ describe('AuthModal Closed Beta / Coming Soon mode', () => {
     expect(markup).not.toContain('Continue with Google');
     expect(markup).toContain('Early Access Sign In');
     expect(markup).toContain('Toggle studio theme');
-    expect(markup).toContain('Offline-ready PWA');
+    expect(markup).toContain('SSN Pictures');
+    expect(markup).not.toContain('Offline-ready PWA');
+    expect(markup).not.toContain('Fountain &amp; FDX');
   });
 
   it('still renders Google SSO on login mode when enableGoogleOauth is true', () => {
