@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { PlatformRole, isPlatformAdminRole } from '@openscript/screenplay-schema';
+import { PlatformRole, CURRENT_TERMS_VERSION, isPlatformAdminRole } from '@openscript/screenplay-schema';
 import { AuthService } from '../services/auth.service';
 import { ResilientStore, InMemUser } from '../services/store.service';
 import {
@@ -17,7 +17,11 @@ declare module 'fastify' {
   }
 }
 
-export async function authenticateToken(request: FastifyRequest, reply: FastifyReply) {
+async function verifySessionToken(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  skipTermsCheck: boolean
+) {
   const authHeader = request.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return reply.status(401).send({ error: 'Unauthorized: Missing or invalid Authorization header' });
@@ -50,7 +54,19 @@ export async function authenticateToken(request: FastifyRequest, reply: FastifyR
     });
   }
 
+  if (!skipTermsCheck && user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+    return reply.status(403).send({
+      error: 'You must accept the current Terms of Service and Privacy Policy to continue.',
+      code: 'TERMS_ACCEPTANCE_REQUIRED',
+      requiredVersion: CURRENT_TERMS_VERSION,
+    });
+  }
+
   request.user = user;
+}
+
+export async function authenticateToken(request: FastifyRequest, reply: FastifyReply) {
+  return verifySessionToken(request, reply, false);
 }
 
 export function requireAdmin(allowedRoles?: Exclude<PlatformRole, 'user'>[]) {
@@ -92,13 +108,15 @@ export function requireAdmin(allowedRoles?: Exclude<PlatformRole, 'user'>[]) {
         planExpiresAt: null,
         bonusAiCredits: 0,
         mustChangePassword: false,
+        acceptedTermsVersion: localUser?.acceptedTermsVersion ?? CURRENT_TERMS_VERSION,
+        acceptedTermsAt: localUser?.acceptedTermsAt ?? null,
         lastLoginAt: null,
         createdAt: new Date(),
       };
       return;
     }
 
-    await authenticateToken(request, reply);
+    await verifySessionToken(request, reply, true);
     if (reply.sent || !request.user) return;
 
     const platformRole = request.user.platformRole || 'user';

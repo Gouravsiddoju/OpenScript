@@ -30,6 +30,7 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
           email: testUser.email,
           password: testUser.password,
           displayName: testUser.displayName,
+          acceptedTerms: true,
         },
       });
 
@@ -52,6 +53,7 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
           email: generateTestEmail('weak'),
           password: 'weak',
           displayName: 'Weak User',
+          acceptedTerms: true,
         },
       });
 
@@ -68,6 +70,7 @@ describe('Backend API: Authentication, Sessions & Profile Verification', () => {
           email: testUser.email,
           password: testUser.password,
           displayName: 'Duplicate Person',
+          acceptedTerms: true,
         },
       });
 

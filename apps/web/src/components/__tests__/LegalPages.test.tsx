@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LegalDocumentView, resolveLegalPathname } from '../LegalDocumentView';
+import { LegalDocumentView, TermsAcceptanceGate, resolveLegalPathname } from '../LegalDocumentView';
 import { AuthModal } from '../AuthModal';
 
 describe('LegalDocumentView & public legal routes', () => {
@@ -58,5 +58,22 @@ describe('LegalDocumentView & public legal routes', () => {
     expect(markup).toContain('href="/privacy"');
     expect(markup).toContain('Terms of Service');
     expect(markup).toContain('Privacy Policy');
+    expect(markup).toContain('type="checkbox"');
+  });
+
+  it('renders TermsAcceptanceGate for existing logged-in users who have not accepted current terms', () => {
+    const markup = renderToStaticMarkup(
+      <TermsAcceptanceGate
+        userDisplayName="Existing Writer"
+        onAccept={() => {}}
+        onOpenDoc={() => {}}
+        onLogout={() => {}}
+      />
+    );
+    expect(markup).toContain('Review &amp; Accept Terms');
+    expect(markup).toContain('Existing Writer');
+    expect(markup).toContain('Accept &amp; Continue');
+    expect(markup).toContain('type="checkbox"');
+    expect(markup).toContain('Log out');
   });
 });

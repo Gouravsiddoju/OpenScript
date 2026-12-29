@@ -1,4 +1,5 @@
 import { Server, onAuthenticatePayload, onLoadDocumentPayload, onStoreDocumentPayload } from '@hocuspocus/server';
+import { CURRENT_TERMS_VERSION } from '@openscript/screenplay-schema';
 import * as Y from 'yjs';
 export { Y };
 import { ResilientStore } from '../services/store.service';
@@ -225,6 +226,9 @@ export function createCollabServer(port = Number(process.env.COLLAB_PORT) || 300
       }
       if (user.mustChangePassword) {
         throw new Error('Forbidden: Initial password setup required');
+      }
+      if (user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+        throw new Error('Forbidden: Terms acceptance required');
       }
 
       let resolvedRole = 'co-writer';

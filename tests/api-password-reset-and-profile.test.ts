@@ -26,6 +26,7 @@ describe('Backend API: Password Reset & Profile Security', () => {
         email: initialCredentials.email,
         password: initialCredentials.password,
         displayName: 'Original Name',
+        acceptedTerms: true,
       },
     });
 
