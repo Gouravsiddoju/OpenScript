@@ -4389,6 +4389,7 @@ export default function App() {
           onOpenNotes={() => setIsNotesPanelOpen(true)}
           notesCount={notes.filter((n) => !n.resolved).length}
           onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
+          hasExistingTakes={sceneTakes.length > 0}
           hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onSaveToLocalDisk={handleSaveToLocalDisk}
