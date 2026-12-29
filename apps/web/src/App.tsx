@@ -77,6 +77,7 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
+import { LegalDocumentView, LegalDocType, resolveLegalPathname } from './components/LegalDocumentView';
 import { isAdminPathname, isAdminLoginPathname, isAdminForgotPathname } from './utils/adminRouting';
 
 const LazyAdminDashboard = React.lazy(() =>
@@ -300,6 +301,9 @@ export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
     typeof window !== 'undefined' && isAdminPathname(window.location.pathname)
   );
+  const [legalRoute, setLegalRoute] = useState<LegalDocType | null>(() =>
+    typeof window !== 'undefined' ? resolveLegalPathname(window.location.pathname) : null
+  );
 
   const [isDashboardOpen, setIsDashboardOpen] = useState<boolean>(() => {
     try {
@@ -343,8 +347,10 @@ export default function App() {
   // Support browser back/forward navigation seamlessly between Dashboard, Editor, and Admin
   useEffect(() => {
     const handlePopState = () => {
+      const nextLegal = resolveLegalPathname(window.location.pathname);
+      setLegalRoute(nextLegal);
       setIsAdminRoute(isAdminPathname(window.location.pathname));
-      if (isAdminPathname(window.location.pathname)) return;
+      if (isAdminPathname(window.location.pathname) || nextLegal) return;
       try {
         const nextView = resolveInitialView({
           pathname: window.location.pathname,
@@ -511,7 +517,7 @@ export default function App() {
   });
   // Keep the active view / document ID reflected in the browser URL address bar once authenticated
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (isAdminRoute || legalRoute) return;
     try {
       if (!authToken) {
         return;
@@ -4059,6 +4065,24 @@ export default function App() {
           }}
         />
       </React.Suspense>
+    );
+  }
+
+  const navigateLegalRoute = (next: LegalDocType | null) => {
+    setLegalRoute(next);
+    try {
+      const targetPath = next ? `/${next}` : '/';
+      window.history.pushState({}, '', targetPath);
+    } catch {}
+  };
+
+  if (legalRoute) {
+    return (
+      <LegalDocumentView
+        docType={legalRoute}
+        onNavigateBack={() => navigateLegalRoute(null)}
+        onSwitchDoc={(next) => navigateLegalRoute(next)}
+      />
     );
   }
 
