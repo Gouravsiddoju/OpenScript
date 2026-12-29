@@ -1,12 +1,12 @@
-﻿# Scripto OSS — Professional Developer Architecture & Product Specification
-*(The Production-Grade Open-Source Standard for Screenwriting, Story Development & Film Production)*
+﻿# Scripto Studio — Professional Developer Architecture & Product Specification
+*(The Production-Grade Standard for Screenwriting, Story Development & Film Production)*
 
 **Status:** Official Architecture Baseline & Developer Specification (Production-Grade)  
-**Project Type:** Full-Featured Open-Source, Self-Hostable, Browser-Based Screenplay Writing & Pre-Production Platform  
-**License:** GNU Affero General Public License v3.0 (AGPL-3.0)  
-**Deployment Priority:** Self-hosted first (Zero cloud dependencies)  
+**Project Type:** Full-Featured Browser-Based Screenplay Writing & Pre-Production Platform  
+**License:** Proprietary — All Rights Reserved (SSN Pictures)  
+**Deployment Priority:** Cloud & Studio Managed  
 **Target Domain:** `scripto.ssnpictures.in` (SSN Pictures ecosystem)  
-**Target Benchmarks:** Direct open-source alternative to **Final Draft 13**, **Arc Studio Pro**, **WriterDuet**, and **Highland 2**  
+**Target Benchmarks:** Modern alternative to **Final Draft 13**, **Arc Studio Pro**, **WriterDuet**, and **Highland 2**  
 **Cost Objective:** $0 recurring software spend for the core application stack  
 
 ---
@@ -21,7 +21,7 @@ The core promise remains absolute: **100% free, self-hostable, and zero propriet
 
 | Feature Domain | Final Draft 13 | Arc Studio Pro | WriterDuet | Highland 2 | Scripto OSS (Target) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Pricing** | $250+ (Perpetual/Paid) | $69–$119/yr | $99–$199/yr | $69 (Mac only) | **$0 / 100% Free & Open Source (AGPL-3.0)** |
+| **Pricing** | $250+ (Perpetual/Paid) | $69–$119/yr | $99–$199/yr | $69 (Mac only) | **Freemium SaaS (SSN Pictures)** |
 | **Hosting / Cloud** | Proprietary Cloud | Proprietary SaaS | Proprietary SaaS | Local Files | **Self-Hostable (Docker, Caddy, Local DB)** |
 | **Screenplay Formatting** | Industry Standard | Industry Standard | Industry Standard | Fountain-based | **Full Industry Standard (Courier Prime 12pt, exact indents)** |
 | **Real-Time Dynamic Pagination** | Real-time Pages | Real-time Pages | Real-time Pages | Approximate | **Real-Time Virtual Page Breaks + 54-line Engine** |
