@@ -3,6 +3,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { parseFountain, serializeFountain } from '@openscript/fountain';
 import {
   CanonicalScreenplayDocumentSchema,
+  CURRENT_TERMS_VERSION,
   ScreenplayBlock,
   ensureSceneIds,
 } from '@openscript/screenplay-schema';
@@ -183,11 +184,12 @@ interface PatUserContext {
   displayName: string;
   role: string;
   status: string;
+  acceptedTermsVersion: string | null;
 }
 
 async function authenticatePatRequest(authHeader: string | undefined): Promise<
   | { ok: true; pat: PatRecord; user: PatUserContext }
-  | { ok: false; status: 401 | 503; message: string }
+  | { ok: false; status: 401 | 403 | 503; message: string }
 > {
   const settings = await ResilientStore.getAllSystemSettings();
   if (!settings.enable_mcp_pat) {
@@ -200,6 +202,13 @@ async function authenticatePatRequest(authHeader: string | undefined): Promise<
   const verified = await PatService.verifyToken(rawToken);
   if (!verified) {
     return { ok: false, status: 401, message: 'Unauthorized: Invalid, expired, or revoked Personal Access Token' };
+  }
+  if (verified.user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+    return {
+      ok: false,
+      status: 403,
+      message: 'Forbidden: Current Terms of Service and Privacy Policy acceptance is required before using Personal Access Tokens',
+    };
   }
   return { ok: true, pat: verified.pat, user: verified.user };
 }
