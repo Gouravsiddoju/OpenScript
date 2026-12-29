@@ -23,6 +23,7 @@ describe('Co-Writer Paper Review & Solo Writer Takes Gating', () => {
         onOpenShareModal={vi.fn()}
         onOpenNotes={vi.fn()}
         onOpenRevisionsDrawer={vi.fn()}
+        hasExistingTakes={true}
         hasCollaborators={false}
         onOpenExportModal={vi.fn()}
         onSaveToLocalDisk={vi.fn()}

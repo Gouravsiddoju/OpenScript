@@ -9,6 +9,7 @@ function header(role: 'owner' | 'co-writer' | 'reader') {
   const props = {
     projectTitle: 'Script', currentRevDraft: { name: 'White', hex: '#fff' },
     currentUserRole: role, presencePeers: [], allScriptCharacters: [], onOpenRevisionsDrawer: () => {},
+    hasExistingTakes: true,
   } as unknown as React.ComponentProps<typeof StudioHeader>;
   return renderToStaticMarkup(<StudioHeader {...props} />);
 }
@@ -18,6 +19,37 @@ describe('Takes visibility', () => {
     expect(header('owner')).toContain('data-testid="header-takes-button"');
     expect(header('co-writer')).not.toContain('data-testid="header-takes-button"');
     expect(header('reader')).not.toContain('data-testid="header-takes-button"');
+  });
+
+  it('hides the Takes button for a solo writer with no peers and no existing takes', () => {
+    const props = {
+      projectTitle: 'Script', currentRevDraft: { name: 'White', hex: '#fff' },
+      currentUserRole: 'owner', presencePeers: [], allScriptCharacters: [], onOpenRevisionsDrawer: () => {},
+      hasExistingTakes: false,
+    } as unknown as React.ComponentProps<typeof StudioHeader>;
+    const soloHeader = renderToStaticMarkup(<StudioHeader {...props} />);
+    expect(soloHeader).not.toContain('data-testid="header-takes-button"');
+  });
+
+  it('shows the Takes button for a solo writer with existing takes', () => {
+    const props = {
+      projectTitle: 'Script', currentRevDraft: { name: 'White', hex: '#fff' },
+      currentUserRole: 'owner', presencePeers: [], allScriptCharacters: [], onOpenRevisionsDrawer: () => {},
+      hasExistingTakes: true,
+    } as unknown as React.ComponentProps<typeof StudioHeader>;
+    const soloHeader = renderToStaticMarkup(<StudioHeader {...props} />);
+    expect(soloHeader).toContain('data-testid="header-takes-button"');
+  });
+
+  it('shows the Takes button when collaborators are present', () => {
+    const props = {
+      projectTitle: 'Script', currentRevDraft: { name: 'White', hex: '#fff' },
+      currentUserRole: 'owner', presencePeers: [{ userId: '1', displayName: 'Peer', role: 'co-writer', color: '#000' }],
+      allScriptCharacters: [], onOpenRevisionsDrawer: () => {},
+      hasExistingTakes: false,
+    } as unknown as React.ComponentProps<typeof StudioHeader>;
+    const collabHeader = renderToStaticMarkup(<StudioHeader {...props} />);
+    expect(collabHeader).toContain('data-testid="header-takes-button"');
   });
 
   it('stacks the collaborator working-copy bar above the paper and matches the Review changes label', () => {
