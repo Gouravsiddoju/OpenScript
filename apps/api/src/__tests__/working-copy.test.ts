@@ -73,11 +73,16 @@ describe('working copy API', () => {
     const register = async (name: string) => {
       const credentials = createTestUser(name, name);
       const res = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: credentials.email, password: credentials.password, displayName: name, acceptedTerms: true } });
-      expect(res.statusCode).toBe(201); return JSON.parse(res.body).token as string;
+      expect(res.statusCode).toBe(201); return { token: JSON.parse(res.body).token as string, email: credentials.email };
     };
-    owner = await register('owner'); writer = await register('writer'); reader = await register('reader');
+    const ownerReg = await register('owner'); owner = ownerReg.token;
+    const writerReg = await register('writer'); writer = writerReg.token;
+    const readerReg = await register('reader'); reader = readerReg.token;
     const project = await server.inject({ method: 'POST', url: '/api/v1/projects', headers: auth(owner), payload: { name: 'Working copy test' } });
     const projectId = JSON.parse(project.body).project.id;
+    for (const [email, role] of [[writerReg.email, 'co-writer'], [readerReg.email, 'reader']]) {
+      await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/collaborators`, headers: auth(owner), payload: { email, role } });
+    }
     for (const [token, role] of [[writer, 'co-writer'], [reader, 'reader']]) {
       const join = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/join`, headers: auth(token), payload: { role } });
       expect(join.statusCode).toBe(200);

@@ -30,26 +30,23 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
   });
 
   // Join project via share link (Protected; cannot self-assign 'owner')
-  server.post<{ Params: { id: string }; Body?: { role?: 'co-writer' | 'commenter' | 'reader' } }>('/api/v1/projects/:id/join', {
+  server.post<{ Params: { id: string }; Body?: { role?: 'co-writer' | 'commenter' | 'reader'; shareToken?: string } }>('/api/v1/projects/:id/join', {
     preHandler: [authenticateToken],
   }, async (request, reply) => {
     const { id } = request.params;
-    if (!request.user) {
-      return reply.status(401).send({ error: 'Authentication required to join screenplay' });
-    }
-    const rawRole = request.body?.role;
-    const requestedRole = (rawRole === 'co-writer' || rawRole === 'commenter' || rawRole === 'reader')
-      ? rawRole
-      : 'co-writer';
+    const shareToken = request.body?.shareToken;
     const result = await ResilientStore.joinProject(
       id,
-      request.user.id,
-      request.user.email,
-      request.user.displayName,
-      requestedRole
+      request.user!.id,
+      request.user!.email,
+      request.user!.displayName,
+      'commenter',
+      shareToken
     );
     if (!result.success) {
-      return reply.status(404).send({ error: result.error || 'Project not found' });
+      const code = result.code || 'JOIN_FAILED';
+      const status = code === 'FEEDBACK_SHARING_DISABLED' ? 403 : 403;
+      return reply.status(status).send({ error: result.error || 'Access denied', code });
     }
     return reply.status(200).send({
       success: true,
@@ -162,12 +159,48 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     return { success: true, collaborator: updated };
   });
 
-  // Remove collaborator (Protected: owner only)
-  server.delete<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId', {
+  // Enable feedback sharing (Owner only)
+  server.post<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing/enable', {
     preHandler: [requireProjectAccess(['owner'])],
-  }, async (request) => {
-    const { id, userId } = request.params;
-    await ResilientStore.removeCollaborator(id, userId);
-    return { success: true };
+  }, async (request, reply) => {
+    const result = await ResilientStore.enableFeedbackSharing(request.params.id, request.user!.id);
+    if (!result.success) return reply.status(403).send({ error: result.error });
+    return reply.status(200).send(result);
+  });
+
+  // Get feedback sharing status (Owner only)
+  server.get<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request, reply) => {
+    const result = await ResilientStore.getFeedbackSharingStatus(request.params.id, request.user!.id);
+    if (!result.success) return reply.status(403).send({ error: result.error });
+    return reply.status(200).send(result);
+  });
+
+  // Get current feedback link (Owner only)
+  server.get<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing/link', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request, reply) => {
+    const result = await ResilientStore.getFeedbackLink(request.params.id, request.user!.id);
+    if (!result.success) return reply.status(403).send({ error: result.error });
+    return reply.status(200).send(result);
+  });
+
+  // Rotate feedback link (Owner only)
+  server.post<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing/rotate', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request, reply) => {
+    const result = await ResilientStore.rotateFeedbackSharing(request.params.id, request.user!.id);
+    if (!result.success) return reply.status(403).send({ error: result.error });
+    return reply.status(200).send(result);
+  });
+
+  // Disable feedback sharing (Owner only)
+  server.post<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing/disable', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request, reply) => {
+    const result = await ResilientStore.disableFeedbackSharing(request.params.id, request.user!.id);
+    if (!result.success) return reply.status(403).send({ error: result.error });
+    return reply.status(200).send(result);
   });
 };

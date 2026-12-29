@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   db,
   queryClient,
@@ -194,6 +195,9 @@ export interface InMemProject {
   name: string;
   description?: string | null;
   ownerId: string;
+  feedbackSharingEnabled: boolean;
+  feedbackShareVersion: number;
+  feedbackShareEnabledAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -524,6 +528,9 @@ export class ResilientStore {
             name: p.name,
             description: p.description,
             ownerId: p.ownerId,
+            feedbackSharingEnabled: p.feedbackSharingEnabled ?? false,
+            feedbackShareVersion: p.feedbackShareVersion ?? 0,
+            feedbackShareEnabledAt: p.feedbackShareEnabledAt ?? null,
             createdAt: p.createdAt,
             updatedAt: p.updatedAt,
           });
@@ -539,6 +546,9 @@ export class ResilientStore {
       name,
       description: description || null,
       ownerId: ownerId || crypto.randomUUID(),
+      feedbackSharingEnabled: false,
+      feedbackShareVersion: 0,
+      feedbackShareEnabledAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -717,8 +727,9 @@ export class ResilientStore {
     userId: string,
     userEmail: string,
     displayName?: string,
-    defaultRole = 'co-writer'
-  ): Promise<{ success: boolean; project?: any; role?: string; isNewJoin?: boolean; error?: string }> {
+    defaultRole = 'co-writer',
+    shareToken?: string
+  ): Promise<{ success: boolean; project?: any; role?: string; isNewJoin?: boolean; error?: string; code?: string }> {
     const cleanEmail = userEmail.trim().toLowerCase();
     const project = await this.getProject(projectId);
     if (!project) {
@@ -730,25 +741,149 @@ export class ResilientStore {
       return { success: true, project, role: access.role || 'co-writer', isNewJoin: false };
     }
 
-    // Check if there was a pending invitation for this email
+    // Pending invitation
+    let pendingInvite: any = null;
     for (const [key, existing] of memStore.members.entries()) {
-      if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail) {
-        existing.userId = userId;
-        existing.status = 'active';
-        if (displayName) existing.displayName = displayName;
-        memStore.members.set(`${projectId}_${userId}`, existing);
-        return { success: true, project, role: existing.role, isNewJoin: true };
+      if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail && (existing.status === 'pending' || !existing.userId)) {
+        pendingInvite = existing; break;
       }
     }
 
-    // Add as new collaborator with defaultRole
-    const { collaborator } = await this.addCollaborator(projectId, cleanEmail, defaultRole);
+    let requestedRole = 'commenter';
+    if (pendingInvite) {
+      requestedRole = (pendingInvite.role === 'co-writer' || pendingInvite.role === 'commenter' || pendingInvite.role === 'reader') ? pendingInvite.role : 'commenter';
+    } else {
+      // feedback share path
+      if (!shareToken || !project.feedbackSharingEnabled) {
+        return { success: false, error: 'Feedback sharing is not enabled for this project', code: 'FEEDBACK_SHARING_DISABLED' };
+      }
+      if (!this.validateFeedbackToken(shareToken, projectId, project.feedbackShareVersion ?? 0, project.feedbackSharingEnabled)) {
+        return { success: false, error: 'Invalid feedback authorization', code: 'FEEDBACK_TOKEN_INVALID' };
+      }
+      requestedRole = 'commenter';
+    }
+
+    // add member
+    if (pendingInvite) {
+      pendingInvite.userId = userId;
+      pendingInvite.status = 'active';
+      if (displayName) pendingInvite.displayName = displayName;
+      memStore.members.set(`${projectId}_${userId}`, pendingInvite);
+      return { success: true, project, role: requestedRole, isNewJoin: true };
+    }
+
+    const { collaborator } = await this.addCollaborator(projectId, cleanEmail, requestedRole);
     collaborator.userId = userId;
     collaborator.status = 'active';
     if (displayName) collaborator.displayName = displayName;
     memStore.members.set(`${projectId}_${userId}`, collaborator);
+    return { success: true, project, role: requestedRole, isNewJoin: true };
+  }
 
-    return { success: true, project, role: defaultRole, isNewJoin: true };
+  // ---- FEEDBACK SHARING ----
+  static getFeedbackSigningSecret(): string {
+    const secret = process.env.FEEDBACK_LINK_SIGNING_SECRET;
+    if (secret && secret.length >= 32) return secret;
+    if (process.env.NODE_ENV === 'test') return 'test_feedback_signing_secret_at_least_32_chars_long';
+    throw new Error('FEEDBACK_LINK_SIGNING_SECRET is not configured');
+  }
+
+  static generateFeedbackToken(projectId: string, version: number): string {
+    const secret = this.getFeedbackSigningSecret();
+    const payload = `${projectId}:${version}:feedback`;
+    const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    return `${Buffer.from(payload).toString('base64url')}.${sig}`;
+  }
+
+  static validateFeedbackToken(token: string, projectId: string, version: number, enabled: boolean): boolean {
+    if (!enabled) return false;
+    if (typeof token !== 'string' || token.length < 10 || token.length > 512) return false;
+    const parts = token.split('.');
+    if (parts.length !== 2) return false;
+    let payload: string;
+    try { payload = Buffer.from(parts[0], 'base64url').toString('utf8'); } catch { return false; }
+    if (payload !== `${projectId}:${version}:feedback`) return false;
+    const expected = crypto.createHmac('sha256', this.getFeedbackSigningSecret()).update(payload).digest('base64url');
+    const a = Buffer.from(expected);
+    const b = Buffer.from(parts[1]);
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  static async enableFeedbackSharing(projectId: string, ownerId: string) {
+    const project = await this.getProject(projectId);
+    if (!project || project.ownerId !== ownerId) return { success: false, error: 'Forbidden' };
+    if (project.feedbackSharingEnabled) {
+      const token = this.generateFeedbackToken(projectId, project.feedbackShareVersion);
+      return { success: true, enabled: true, shareUrl: this.buildShareUrl(projectId, token), token, version: project.feedbackShareVersion };
+    }
+    const now = new Date();
+    if (isDbActive()) {
+      try {
+        await db.update(projects).set({ feedbackSharingEnabled: true, feedbackShareEnabledAt: now }).where(eq(projects.id, projectId));
+      } catch (err) { handleDbErr(err); }
+    }
+    const mem = memStore.projects.get(projectId);
+    if (mem) { mem.feedbackSharingEnabled = true; mem.feedbackShareEnabledAt = now; memStore.projects.set(projectId, mem); }
+    const updated = await this.getProject(projectId);
+    const v = updated?.feedbackShareVersion ?? 0;
+    const token = this.generateFeedbackToken(projectId, v);
+    return { success: true, enabled: true, shareUrl: this.buildShareUrl(projectId, token), token, version: v };
+  }
+
+  static buildShareUrl(projectId: string, token: string): string {
+    const appUrl = process.env.APP_URL || 'https://dev-openscript.ssnpictures.in';
+    return `${appUrl}/?doc=${projectId}&join=true&feedbackToken=${encodeURIComponent(token)}`;
+  }
+
+  static async getFeedbackSharingStatus(projectId: string, ownerId: string) {
+    const project = await this.getProject(projectId);
+    if (!project || project.ownerId !== ownerId) return { success: false, error: 'Forbidden' };
+    return { success: true, enabled: project.feedbackSharingEnabled, version: project.feedbackShareVersion, enabledAt: project.feedbackShareEnabledAt ?? null };
+  }
+
+  static async getFeedbackLink(projectId: string, ownerId: string) {
+    const project = await this.getProject(projectId);
+    if (!project || project.ownerId !== ownerId) return { success: false, error: 'Forbidden' };
+    if (!project.feedbackSharingEnabled) return { success: false, error: 'Disabled' };
+    const token = this.generateFeedbackToken(projectId, project.feedbackShareVersion);
+    return { success: true, shareUrl: this.buildShareUrl(projectId, token), token };
+  }
+
+  static async rotateFeedbackSharing(projectId: string, ownerId: string) {
+    const project = await this.getProject(projectId);
+    if (!project || project.ownerId !== ownerId) return { success: false, error: 'Forbidden' };
+    const newVersion = (project.feedbackShareVersion ?? 0) + 1;
+    const now = new Date();
+    if (isDbActive()) {
+      try {
+        await db.update(projects).set({ feedbackShareVersion: newVersion, feedbackSharingEnabled: true, feedbackShareEnabledAt: now }).where(eq(projects.id, projectId));
+      } catch (err) { handleDbErr(err); }
+    }
+    const mem = memStore.projects.get(projectId);
+    if (mem) { mem.feedbackShareVersion = newVersion; mem.feedbackSharingEnabled = true; mem.feedbackShareEnabledAt = now; memStore.projects.set(projectId, mem); }
+    const token = this.generateFeedbackToken(projectId, newVersion);
+    return { success: true, enabled: true, shareUrl: this.buildShareUrl(projectId, token), token, version: newVersion };
+  }
+
+  static async disableFeedbackSharing(projectId: string, ownerId: string) {
+    const project = await this.getProject(projectId);
+    if (!project || project.ownerId !== ownerId) return { success: false, error: 'Forbidden' };
+    const newVersion = (project.feedbackShareVersion ?? 0) + 1;
+    if (isDbActive()) {
+      try {
+        await db.update(projects).set({ feedbackSharingEnabled: false, feedbackShareVersion: newVersion }).where(eq(projects.id, projectId));
+      } catch (err) { handleDbErr(err); }
+    }
+    const mem = memStore.projects.get(projectId);
+    if (mem) { mem.feedbackSharingEnabled = false; mem.feedbackShareVersion = newVersion; memStore.projects.set(projectId, mem); }
+    return { success: true, enabled: false, version: newVersion };
+  }
+
+  static async redeemFeedbackAuthorization(projectId: string, token: string): Promise<boolean> {
+    const project = await this.getProject(projectId);
+    if (!project || !project.feedbackSharingEnabled) return false;
+    return this.validateFeedbackToken(token, projectId, project.feedbackShareVersion ?? 0, project.feedbackSharingEnabled);
   }
 
   // ---- DOCUMENTS ----
