@@ -41,6 +41,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
         email: regularUser.email,
         password: regularUser.password,
         displayName: regularUser.displayName,
+        acceptedTerms: true,
       },
     });
     expect(regRes.statusCode).toBe(201);
@@ -71,6 +72,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
         email: adminEmail,
         password: adminUser.password,
         displayName: 'Unauthorized Signup',
+        acceptedTerms: true,
       },
     });
     expect(publicRegRes.statusCode).toBe(403);
@@ -257,6 +259,7 @@ describe('Admin Dashboard Phase A Security & Telemetry (#197)', () => {
         email: targetEmail,
         password: targetUser.password,
         displayName: targetUser.displayName,
+        acceptedTerms: true,
       },
     });
     expect(regRes.statusCode).toBe(201);

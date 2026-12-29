@@ -37,7 +37,7 @@ describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
       const res = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName },
+        payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName, acceptedTerms: true },
       });
       return JSON.parse(res.body);
     };
@@ -429,7 +429,7 @@ describe('Backend Security, RBAC & Persistence Hardening Suite', () => {
       const fresh = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: outsiderCredentials.email, password: outsiderCredentials.password, displayName: outsiderCredentials.displayName },
+        payload: { email: outsiderCredentials.email, password: outsiderCredentials.password, displayName: outsiderCredentials.displayName, acceptedTerms: true },
       });
       const outsiderToken = JSON.parse(fresh.body).token;
       await expect(authHook({ token: outsiderToken, documentName: documentId })).rejects.toThrow(/Forbidden/);

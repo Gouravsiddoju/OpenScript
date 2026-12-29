@@ -223,3 +223,125 @@ export const LegalDocumentView: React.FC<LegalDocumentViewProps> = ({
     </div>
   );
 };
+
+interface TermsAcceptanceGateProps {
+  userDisplayName?: string;
+  onAccept: () => Promise<void> | void;
+  onOpenDoc: (docType: LegalDocType) => void;
+  onLogout: () => void;
+}
+
+export const TermsAcceptanceGate: React.FC<TermsAcceptanceGateProps> = ({
+  userDisplayName,
+  onAccept,
+  onOpenDoc,
+  onLogout,
+}) => {
+  const [checked, setChecked] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const handleContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checked || submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onAccept();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to record acceptance. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex items-center justify-center p-4">
+      <form
+        onSubmit={handleContinue}
+        className="w-full max-w-lg rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container p-6 sm:p-8 shadow-xl space-y-5"
+      >
+        <div className="flex items-center gap-3">
+          <OpenScriptLogo />
+          <div>
+            <h1 className="font-display text-xl font-semibold">Review &amp; Accept Terms</h1>
+            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {userDisplayName ? `Signed in as ${userDisplayName}` : 'Action required before entering OpenScript Studio'}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high p-4 text-xs leading-relaxed space-y-2 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p>
+            To continue using OpenScript Studio, please review and accept our updated Terms of Service and Privacy
+            Policy:
+          </p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>
+              <strong>You keep 100% copyright &amp; IP</strong> of every screenplay you write—we never train AI models
+              on your scripts.
+            </li>
+            <li>OpenScript Studio is proprietary software operated by SSN Pictures.</li>
+          </ul>
+        </div>
+
+        {error && (
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+            {error}
+          </div>
+        )}
+
+        <label className="flex items-start gap-2.5 text-sm cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-light-outline-variant dark:border-dark-outline-variant accent-light-primary dark:accent-dark-primary shrink-0"
+          />
+          <span>
+            I have read and agree to the{' '}
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenDoc('terms');
+              }}
+              className="underline text-light-primary dark:text-dark-primary font-medium"
+            >
+              Terms of Service
+            </a>{' '}
+            and{' '}
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenDoc('privacy');
+              }}
+              className="underline text-light-primary dark:text-dark-primary font-medium"
+            >
+              Privacy Policy
+            </a>
+            .
+          </span>
+        </label>
+
+        <div className="flex items-center justify-between gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onLogout}
+            className="px-3 py-2 text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+          >
+            Log out
+          </button>
+          <button
+            type="submit"
+            disabled={!checked || submitting}
+            className="px-5 py-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-medium disabled:opacity-50 transition-opacity"
+          >
+            {submitting ? 'Saving…' : 'Accept & Continue'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};

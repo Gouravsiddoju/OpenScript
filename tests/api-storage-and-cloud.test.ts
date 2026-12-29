@@ -22,6 +22,7 @@ describe('Backend API: Cloud Storage, Backups & Rate Limiting Defense', () => {
         email: ownerCredentials.email,
         password: ownerCredentials.password,
         displayName: ownerCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     ownerToken = JSON.parse(reg.body).token;

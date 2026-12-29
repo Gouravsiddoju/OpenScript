@@ -42,7 +42,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
     const res = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName },
+      payload: { email: credentials.email, password: credentials.password, displayName: credentials.displayName, acceptedTerms: true },
     });
     expect(res.statusCode).toBe(201);
     return { ...JSON.parse(res.body), credentials } as { token: string; user: any; credentials: ReturnType<typeof createTestUser> };
@@ -322,6 +322,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
         email: `blocked-${Date.now()}@studio.local`,
         password: generateTestPassword(),
         displayName: 'Blocked Signup',
+        acceptedTerms: true,
       },
     });
     expect(blockedReg.statusCode).toBe(403);
@@ -349,6 +350,7 @@ describe('Admin Dashboard Phase B & Phase C Full Suite (#198, #199)', () => {
         email: invitedEmail,
         password: generateTestPassword(),
         displayName: 'Invited Beta Writer',
+        acceptedTerms: true,
       },
     });
     expect(invitedActivate.statusCode).toBe(200);

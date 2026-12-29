@@ -21,7 +21,7 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
     const regRes = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: creds,
+      payload: { ...creds, acceptedTerms: true },
     });
     userToken = JSON.parse(regRes.body).token;
 

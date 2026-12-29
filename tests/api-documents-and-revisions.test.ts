@@ -29,7 +29,7 @@ describe('Backend API: Documents, Optimistic Locking & Revisions', () => {
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
@@ -46,7 +46,7 @@ describe('Backend API: Documents, Optimistic Locking & Revisions', () => {
     const regReader = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName },
+      payload: { email: readerCredentials.email, password: readerCredentials.password, displayName: readerCredentials.displayName, acceptedTerms: true },
     });
     readerToken = JSON.parse(regReader.body).token;
     await server.inject({

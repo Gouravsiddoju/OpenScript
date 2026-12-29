@@ -34,14 +34,14 @@ describe('Main script protection for working copies', () => {
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
+      payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
     ownerToken = JSON.parse(regOwner.body).token;
 
     const regW2 = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: writer2Credentials.email, password: writer2Credentials.password, displayName: writer2Credentials.displayName },
+      payload: { email: writer2Credentials.email, password: writer2Credentials.password, displayName: writer2Credentials.displayName, acceptedTerms: true },
     });
     writer2Token = JSON.parse(regW2.body).token;
 

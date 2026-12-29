@@ -45,6 +45,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         email: ownerCredentials.email,
         password: ownerCredentials.password,
         displayName: ownerCredentials.displayName,
+        acceptedTerms: true,
       },
     });
 
@@ -154,6 +155,21 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
       },
     });
     expect(wrongPassRes.statusCode).toBe(401);
+    const blockedBeforeTerms = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}`,
+      headers: { authorization: `Bearer ${navatejaToken}` },
+    });
+    expect(blockedBeforeTerms.statusCode).toBe(403);
+    expect(blockedBeforeTerms.json().code).toBe('TERMS_ACCEPTANCE_REQUIRED');
+
+    const acceptTermsRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/accept-terms',
+      headers: { authorization: `Bearer ${navatejaToken}` },
+    });
+    expect(acceptTermsRes.statusCode).toBe(200);
+
 
     // Verify Navateja can access the project
     const accessRes = await server.inject({
@@ -202,6 +218,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         email: editorCredentials.email,
         password: editorCredentials.password,
         displayName: editorCredentials.displayName,
+        acceptedTerms: true,
       },
     });
 
@@ -232,6 +249,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         email: strangerCredentials.email,
         password: strangerCredentials.password,
         displayName: strangerCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     expect(regRes.statusCode).toBe(201);
@@ -313,6 +331,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
         email: guestCredentials.email,
         password: guestCredentials.password,
         displayName: guestCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     expect(guestRes.statusCode).toBe(201);

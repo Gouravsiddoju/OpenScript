@@ -39,6 +39,7 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
         email: writer1Credentials.email,
         password: writer1Credentials.password,
         displayName: writer1Credentials.displayName,
+        acceptedTerms: true,
       },
     });
 
@@ -101,6 +102,7 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
         email: writer2Credentials.email,
         password: writer2Credentials.password,
         displayName: writer2Credentials.displayName,
+        acceptedTerms: true,
       },
     });
 
