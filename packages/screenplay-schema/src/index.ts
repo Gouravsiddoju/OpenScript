@@ -9,3 +9,4 @@ export * from './classification';
 export * from './writersRoom';
 export * from './admin';
 export * from './metadata';
+export * from './version';

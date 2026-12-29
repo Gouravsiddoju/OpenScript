@@ -51,6 +51,9 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify Workspace Version Parity
+        run: pnpm run version:check
+
       - name: Run Test Suite
         shell: bash
         run: |
