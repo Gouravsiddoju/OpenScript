@@ -74,6 +74,14 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
     expect(projRes.statusCode).toBe(201);
     projectId = JSON.parse(projRes.body).project.id;
 
+    // Owner invites co-writer before join
+    await server.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { email: coWriterCredentials.email, role: 'co-writer' },
+    });
+
     // Co-writer and reader join
     const joinCo = await server.inject({
       method: 'POST',
@@ -82,6 +90,13 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
       payload: { role: 'co-writer' },
     });
     expect(joinCo.statusCode).toBe(200);
+
+    await server.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { email: readerCredentials.email, role: 'reader' },
+    });
 
     const joinReader = await server.inject({
       method: 'POST',

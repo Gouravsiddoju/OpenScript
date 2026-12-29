@@ -34,18 +34,24 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     preHandler: [authenticateToken],
   }, async (request, reply) => {
     const { id } = request.params;
-    if (!request.user) {
-      return reply.status(401).send({ error: 'Authentication required to join screenplay' });
-    }
+    // Prevent privilege escalation: only honor an invited role if a pending invitation
+    // exists for this email. Otherwise default to a read+comment (commenter) role.
+    const members = await ResilientStore.listCollaborators(id);
+    const pendingInvite = members.find(
+      (m: any) => (m.email || '').toLowerCase().trim() === request.user!.email.toLowerCase().trim() &&
+        (m.status === 'pending' || !m.userId)
+    );
     const rawRole = request.body?.role;
-    const requestedRole = (rawRole === 'co-writer' || rawRole === 'commenter' || rawRole === 'reader')
-      ? rawRole
-      : 'co-writer';
+    const requestedRole = pendingInvite
+      ? (pendingInvite.role === 'co-writer' || pendingInvite.role === 'commenter' || pendingInvite.role === 'reader'
+          ? pendingInvite.role
+          : 'commenter')
+      : 'commenter';
     const result = await ResilientStore.joinProject(
       id,
-      request.user.id,
-      request.user.email,
-      request.user.displayName,
+      request.user!.id,
+      request.user!.email,
+      request.user!.displayName,
       requestedRole
     );
     if (!result.success) {
