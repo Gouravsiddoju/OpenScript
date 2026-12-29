@@ -872,7 +872,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {mode === 'beta-request' && (
               <>
                 <p className="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Request access to OpenScript Studio. Enter your details for review, or continue with Google if you already have access.
+                  Request access to OpenScript Studio. Enter your details for review and we&rsquo;ll email you once approved.
                 </p>
 
                 <label className="flex flex-col gap-1.5 w-full">
@@ -1075,7 +1075,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
 
-            {(mode === 'login' || mode === 'register' || mode === 'beta-request') && enableGoogleOauth && (
+            {(mode === 'login' || mode === 'register') && enableGoogleOauth && (
               <>
                 <div className="flex items-center gap-3 my-0.5">
                   <div className="flex-1 border-t border-light-outline-variant dark:border-dark-outline-variant" />
