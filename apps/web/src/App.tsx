@@ -4173,6 +4173,7 @@ export default function App() {
   if (
     authToken &&
     shouldVerifySessionWithServer(authToken) &&
+    isWorkspaceReconciled &&
     currentUser?.acceptedTermsVersion !== CURRENT_TERMS_VERSION
   ) {
     return (
