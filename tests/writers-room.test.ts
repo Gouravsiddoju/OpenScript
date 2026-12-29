@@ -231,7 +231,7 @@ describe("Sprint 9: Writer's Room Modules (#79–#83)", () => {
       const reg = await server.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName },
+        payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
       });
       ownerToken = JSON.parse(reg.body).token;
 

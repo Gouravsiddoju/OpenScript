@@ -75,6 +75,7 @@ describe('Coming Soon Early-Access Gate & One-Button Production Release', () => 
         email: 'random.visitor@openscript.test',
         password: generateTestPassword(),
         displayName: 'Random Visitor',
+        acceptedTerms: true,
       },
     });
     expect(blockedReg.statusCode).toBe(403);
@@ -88,6 +89,7 @@ describe('Coming Soon Early-Access Gate & One-Button Production Release', () => 
         email: vipUser.email,
         password: vipUser.password,
         displayName: vipUser.displayName,
+        acceptedTerms: true,
       },
     });
     expect(allowedReg.statusCode).toBe(201);

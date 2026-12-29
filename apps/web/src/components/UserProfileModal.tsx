@@ -35,6 +35,8 @@ export interface UserProfileData {
   color?: string;
   isOnline?: boolean;
   earlyAccessWelcome?: boolean;
+  acceptedTermsVersion?: string | null;
+  acceptedTermsAt?: string | null;
 }
 
 export function evaluatePasswordStrength(password: string): {

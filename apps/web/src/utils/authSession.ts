@@ -101,14 +101,15 @@ export async function authenticateWithApi(params: {
   email: string;
   password: string;
   displayName?: string;
+  acceptedTerms?: boolean;
   fetchFn?: typeof fetch;
 }): Promise<EmailAuthResponse> {
-  const { mode, email, password, displayName = '', fetchFn = fetch } = params;
+  const { mode, email, password, displayName = '', acceptedTerms, fetchFn = fetch } = params;
   const endpoint = mode === 'login' ? '/api/v1/auth/login' : '/api/v1/auth/register';
   const payload =
     mode === 'login'
       ? { email: email.trim(), password }
-      : { displayName: displayName.trim(), email: email.trim(), password };
+      : { displayName: displayName.trim(), email: email.trim(), password, ...(acceptedTerms !== undefined ? { acceptedTerms } : {}) };
 
   let res: Response;
   try {

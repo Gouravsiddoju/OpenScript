@@ -28,7 +28,7 @@ describe('Backend API: Collaborators, Real-Time Presence & Comments', () => {
     const regOwner = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: ownerUserCredentials.email, password: ownerUserCredentials.password, displayName: ownerUserCredentials.displayName },
+      payload: { email: ownerUserCredentials.email, password: ownerUserCredentials.password, displayName: ownerUserCredentials.displayName, acceptedTerms: true },
     });
     const ownerData = JSON.parse(regOwner.body);
     ownerToken = ownerData.token;
