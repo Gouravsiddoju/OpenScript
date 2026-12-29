@@ -277,6 +277,20 @@ function extractScenes(html: string): SceneItem[] {
   return scenes;
 }
 
+/**
+ * Records acceptance of the current Terms of Service and Privacy Policy.
+ * Sends a bodyless POST with only the Authorization header (no Content-Type)
+ * to avoid HTTP 400 on servers that reject content-type headers with empty bodies.
+ */
+export async function acceptTerms(authToken: string): Promise<Response> {
+  return fetch('/api/v1/auth/accept-terms', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${authToken}`,
+    },
+  });
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme();
   const [documentId, setDocumentId] = useState<string>(() => {
@@ -4167,14 +4181,8 @@ export default function App() {
         onOpenDoc={(docType) => navigateLegalRoute(docType)}
         onLogout={handleLogout}
         onAccept={async () => {
-          const res = await fetch('/api/v1/auth/accept-terms', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authToken}`,
-            },
-          });
-          const data = await res.json().catch(() => ({}));
+           const res = await acceptTerms(authToken);
+           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             throw new Error(data?.error || 'Failed to record terms acceptance');
           }
