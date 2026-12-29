@@ -1,8 +1,8 @@
-# OpenScript OSS — Master Agile Task Breakdown & Architecture Roadmap
-*(The Production-Grade Open-Source Standard for Screenwriting, Story Development & Film Production)*
+# OpenScript Studio — Master Agile Task Breakdown & Architecture Roadmap
+*(The Production-Grade Standard for Screenwriting, Story Development & Film Production)*
 
 **Repository:** `Gouravsiddoju/OpenScript`  
-**License:** AGPL-3.0  
+**License:** Proprietary — All Rights Reserved (SSN Pictures)  
 **Target Domain:** `openscript.ssnpictures.in`  
 **Lead Architect & Product Owner:** `@Gouravsiddoju`  
 **Frontend & UI Engineering:** `@poshalanavateja` (Navateja)  
