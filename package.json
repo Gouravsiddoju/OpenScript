@@ -1,7 +1,7 @@
 {
   "name": "openscript-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Professional screenplay writing & film production platform",
   "license": "UNLICENSED",
   "author": "SSN Pictures (https://ssnpictures.in)",
@@ -11,7 +11,9 @@
     "dev:web": "pnpm --filter web run dev",
     "dev:api": "pnpm --filter api run dev",
     "test": "pnpm -r run test",
-    "lint": "pnpm -r run lint"
+    "lint": "pnpm -r run lint",
+    "version:check": "node scripts/version-manager.mjs check",
+    "version:bump": "node scripts/version-manager.mjs bump"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",

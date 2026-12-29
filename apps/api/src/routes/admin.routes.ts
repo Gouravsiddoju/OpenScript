@@ -17,6 +17,7 @@ import { EmailService } from '../services/email.service';
 import { RateLimiterService } from '../services/rate-limit.service';
 import { AuthService } from '../services/auth.service';
 import { provisionInternalStaffAccount } from '../services/adminBootstrap.service';
+import { getAppVersionManifest } from '../utils/appVersion';
 import {
   BRIDGE_HEADERS,
   findConfiguredTarget,
@@ -199,6 +200,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       kind,
       isCurrent,
     }));
+    const versionManifest = getAppVersionManifest();
     return {
       allowPublicSignups: settings.allow_public_signups,
       enableGoogleOauth: settings.enable_google_oauth,
@@ -206,6 +208,9 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       comingSoonMode: settings.coming_soon_mode,
       maintenanceBanner: settings.maintenance_banner,
       adminTargets,
+      appVersion: versionManifest.version,
+      minSupportedClientVersion: versionManifest.minSupportedClientVersion,
+      termsVersion: versionManifest.termsVersion,
     };
   });
 
