@@ -1183,17 +1183,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </footer>
 
-          <p className="sm:hidden text-center font-label text-label-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 -mt-1">
-            Offline-ready PWA · Fountain &amp; FDX
+          <p className="sm:hidden text-center font-label text-label-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 -mt-1 flex items-center justify-center gap-2 flex-wrap">
+            <span>By continuing, you agree to our</span>
+            <a href="/terms" className="underline hover:text-light-primary dark:hover:text-dark-primary">
+              Terms of Service
+            </a>
+            <span>&amp;</span>
+            <a href="/privacy" className="underline hover:text-light-primary dark:hover:text-dark-primary">
+              Privacy Policy
+            </a>
           </p>
         </div>
       </main>
 
       {/* Quiet Studio Footer (desktop/tablet; moved inside sheet on mobile so it never occludes bottom CTA) */}
-      <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-6 py-2">
+      <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-4 py-2 text-center">
         <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Offline-ready PWA · Fountain &amp; FDX
+          SSN Pictures · Offline-ready PWA · Fountain &amp; FDX
         </span>
+        <span className="text-light-outline-variant dark:text-dark-outline-variant">·</span>
+        <a
+          href="/terms"
+          className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary underline underline-offset-4"
+        >
+          Terms of Service
+        </a>
+        <a
+          href="/privacy"
+          className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary underline underline-offset-4"
+        >
+          Privacy Policy
+        </a>
       </footer>
     </div>
   );
