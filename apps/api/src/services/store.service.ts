@@ -743,7 +743,7 @@ export class ResilientStore {
 
     // Pending invitation
     let pendingInvite: any = null;
-    for (const [key, existing] of memStore.members.entries()) {
+    for (const [, existing] of memStore.members.entries()) {
       if (existing.projectId === projectId && existing.email.toLowerCase() === cleanEmail && (existing.status === 'pending' || !existing.userId)) {
         pendingInvite = existing; break;
       }
@@ -769,6 +769,11 @@ export class ResilientStore {
       pendingInvite.status = 'active';
       if (displayName) pendingInvite.displayName = displayName;
       memStore.members.set(`${projectId}_${userId}`, pendingInvite);
+      if (isDbActive()) try {
+        await db.update(projectMembers)
+          .set({ userId, status: 'active' })
+          .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.id, pendingInvite.id)));
+      } catch (err) { handleDbErr(err); }
       return { success: true, project, role: requestedRole, isNewJoin: true };
     }
 
