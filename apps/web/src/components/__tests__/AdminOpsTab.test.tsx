@@ -48,4 +48,43 @@ describe('AdminOpsTab - Workspace & Collab Kill Switches (#226 / S1-A2)', () => 
     const reportsBtn = markup.match(/<button[^>]*data-testid="kill-switch-enable_production_reports"[^>]*>/);
     expect(reportsBtn?.[0]).toContain('disabled=""');
   });
+
+  it('renders freemium limit and PDF watermark controls with defaults (#230 / S2-A1)', () => {
+    const markup = renderToStaticMarkup(
+      <AdminOpsTab
+        authToken="test-token"
+        actorRole="admin"
+        initialSettings={DEFAULT_SYSTEM_SETTINGS}
+      />
+    );
+
+    expect(markup).toContain('data-testid="freemium-settings-card"');
+    expect(markup).toContain('Free Project Limit');
+    expect(markup).toContain('Watermark Free PDF Exports');
+    expect(markup).toContain('data-testid="setting-free_project_limit-input"');
+    expect(markup).toContain('value="3"');
+    expect(markup).toContain('data-testid="setting-free_project_limit-save"');
+
+    const wmSwitch = markup.match(/data-testid="kill-switch-watermark_free_pdf"[^>]*>([^<]+)</);
+    expect(wmSwitch?.[1]).toBe('ENABLED');
+  });
+
+  it('disables freemium controls for read-only support role (#230 / S2-A1)', () => {
+    const markup = renderToStaticMarkup(
+      <AdminOpsTab
+        authToken="test-token"
+        actorRole="support"
+        initialSettings={DEFAULT_SYSTEM_SETTINGS}
+      />
+    );
+
+    const limitInput = markup.match(/<input[^>]*data-testid="setting-free_project_limit-input"[^>]*>/);
+    expect(limitInput?.[0]).toContain('disabled=""');
+
+    const saveBtn = markup.match(/<button[^>]*data-testid="setting-free_project_limit-save"[^>]*>/);
+    expect(saveBtn?.[0]).toContain('disabled=""');
+
+    const wmBtn = markup.match(/<button[^>]*data-testid="kill-switch-watermark_free_pdf"[^>]*>/);
+    expect(wmBtn?.[0]).toContain('disabled=""');
+  });
 });
