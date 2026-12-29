@@ -877,7 +877,7 @@ export function buildWelcomeAndRulesEmbeds({
   const welcomeEmbed = {
     title: '🎬 Welcome to SSN Pictures & OpenScript Engineering!',
     description:
-      `**OpenScript** ([\`${repo}\`](https://github.com/${repo})) is our AGPL-3.0 open-source screenplay writing & pre-production suite.\n\n` +
+      `**OpenScript** ([\`${repo}\`](https://github.com/${repo})) is SSN Pictures' proprietary screenplay writing & pre-production suite.\n\n` +
       `• **Staging Preview:** https://dev-openscript.ssnpictures.in (\`dev\` branch)\n` +
       `• **Production:** https://openscript.ssnpictures.in (\`release\` branch)\n` +
       `• **First Step:** Run \`/link-github username:<your-github-login>\` in chat so PR pings, digests & \`/issues\` map to your Discord account!`,
