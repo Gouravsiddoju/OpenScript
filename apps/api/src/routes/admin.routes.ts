@@ -8,6 +8,7 @@ import {
   AiTierLimitsSchema,
   SystemSettingKey,
   SYSTEM_SETTING_KEYS,
+  DEFAULT_SYSTEM_SETTINGS,
   isPlatformAdminRole,
 } from '@openscript/screenplay-schema';
 import { requireAdmin } from '../plugins/auth.middleware';
@@ -1089,9 +1090,9 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     return { settings };
   });
 
-  // Public endpoint: exposes only non-sensitive workspace feature flags.
-  // No authentication required. Used by the web client to hide/disable
-  // parked modules in real time.
+  // Public endpoint: exposes only non-sensitive workspace feature flags and
+  // freemium limits. No authentication required. Used by the web client to
+  // hide/disable parked modules and tune Free-tier behavior in real time.
   const PUBLIC_SYSTEM_FLAGS = [
     'enable_production_reports',
     'enable_fountain_source_view',
@@ -1101,12 +1102,13 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     'enable_writers_room',
     'enable_realtime_collab',
     'enable_mcp_pat',
+    'watermark_free_pdf',
   ] as const;
 
   server.get('/api/v1/system/flags', {
     schema: {
       tags: ['System'],
-      description: 'Public system feature flags (no auth)',
+      description: 'Public system feature flags and freemium limits (no auth)',
       response: {
         200: {
           type: 'object',
@@ -1124,6 +1126,8 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 enable_writers_room: { type: 'boolean' },
                 enable_realtime_collab: { type: 'boolean' },
                 enable_mcp_pat: { type: 'boolean' },
+                watermark_free_pdf: { type: 'boolean' },
+                free_project_limit: { type: 'integer' },
               },
               required: [
                 'enable_production_reports',
@@ -1134,6 +1138,8 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 'enable_writers_room',
                 'enable_realtime_collab',
                 'enable_mcp_pat',
+                'watermark_free_pdf',
+                'free_project_limit',
               ],
             },
           },
@@ -1143,10 +1149,14 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     },
   }, async () => {
     const allSettings = await ResilientStore.getAllSystemSettings();
-    const flags: Record<string, boolean> = {};
+    const flags: Record<string, boolean | number> = {};
     for (const key of PUBLIC_SYSTEM_FLAGS) {
       flags[key] = Boolean(allSettings[key]);
     }
+    flags.free_project_limit =
+      typeof allSettings.free_project_limit === 'number' && Number.isInteger(allSettings.free_project_limit)
+        ? allSettings.free_project_limit
+        : DEFAULT_SYSTEM_SETTINGS.free_project_limit;
     return { flags };
   });
 
@@ -1197,10 +1207,17 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       key === 'enable_beat_board' ||
       key === 'enable_writers_room' ||
       key === 'enable_realtime_collab' ||
-      key === 'enable_mcp_pat'
+      key === 'enable_mcp_pat' ||
+      key === 'watermark_free_pdf'
     ) {
       const p = z.boolean().safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: `'${key}' must be a boolean` });
+      validatedValue = p.data;
+    } else if (key === 'free_project_limit') {
+      const p = z.number().int().min(1).max(1000).safeParse(parsedBody.data.value);
+      if (!p.success) {
+        return reply.status(400).send({ error: `'${key}' must be an integer between 1 and 1000` });
+      }
       validatedValue = p.data;
     } else if (key === 'early_access_emails') {
       const p = z.array(z.string().trim().email()).max(500).safeParse(parsedBody.data.value);

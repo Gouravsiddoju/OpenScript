@@ -4167,12 +4167,13 @@ export default function App() {
         onOpenDoc={(docType) => navigateLegalRoute(docType)}
         onLogout={handleLogout}
         onAccept={async () => {
-           const res = await fetch('/api/v1/auth/accept-terms', {
-             method: 'POST',
-             headers: {
-               Authorization: `Bearer ${authToken}`,
-             },
-           });
+          const res = await fetch('/api/v1/auth/accept-terms', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+          });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             throw new Error(data?.error || 'Failed to record terms acceptance');
