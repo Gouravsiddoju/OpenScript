@@ -335,7 +335,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         {/* Right: Role-tailored actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
           {/* Scene Revisions (Review changes) Trigger — Owner only */}
-          {onOpenRevisionsDrawer && isOwner && (presencePeers.length > 0 || hasExistingTakes) && (
+          {onOpenRevisionsDrawer && isOwner && (hasCollaborators || hasExistingTakes) && (
             <button
               type="button"
               data-testid="header-takes-button"
@@ -570,7 +570,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 {userInitials}
               </span>
               <span className="hidden md:inline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
+                    {isProjectRoleVerified ? currentUserRole : 'Access unverified'} · Studio Pro
               </span>
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 16 }} aria-hidden="true">
                 expand_more
@@ -587,7 +587,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {currentUser?.displayName || 'Screenwriter'}
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize">
-                     {isProjectRoleVerified ? currentUserRole : 'Access unverified'}
+{isProjectRoleVerified ? currentUserRole : 'Access unverified'}
                   </p>
                 </div>
 
@@ -736,7 +736,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 Title Page &amp; Watermark
               </button>
               )}
-              {onOpenRevisionsDrawer && currentUserRole === 'owner' && (presencePeers.length > 0 || hasExistingTakes) && (
+              {onOpenRevisionsDrawer && currentUserRole === 'owner' && (hasCollaborators || hasExistingTakes) && (
                 <button
                   type="button"
                   data-testid="mobile-takes-button"
@@ -1125,10 +1125,10 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 15 }}>
                 help
               </span>
-            </button>
+             </button>
 
-            </div>
-        )}
+           </div>
+         )}
       </div>
     </aside>
   );
