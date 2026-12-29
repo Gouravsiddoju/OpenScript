@@ -47,6 +47,7 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
         email: userACredentials.email,
         password: userACredentials.password,
         displayName: userACredentials.displayName,
+        acceptedTerms: true,
       },
     });
     const dataA = JSON.parse(resA.body);
@@ -60,6 +61,7 @@ describe('Critical Fix Verification (#90, #95, #96, #97)', () => {
         email: userBCredentials.email,
         password: userBCredentials.password,
         displayName: userBCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     const dataB = JSON.parse(resB.body);

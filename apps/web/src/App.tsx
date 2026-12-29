@@ -77,6 +77,17 @@ import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
+import {
+  LegalDocumentView,
+  LegalDocType,
+  TermsAcceptanceGate,
+  resolveLegalPathname,
+} from './components/LegalDocumentView';
+import {
+  ClientVersionStatus,
+  evaluateClientVersionStatus,
+} from '@openscript/screenplay-schema';
+import { CLIENT_APP_VERSION } from './utils/appVersion';
 import { isAdminPathname, isAdminLoginPathname, isAdminForgotPathname } from './utils/adminRouting';
 
 const LazyAdminDashboard = React.lazy(() =>
@@ -143,6 +154,7 @@ import {
   BeatGraphPosition,
   BeatGraphEdge,
   DEFAULT_SYSTEM_SETTINGS,
+  CURRENT_TERMS_VERSION,
 } from '@openscript/screenplay-schema';
 
 const INITIAL_SCRIPT_HTML = '';
@@ -300,6 +312,9 @@ export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
     typeof window !== 'undefined' && isAdminPathname(window.location.pathname)
   );
+  const [legalRoute, setLegalRoute] = useState<LegalDocType | null>(() =>
+    typeof window !== 'undefined' ? resolveLegalPathname(window.location.pathname) : null
+  );
 
   const [isDashboardOpen, setIsDashboardOpen] = useState<boolean>(() => {
     try {
@@ -343,8 +358,10 @@ export default function App() {
   // Support browser back/forward navigation seamlessly between Dashboard, Editor, and Admin
   useEffect(() => {
     const handlePopState = () => {
+      const nextLegal = resolveLegalPathname(window.location.pathname);
+      setLegalRoute(nextLegal);
       setIsAdminRoute(isAdminPathname(window.location.pathname));
-      if (isAdminPathname(window.location.pathname)) return;
+      if (isAdminPathname(window.location.pathname) || nextLegal) return;
       try {
         const nextView = resolveInitialView({
           pathname: window.location.pathname,
@@ -511,7 +528,7 @@ export default function App() {
   });
   // Keep the active view / document ID reflected in the browser URL address bar once authenticated
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (isAdminRoute || legalRoute) return;
     try {
       if (!authToken) {
         return;
@@ -741,6 +758,8 @@ export default function App() {
     enable_realtime_collab: DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab,
     enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
   });
+  const [clientVersionStatus, setClientVersionStatus] = useState<ClientVersionStatus>('current');
+  const [serverAppVersion, setServerAppVersion] = useState<string | null>(null);
   const [publicRuntimeConfig, setPublicRuntimeConfig] = useState({
     allowPublicSignups: DEFAULT_SYSTEM_SETTINGS.allow_public_signups,
     enableGoogleOauth: DEFAULT_SYSTEM_SETTINGS.enable_google_oauth,
@@ -772,6 +791,16 @@ export default function App() {
                 ? data.enableAiCopilot
                 : DEFAULT_SYSTEM_SETTINGS.enable_ai_copilot,
           });
+          if (data.appVersion || data.minSupportedClientVersion) {
+            if (data.appVersion) setServerAppVersion(String(data.appVersion));
+            setClientVersionStatus(
+              evaluateClientVersionStatus(
+                CLIENT_APP_VERSION,
+                data.appVersion,
+                data.minSupportedClientVersion
+              )
+            );
+          }
         })
         .catch(() => {});
 
@@ -1992,6 +2021,8 @@ export default function App() {
           role: data.user.role || prev.role,
           platformRole: data.user.platformRole || prev.platformRole || 'user',
           status: data.user.status || prev.status || 'active',
+          acceptedTermsVersion: data.user.acceptedTermsVersion ?? null,
+          acceptedTermsAt: data.user.acceptedTermsAt ?? null,
         }));
         setCurrentUserRole(data.user.role || 'owner');
         if (data.user.id) {
@@ -4062,6 +4093,46 @@ export default function App() {
     );
   }
 
+  const navigateLegalRoute = (next: LegalDocType | null) => {
+    setLegalRoute(next);
+    try {
+      const targetPath = next ? `/${next}` : '/';
+      window.history.pushState({}, '', targetPath);
+    } catch {}
+  };
+
+  if (clientVersionStatus === 'update_required') {
+    return (
+      <div className="min-h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container p-6 sm:p-8 shadow-xl space-y-4 text-center">
+          <h1 className="font-display text-xl font-semibold">Studio Update Required</h1>
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Your browser is running OpenScript Studio <strong>v{CLIENT_APP_VERSION}</strong>, which is older than the
+            minimum supported version{serverAppVersion ? ` (v${serverAppVersion})` : ''}. Please refresh to load the latest
+            update.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="w-full px-4 py-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-sm font-medium"
+          >
+            Refresh Now
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (legalRoute) {
+    return (
+      <LegalDocumentView
+        docType={legalRoute}
+        onNavigateBack={() => navigateLegalRoute(null)}
+        onSwitchDoc={(next) => navigateLegalRoute(next)}
+      />
+    );
+  }
+
   // Compulsory Authentication Gate: Users must sign up or sign in to access the application
   if (!authToken) {
     return (
@@ -4081,6 +4152,45 @@ export default function App() {
           />
         </div>
       </div>
+    );
+  }
+
+  // Compulsory Terms & Privacy Acceptance Gate: blocks entry for any user who has not accepted CURRENT_TERMS_VERSION
+  if (
+    authToken &&
+    shouldVerifySessionWithServer(authToken) &&
+    currentUser?.acceptedTermsVersion !== CURRENT_TERMS_VERSION
+  ) {
+    return (
+      <TermsAcceptanceGate
+        userDisplayName={currentUser?.displayName || currentUser?.email}
+        onOpenDoc={(docType) => navigateLegalRoute(docType)}
+        onLogout={handleLogout}
+        onAccept={async () => {
+          const res = await fetch('/api/v1/auth/accept-terms', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error || 'Failed to record terms acceptance');
+          }
+          setCurrentUser((prev) => {
+            const next = {
+              ...prev,
+              acceptedTermsVersion: data?.user?.acceptedTermsVersion || CURRENT_TERMS_VERSION,
+              acceptedTermsAt: data?.user?.acceptedTermsAt || new Date().toISOString(),
+            };
+            try {
+              localStorage.setItem('openscript_user', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }}
+      />
     );
   }
 

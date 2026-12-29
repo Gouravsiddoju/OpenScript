@@ -67,6 +67,8 @@ export const SystemSettingsMapSchema = z.object({
   enable_writers_room: z.boolean().default(true),
   enable_realtime_collab: z.boolean().default(true),
   enable_mcp_pat: z.boolean().default(true),
+  free_project_limit: z.number().int().min(1).max(1000).default(3),
+  watermark_free_pdf: z.boolean().default(true),
   early_access_emails: z.array(z.string().email()).default([]),
   maintenance_banner: MaintenanceBannerSchema.default({
     enabled: false,
@@ -94,6 +96,8 @@ export const SYSTEM_SETTING_KEYS = [
   'enable_writers_room',
   'enable_realtime_collab',
   'enable_mcp_pat',
+  'free_project_limit',
+  'watermark_free_pdf',
   'early_access_emails',
   'maintenance_banner',
   'ai_tier_limits',
@@ -113,6 +117,8 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   enable_writers_room: true,
   enable_realtime_collab: true,
   enable_mcp_pat: true,
+  free_project_limit: 3,
+  watermark_free_pdf: true,
   early_access_emails: [],
   maintenance_banner: {
     enabled: false,

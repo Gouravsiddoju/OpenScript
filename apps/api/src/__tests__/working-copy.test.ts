@@ -72,7 +72,7 @@ describe('working copy API', () => {
     server = buildServer(); await server.ready();
     const register = async (name: string) => {
       const credentials = createTestUser(name, name);
-      const res = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: credentials.email, password: credentials.password, displayName: name } });
+      const res = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: credentials.email, password: credentials.password, displayName: name, acceptedTerms: true } });
       expect(res.statusCode).toBe(201); return JSON.parse(res.body).token as string;
     };
     owner = await register('owner'); writer = await register('writer'); reader = await register('reader');

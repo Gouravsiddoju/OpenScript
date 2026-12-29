@@ -17,6 +17,7 @@ describe('Deleted Project Resurrection Guard', () => {
         email: `del-guard-${Date.now()}@studio.com`,
         password: 'OwnerPassword123!',
         displayName: 'Owner',
+        acceptedTerms: true,
       },
     });
     ownerToken = JSON.parse(reg.body).token;

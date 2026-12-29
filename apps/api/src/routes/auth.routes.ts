@@ -1,6 +1,6 @@
 import { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { isPlatformAdminRole, SystemSettingsMap } from '@openscript/screenplay-schema';
+import { CURRENT_TERMS_VERSION, isPlatformAdminRole, SystemSettingsMap } from '@openscript/screenplay-schema';
 import { AuthService } from '../services/auth.service';
 import { ResilientStore, InMemUser } from '../services/store.service';
 import { EmailService } from '../services/email.service';
@@ -22,6 +22,8 @@ function serializeAuthUser(user: InMemUser, extras?: Record<string, any>) {
     status: user.status || 'active',
     planTier: user.planTier || 'free',
     bonusAiCredits: user.bonusAiCredits ?? 0,
+    acceptedTermsVersion: user.acceptedTermsVersion ?? null,
+    acceptedTermsAt: user.acceptedTermsAt ? new Date(user.acceptedTermsAt).toISOString() : null,
     ...extras,
   };
 }
@@ -73,6 +75,7 @@ const RegisterSchema = z.object({
   email: z.string().email(),
   password: StrongPasswordSchema,
   displayName: z.string().min(2),
+  acceptedTerms: z.boolean().optional(),
 });
 
 const LoginSchema = z.object({
@@ -282,7 +285,13 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(400).send({ error: 'Validation failed', details: parseResult.error.flatten() });
     }
 
-    const { email, password, displayName } = parseResult.data;
+    const { email, password, displayName, acceptedTerms } = parseResult.data;
+    if (acceptedTerms !== true) {
+      return reply.status(400).send({
+        error: 'You must agree to the Terms of Service and Privacy Policy to create an account.',
+        code: 'TERMS_NOT_ACCEPTED',
+      });
+    }
 
     if (await ResilientStore.isInternalReservedEmail(email)) {
       return reply.status(403).send({
@@ -300,6 +309,9 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
         if (rejectIfSuspended(existingUser, reply)) return;
         const passwordHash = await AuthService.hashPassword(password);
         const activatedUser = await ResilientStore.activateInvitedUser(existingUser.id, passwordHash, displayName);
+        const finalActivatedUser = acceptedTerms
+          ? (await ResilientStore.acceptTerms(existingUser.id, CURRENT_TERMS_VERSION)) || activatedUser
+          : activatedUser;
 
         const rawToken = AuthService.generateSessionToken();
         const tokenHash = AuthService.hashToken(rawToken);
@@ -309,9 +321,9 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
         await ResilientStore.updateUserLastLogin(existingUser.id);
 
         return reply.status(200).send({
-          user: serializeAuthUser(activatedUser || existingUser, {
-            displayName: activatedUser?.displayName || displayName.trim() || existingUser.displayName,
-            role: activatedUser?.role || 'co-writer',
+          user: serializeAuthUser(finalActivatedUser || existingUser, {
+            displayName: finalActivatedUser?.displayName || displayName.trim() || existingUser.displayName,
+            role: finalActivatedUser?.role || 'co-writer',
           }),
           token: rawToken,
           expiresAt,
@@ -332,7 +344,10 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const passwordHash = await AuthService.hashPassword(password);
-    const newUser = await ResilientStore.createUser(email, passwordHash, displayName);
+    const createdUser = await ResilientStore.createUser(email, passwordHash, displayName);
+    const newUser = acceptedTerms
+      ? (await ResilientStore.acceptTerms(createdUser.id, CURRENT_TERMS_VERSION)) || createdUser
+      : createdUser;
 
     // Create session
     const rawToken = AuthService.generateSessionToken();
@@ -769,6 +784,53 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
     };
   });
 
+  // Accept current Terms of Service & Privacy Policy
+  server.post('/api/v1/auth/accept-terms', {
+    schema: {
+      tags: ['Authentication'],
+      description: 'Record user acceptance of the current Terms of Service and Privacy Policy',
+    },
+  }, async (request, reply) => {
+    const authHeader = request.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+
+    const rawToken = authHeader.substring(7);
+    const tokenHash = AuthService.hashToken(rawToken);
+
+    const session = await ResilientStore.findSession(tokenHash);
+    if (!session || new Date() > new Date(session.expiresAt)) {
+      return reply.status(401).send({ error: 'Session expired or invalid' });
+    }
+
+    const user = await ResilientStore.findUserById(session.userId);
+    if (!user) {
+      return reply.status(404).send({ error: 'User not found' });
+    }
+    if (rejectIfSuspended(user, reply)) return;
+
+    const updated = await ResilientStore.acceptTerms(user.id, CURRENT_TERMS_VERSION);
+    if (!updated) {
+      return reply.status(404).send({ error: 'User not found' });
+    }
+
+    await ResilientStore.recordAdminAuditLog({
+      actorUserId: updated.id,
+      actorEmail: updated.email,
+      action: 'TERMS_ACCEPTED',
+      targetType: 'user',
+      targetId: updated.id,
+      metadataJson: { version: CURRENT_TERMS_VERSION },
+      ipAddress: request.ip,
+    });
+
+    return {
+      success: true,
+      user: serializeAuthUser(updated),
+    };
+  });
+
   // Update profile
   server.patch('/api/v1/auth/profile', {
     schema: {
@@ -794,6 +856,13 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'User not found' });
     }
     if (rejectIfSuspended(user, reply)) return;
+    if (user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+      return reply.status(403).send({
+        error: 'You must accept the current Terms of Service and Privacy Policy to continue.',
+        code: 'TERMS_ACCEPTANCE_REQUIRED',
+        requiredVersion: CURRENT_TERMS_VERSION,
+      });
+    }
 
     const parseResult = UpdateProfileSchema.safeParse(request.body);
     if (!parseResult.success) {

@@ -24,6 +24,7 @@ describe('Backend API: Production Reports & Breakdowns', () => {
         email: ownerCredentials.email,
         password: ownerCredentials.password,
         displayName: ownerCredentials.displayName,
+        acceptedTerms: true,
       },
     });
     ownerToken = JSON.parse(regRes.body).token;
