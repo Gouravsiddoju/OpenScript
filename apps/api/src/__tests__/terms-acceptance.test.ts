@@ -154,4 +154,52 @@ describe('Terms of Service & Privacy Acceptance Enforcement', () => {
     expect(logoutRes.statusCode).toBe(200);
     expect(logoutRes.json().success).toBe(true);
   });
+
+  it('blocks PAT/MCP requests when the token owner has not accepted the current terms version', async () => {
+    const email = `terms-pat-${Date.now()}@example.com`;
+    const reg = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email,
+        password: 'WriterPassword123!',
+        displayName: 'PAT Writer',
+        acceptedTerms: true,
+      },
+    });
+    expect(reg.statusCode).toBe(201);
+    const { token, user } = reg.json();
+
+    await ResilientStore.setSystemSetting('enable_mcp_pat', true, null);
+    const createPat = await server.inject({
+      method: 'POST',
+      url: '/api/v1/tokens',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: 'Claude PAT',
+        scopes: ['scripts:read'],
+      },
+    });
+    expect(createPat.statusCode).toBe(201);
+    const patToken = createPat.json().token as string;
+
+    // Simulate terms version bump after PAT issuance
+    await ResilientStore.acceptTerms(user.id, '2020-01-01');
+
+    const blockedMcp = await server.inject({
+      method: 'GET',
+      url: '/api/v1/ai/scripts',
+      headers: { authorization: `Bearer ${patToken}` },
+    });
+    expect(blockedMcp.statusCode).toBe(403);
+
+    // Accepting current terms restores PAT access
+    await ResilientStore.acceptTerms(user.id, CURRENT_TERMS_VERSION);
+    const allowedMcp = await server.inject({
+      method: 'GET',
+      url: '/api/v1/ai/scripts',
+      headers: { authorization: `Bearer ${patToken}` },
+    });
+    expect(allowedMcp.statusCode).toBe(200);
+  });
 });
