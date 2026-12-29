@@ -1254,7 +1254,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       {/* Quiet Studio Footer (desktop/tablet; moved inside sheet on mobile so it never occludes bottom CTA) */}
       <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-4 py-2 text-center">
         <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          SSN Pictures · v{CLIENT_APP_VERSION} · Offline-ready PWA · Fountain &amp; FDX
+          SSN Pictures · v{CLIENT_APP_VERSION}
         </span>
         <span className="text-light-outline-variant dark:text-dark-outline-variant">·</span>
         <a
