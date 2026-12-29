@@ -1,11 +1,11 @@
-﻿# OpenScript OSS — Comprehensive Developer Execution Guide & Technical Blueprint
+﻿# OpenScript Studio — Comprehensive Developer Execution Guide & Technical Blueprint
 *(Complete Implementation Playbook for Developer 1 & Developer 2)*
 
 **Document Version:** 1.0.0 (Production Blueprint)  
 **Target Repository:** `d:\PROJECTS\Scriptwriter`  
-**License:** GNU Affero General Public License v3.0 (AGPL-3.0)  
+**License:** Proprietary — All Rights Reserved (SSN Pictures)  
 **Target Domain:** `openscript.ssnpictures.in`  
-**Objective:** Provide both developers with a 100% complete, unambiguous, code-level execution manual to build OpenScript OSS from scratch without missing a single detail or blocking one another.
+**Objective:** Provide both developers with a 100% complete, unambiguous, code-level execution manual to build OpenScript Studio from scratch without missing a single detail or blocking one another.
 
 ---
 
@@ -797,7 +797,7 @@ export function generateCastSpeakingReport(doc: CanonicalScreenplayDocument): Ca
 * **Dev 2:**
   - Setup `compose.production.yaml` with Caddy automatic Let's Encrypt HTTPS for `openscript.ssnpictures.in`.
   - Backup scripts and database restoration drill.
-  - AGPL-3.0 and third-party license audit.
+  - Proprietary and third-party dependency license audit.
 
 ---
 
