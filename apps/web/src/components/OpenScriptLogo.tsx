@@ -27,7 +27,7 @@ export const OpenScriptLogo: React.FC<OpenScriptLogoProps> = ({ className = '' }
         <circle cx="11" cy="11" r="2" />
       </svg>
       <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-        OpenScript Studio
+        <span className="sm:hidden">OpenScript</span><span className="hidden sm:inline">OpenScript Studio</span>
       </span>
     </div>
   );

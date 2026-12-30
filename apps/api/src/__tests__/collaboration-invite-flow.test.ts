@@ -345,33 +345,73 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     });
     expect(preJoinRes.statusCode).toBe(403);
 
-    // Guest hits the /join endpoint via the share link
+    // Guest hits the /join endpoint via the share link without authorization -> rejected
     const joinRes = await server.inject({
       method: 'POST',
       url: `/api/v1/projects/${projectId}/join`,
       headers: { authorization: `Bearer ${guestToken}` },
     });
-    expect(joinRes.statusCode).toBe(200);
-    const joinData = JSON.parse(joinRes.body);
-    expect(joinData.success).toBe(true);
-    expect(joinData.role).toBe('co-writer');
+    expect(joinRes.statusCode).toBe(403);
 
-    // After joining, guest has verified access to the project
+    // After rejected join, guest still has no access
     const postJoinRes = await server.inject({
       method: 'GET',
       url: `/api/v1/projects/${projectId}`,
       headers: { authorization: `Bearer ${guestToken}` },
     });
-    expect(postJoinRes.statusCode).toBe(200);
+    expect(postJoinRes.statusCode).toBe(403);
 
-    // Guest's roster check reports their actual role
-    const guestRosterRes = await server.inject({
-      method: 'GET',
-      url: `/api/v1/projects/${projectId}/collaborators`,
-      headers: { authorization: `Bearer ${guestToken}` },
-    });
-    expect(guestRosterRes.statusCode).toBe(200);
-    const guestRosterData = JSON.parse(guestRosterRes.body);
-    expect(guestRosterData.currentUserRole).toBe('co-writer');
   }, 20000);
+
+  it('9. Free-tier feedback share grants read+comment only and blocks edits', async () => {
+    // register owner and reviewer
+    const ownerCreds = createTestUser('ft_owner', 'Owner');
+    const reviewerCreds = createTestUser('ft_reviewer', 'Reviewer');
+    const regOwner = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: ownerCreds.email, password: ownerCreds.password, displayName: ownerCreds.displayName, acceptedTerms: true } });
+    expect(regOwner.statusCode).toBe(201);
+    const ownerToken = JSON.parse(regOwner.body).token;
+    const regRev = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: reviewerCreds.email, password: reviewerCreds.password, displayName: reviewerCreds.displayName, acceptedTerms: true } });
+    expect(regRev.statusCode).toBe(201);
+    const reviewerToken = JSON.parse(regRev.body).token;
+
+    // owner creates project
+    const projRes = await server.inject({ method: 'POST', url: '/api/v1/projects', headers: { authorization: `Bearer ${ownerToken}` }, payload: { name: 'FT Feedback Script' } });
+    expect(projRes.statusCode).toBe(201);
+    const projectId = JSON.parse(projRes.body).project.id;
+    const docRes = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/documents`, headers: { authorization: `Bearer ${ownerToken}` }, payload: { title: 'FT Feedback Script' } });
+    expect(docRes.statusCode).toBe(201);
+    const documentId = JSON.parse(docRes.body).document.id;
+
+    // unauthenticated access blocked
+    const unauth = await server.inject({ method: 'GET', url: `/api/v1/projects/${projectId}` });
+    expect(unauth.statusCode).toBe(401);
+
+    // enable feedback sharing and get token
+    const enableRes = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/feedback-sharing/enable`, headers: { authorization: `Bearer ${ownerToken}` } });
+    const feedbackToken = JSON.parse(enableRes.body).token;
+
+    // reviewer joins via feedback link (no invite) -> commenter
+    const joinRes = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/join`, headers: { authorization: `Bearer ${reviewerToken}` }, payload: { shareToken: feedbackToken } });
+    expect(joinRes.statusCode).toBe(200);
+    expect(JSON.parse(joinRes.body).role).toBe('commenter');
+
+    // reviewer can read project + document
+    const readProj = await server.inject({ method: 'GET', url: `/api/v1/projects/${projectId}`, headers: { authorization: `Bearer ${reviewerToken}` } });
+    expect(readProj.statusCode).toBe(200);
+    const readDoc = await server.inject({ method: 'GET', url: `/api/v1/documents/${documentId}`, headers: { authorization: `Bearer ${reviewerToken}` } });
+    expect(readDoc.statusCode).toBe(200);
+
+    // reviewer can post a comment
+    const noteRes = await server.inject({ method: 'POST', url: `/api/v1/documents/${documentId}/comments`, headers: { authorization: `Bearer ${reviewerToken}` }, payload: { blockId: '11111111-1111-4111-8111-111111111111', authorName: 'Reviewer', content: 'Feedback' } });
+    // blockId may not exist; accept 201 or 400 validation, not 403/402
+    expect([201, 400]).toContain(noteRes.statusCode);
+
+    // reviewer cannot edit document content (owner-only update) -> 403
+    const editRes = await server.inject({ method: 'PATCH', url: `/api/v1/documents/${documentId}`, headers: { authorization: `Bearer ${reviewerToken}` }, payload: { revisionNumber: 1, content: {} } });
+    expect([401, 403]).toContain(editRes.statusCode);
+
+    // client cannot escalate role via join body
+    const join2 = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/join`, headers: { authorization: `Bearer ${reviewerToken}` }, payload: { role: 'co-writer' } });
+    expect(JSON.parse(join2.body).role).toBe('commenter');
+  }, 30000);
 });

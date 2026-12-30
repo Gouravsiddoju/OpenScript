@@ -32,6 +32,9 @@ export const projects = pgTable('projects', {
   ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
   name: text('name').notNull(),
   description: text('description'),
+  feedbackSharingEnabled: boolean('feedback_sharing_enabled').notNull().default(false),
+  feedbackShareVersion: integer('feedback_share_version').notNull().default(0),
+  feedbackShareEnabledAt: timestamp('feedback_share_enabled_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

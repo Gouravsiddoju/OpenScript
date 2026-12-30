@@ -268,17 +268,18 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-4 sm:px-6 py-3">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-6 py-3 pt-[max(env(safe-area-inset-top,0px),12px)]">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand: OpenScript Nib Logo + Wordmark */}
           <OpenScriptLogo />
 
           {/* Header Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 relative shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 relative shrink-0">
             <button
               type="button"
               onClick={onOpenImportModal}
-              className="group shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+              aria-label="Import script"
+              className="group shrink-0 inline-flex items-center justify-center gap-1.5 max-sm:min-w-[44px] max-sm:min-h-[44px] px-3 py-1.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               title="Import existing screenplay (.fdx, .fountain, .txt, .rtf)"
             >
               <span className="material-symbols-outlined" style={{ fontSize: 17 }} aria-hidden="true">
@@ -293,6 +294,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 onClick={onOpenAdmin}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-warning-container/60 dark:bg-amber-500/15 border border-warning/30 dark:border-amber-500/30 font-label text-label-lg text-warning dark:text-amber-300 hover:bg-warning-container dark:hover:bg-amber-500/25 transition-colors duration-state-change"
                 title="Open Platform Admin Console"
+                aria-label="Open Platform Admin Console"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span className="hidden sm:inline">Admin</span>
@@ -406,7 +408,11 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       </header>
 
       {/* Main Dashboard Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-5 pb-24 sm:pb-10 flex flex-col gap-4 sm:gap-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-5 pb-6 sm:pb-10 flex flex-col gap-4 sm:gap-6">
+        <button type="button" onClick={() => setIsNewProjectModalOpen(true)}
+          className="sm:hidden min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
+          <span className="material-symbols-outlined" aria-hidden="true">add</span> New Screenplay
+        </button>
         {/* "Continue Writing" Active Studio Banner */}
         {latestProject && latestMetrics && (
           <section
@@ -607,7 +613,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               </span>
               <div className="flex flex-col gap-1">
                 <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                  No matching scripts
+                  {searchQuery || categoryFilter !== 'ALL' ? 'No matching scripts' : 'No screenplays yet'}
                 </h3>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {searchQuery || categoryFilter !== 'ALL'
@@ -628,13 +634,6 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     Reset view
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setIsNewProjectModalOpen(true)}
-                  className="px-3.5 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"
-                >
-                  Create Screenplay
-                </button>
               </div>
             </div>
           ) : viewMode === 'list' ? (
@@ -866,19 +865,6 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           )}
         </section>
       </main>
-
-      {/* Mobile Floating Action Button (< 640px) */}
-      <button
-        type="button"
-        onClick={() => setIsNewProjectModalOpen(true)}
-        className="sm:hidden fixed bottom-6 right-5 z-30 inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"
-        style={{ boxShadow: '0 6px 20px rgba(0,0,0,0.18)' }}
-      >
-        <span className="material-symbols-outlined" style={{ fontSize: 20 }} aria-hidden="true">
-          add
-        </span>
-        <span>New Script</span>
-      </button>
 
       {/* Create New Screenplay Modal (Bottom Sheet on Mobile, Centered Dialog on Desktop) */}
       {isNewProjectModalOpen && (

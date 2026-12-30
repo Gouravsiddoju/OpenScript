@@ -1516,18 +1516,18 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-testid="mobile-keyboard-accessory-toolbar"
             style={{
               position: 'fixed',
-              left: isFocusMode ? 0 : '2.25rem',
+              left: 0,
               right: 0,
-              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : '2rem',
+              bottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : 0,
               zIndex: 35,
               transform: isToolbarVisible ? 'translateY(0)' : 'translateY(120%)',
               opacity: isToolbarVisible ? 1 : 0,
               pointerEvents: isToolbarVisible ? 'auto' : 'none',
               transition: 'bottom 0.15s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
             }}
-            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-light-outline-variant dark:border-dark-outline-variant shadow-[0_-8px_24px_rgba(24,24,27,0.12)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
+            className="no-print select-none bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant shadow-[0_-6px_20px_rgba(24,24,27,0.12)] dark:shadow-[0_-6px_24px_rgba(0,0,0,0.55)] px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
           >
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 px-1 touch-pan-x">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 touch-pan-x">
               {elementOptions.map(({ type, label, short, shortcut }) => {
                 const isActive = activeNodeType === type;
                 return (
@@ -1541,7 +1541,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                       setTimeout(scrollActiveLineIntoView, 50);
                     }}
                     title={`Switch to ${label} (Ctrl+${shortcut} / Alt+${shortcut} or Tab)`}
-                    className={`min-h-[44px] min-w-[50px] px-3.5 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
+                    className={`min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
                       isActive
                         ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold shadow-sm'
                         : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
@@ -1552,7 +1552,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                 );
               })}
 
-              <div className="h-6 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-1 shrink-0" />
+              <div className="h-5 w-[1px] bg-light-outline-variant dark:bg-dark-outline-variant mx-0.5 shrink-0" />
 
               {/* Dual Dialogue Quick Insert */}
               <button
@@ -1563,7 +1563,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                   handleInsertDualDialogue();
                   setTimeout(scrollActiveLineIntoView, 50);
                 }}
-                className="min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-center gap-1.5 bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shrink-0 cursor-pointer active:scale-95 touch-manipulation"
+                className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1 bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shrink-0 cursor-pointer active:scale-95 touch-manipulation"
                 title="Insert Dual Dialogue (Simultaneous Speech Columns)"
               >
                 <Columns className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
@@ -1581,7 +1581,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
                     revisionColor: activeRevisionColor,
                   }).run();
                 }}
-                className={`min-h-[44px] min-w-[48px] px-3 py-2 rounded-xl text-xs font-mono font-medium transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
+                className={`min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-medium transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 touch-manipulation ${
                   isCurrentBlockMarked
                     ? 'bg-revision-pink/15 text-revision-pink border border-revision-pink/40 shadow-sm font-bold'
                     : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
@@ -1718,16 +1718,18 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
             data-tour="format-bar"
             style={{
               position: 'fixed',
-              left: isFocusMode ? 0 : '2.25rem',
+              left: 0,
               right: 0,
-              bottom: '2rem',
+              bottom: 0,
               zIndex: 35,
             }}
-            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-warning/35 shadow-lg px-4 py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] flex items-center justify-center gap-2"
+            className="no-print select-none bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-light-outline-variant dark:border-dark-outline-variant shadow-lg px-4 py-2.5 pb-[max(env(safe-area-inset-bottom,0px),10px)] flex items-center justify-center gap-2 text-center"
           >
             <Eye className="w-4 h-4 text-warning shrink-0" />
-            <span className="text-xs font-mono font-semibold text-warning">
-              Read-Only Mode ({currentUserRole === 'commenter' ? 'Commenter' : currentUserRole === 'reader' ? 'Reader' : 'Guest'})
+            <span className="text-xs font-label font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {currentUserRole === 'commenter' || currentUserRole === 'guest'
+                ? 'Comment only · Tap text or Notes to add feedback'
+                : 'Read only · Clean viewing mode'}
             </span>
           </div>
         ) : (
@@ -1765,9 +1767,9 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
           data-testid="mobile-smarttype-ribbon"
           style={{
             position: 'fixed',
-            left: isFocusMode ? 0 : '2.25rem',
+            left: 0,
             right: 0,
-            bottom: (viewportBottomOffset > 0 ? viewportBottomOffset : 0) + 56,
+            bottom: `calc(${Math.max(0, viewportBottomOffset) + 64}px + env(safe-area-inset-bottom, 0px))`,
             zIndex: 36,
             transition: 'bottom 0.15s ease-out',
           }}
@@ -2043,11 +2045,11 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
 
         {/* Page Top Running Header */}
         {!isFocusMode && (
-          <div className="text-right text-[10pt] text-light-on-surface-variant/70 mb-6 border-b border-light-outline-variant/60 pb-2 select-none no-print flex justify-between items-center gap-2 sm:gap-4">
+          <div className="text-right text-[9.5px] sm:text-[10pt] text-light-on-surface-variant/70 mb-4 sm:mb-6 border-b border-light-outline-variant/60 pb-1.5 sm:pb-2 select-none no-print flex justify-between items-center gap-2 sm:gap-4 min-w-0">
             <span className="italic uppercase tracking-wider min-w-0 text-left truncate">
               {metadata?.title ? `${metadata.title} — ${metadata.draftLabel || 'DRAFT'}` : 'OPENSCRIPT — FIRST DRAFT'}
             </span>
-            <span className="font-mono text-xs font-medium text-light-on-surface-variant bg-light-surface-container-low px-2.5 py-0.5 rounded border border-light-outline-variant shrink-0 whitespace-nowrap">
+            <span className="font-mono text-[10px] sm:text-xs font-medium text-light-on-surface-variant bg-light-surface-container-low px-2 sm:px-2.5 py-0.5 rounded border border-light-outline-variant shrink-0 whitespace-nowrap">
               Page {currentPage} of {totalPages}
             </span>
           </div>

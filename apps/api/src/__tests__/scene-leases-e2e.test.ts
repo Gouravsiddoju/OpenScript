@@ -55,6 +55,13 @@ describe('Main script protection for working copies', () => {
 
     await server.inject({
       method: 'POST',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { email: writer2Credentials.email, role: 'co-writer' },
+    });
+
+    await server.inject({
+      method: 'POST',
       url: `/api/v1/projects/${projectId}/join`,
       headers: { authorization: `Bearer ${writer2Token}` },
       payload: { role: 'co-writer' },
