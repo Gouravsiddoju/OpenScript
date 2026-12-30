@@ -58,13 +58,9 @@ describe('Takes visibility', () => {
     expect(reader).not.toContain('data-testid="header-takes-button"');
   });
 
-  it('stacks the collaborator working-copy bar above the paper and matches the Review changes label', () => {
+  it('stacks the collaborator working-copy bar above the paper', () => {
     const copySrc = fs.readFileSync(path.resolve(__dirname, '../CollaboratorWorkingCopy.tsx'), 'utf-8');
     expect(copySrc).toContain('flex flex-col items-center w-full min-h-0 flex-1');
     expect(copySrc).toContain('keepalive: true');
-
-    const shareSrc = fs.readFileSync(path.resolve(__dirname, '../WordShareSidebar.tsx'), 'utf-8');
-    expect(shareSrc).toContain('Review changes.');
-    expect(shareSrc).not.toContain('merges changes in Takes.');
   });
 });

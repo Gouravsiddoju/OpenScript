@@ -1,24 +1,16 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Users, 
-  UserPlus, 
-  Copy, 
-  Check, 
-  Shield, 
-  Eye, 
-  MessageSquare, 
-  Edit3, 
+import {
+  X,
+  Users,
+  Check,
   Trash2,
-  Lock,
   Mail,
-  Clock,
   CheckCircle2,
   AlertCircle,
   RotateCw,
   Send,
   Link,
-  ChevronDown
+  ChevronDown,
 } from 'lucide-react';
 import { CollaboratorRole, CollaboratorProfile } from '@openscript/screenplay-schema';
 
@@ -48,11 +40,42 @@ interface WordShareSidebarProps {
   onChangeCollabMode?: (nextMode: 'revisions' | 'live') => Promise<void> | void;
 }
 
-const ROLE_OPTIONS: { role: CollaboratorRole; label: string; desc: string }[] = [
-  { role: 'co-writer', label: 'Can edit', desc: 'Can write, edit scenes, format, and edit in real time' },
-  { role: 'commenter', label: 'Can comment', desc: 'Can leave margin Comments and feedback' },
-  { role: 'reader', label: 'Can view', desc: 'Read-only access with watermarked screenplay view' },
+const ROLE_OPTIONS: { role: CollaboratorRole; label: string }[] = [
+  { role: 'co-writer', label: 'Co-Writer' },
+  { role: 'commenter', label: 'Commenter' },
+  { role: 'reader', label: 'Reader' },
 ];
+
+interface RoleSelectProps {
+  value: CollaboratorRole;
+  onChange: (role: CollaboratorRole) => void;
+  compact?: boolean;
+  ariaLabel?: string;
+}
+
+const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange, compact = false, ariaLabel }) => (
+  <div className={`relative ${compact ? 'shrink-0' : 'flex-1'}`}>
+    <select
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onChange(e.target.value as CollaboratorRole)}
+      className={`w-full appearance-none bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg font-medium text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors cursor-pointer ${
+        compact ? 'pl-2.5 pr-7 py-1 text-[11px]' : 'pl-3 pr-8 py-1.5 text-xs'
+      }`}
+    >
+      {ROLE_OPTIONS.map((opt) => (
+        <option key={opt.role} value={opt.role}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+    <ChevronDown
+      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant ${
+        compact ? 'right-2 w-3 h-3' : 'right-2.5 w-3.5 h-3.5'
+      }`}
+    />
+  </div>
+);
 
 export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   isOpen,
@@ -64,14 +87,10 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   onUpdateRole,
   onRemoveCollaborator,
   currentUserRole,
-  documentTitle,
   documentId,
-  collabMode = 'revisions',
-  onChangeCollabMode,
 }) => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<CollaboratorRole>('co-writer');
-  const [inviteMessage, setInviteMessage] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [isInviting, setIsInviting] = useState(false);
   const [resendingId, setResendingId] = useState<string | null>(null);
@@ -114,7 +133,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail || !inviteEmail.includes('@')) {
+    const cleanEmail = inviteEmail.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setFeedback({ type: 'error', message: 'Please enter a valid email address.' });
       return;
     }
@@ -122,18 +142,17 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
     setIsInviting(true);
     setFeedback(null);
     try {
-      const result = await onInviteCollaborator(inviteEmail.trim(), inviteRole);
+      const result = await onInviteCollaborator(cleanEmail, inviteRole);
       if (result && typeof result === 'object' && result.isDuplicate) {
         setFeedback({
           type: 'info',
-          message: result.message || `${inviteEmail.trim()} is already a collaborator on this screenplay.`,
+          message: result.message || `${cleanEmail} is already a collaborator.`,
         });
       } else {
         setInviteEmail('');
-        setInviteMessage('');
         setFeedback({
           type: 'success',
-          message: `Invitation successfully sent to ${inviteEmail.trim()}!`,
+          message: `Invitation sent to ${cleanEmail}`,
         });
       }
     } catch {
@@ -170,26 +189,26 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 md:top-[calc(var(--studio-banner-height,0px)+2.75rem)] md:bottom-7 right-0 z-50 flex">
+    <div className="fixed inset-x-0 bottom-0 md:inset-auto md:top-[calc(var(--studio-banner-height,0px)+3.25rem)] md:right-4 z-50 flex justify-end pointer-events-none">
       {/* Backdrop for mobile */}
       <div 
-        className="fixed inset-0 bg-black/45 dark:bg-black/60 backdrop-blur-xs transition-opacity md:hidden"
+        className="fixed inset-0 bg-black/45 dark:bg-black/60 backdrop-blur-xs transition-opacity md:hidden pointer-events-auto"
         onClick={onClose}
       />
 
-      {/* Right Collaboration Drawer */}
-      <aside className="relative w-screen md:w-96 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col h-full pb-[env(safe-area-inset-bottom,0px)] text-light-on-surface dark:text-dark-on-surface z-10 animate-fadeIn">
+      {/* Compact Share Panel */}
+      <aside className="pointer-events-auto relative w-full md:w-[340px] max-h-[85vh] md:max-h-[calc(100vh-5.5rem)] bg-light-surface-container-low dark:bg-dark-surface-container-low border-t md:border border-light-outline-variant dark:border-dark-outline-variant rounded-t-2xl md:rounded-2xl studio-dialog-shadow flex flex-col pb-[env(safe-area-inset-bottom,0px)] text-light-on-surface dark:text-dark-on-surface z-10 animate-fadeIn overflow-hidden">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container shrink-0">
+          <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-light-primary dark:text-dark-primary" />
             <h2 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface tracking-tight">Share &amp; Collaborators</h2>
           </div>
           <button
             onClick={onClose}
             aria-label="Close share panel"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
             title="Close Share Panel"
           >
             <X className="w-4 h-4" />
@@ -197,71 +216,49 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="overflow-y-auto px-4 py-3 space-y-3">
           
-          {/* Invite Section (Owner Only or Co-Writers with permission) */}
+          {/* Invite Section (Owner Only) */}
           {isOwner && (
-            <div className="space-y-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-              <label className="block text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
-                Invite people
-              </label>
-
-              <form onSubmit={handleSendInvite} className="space-y-3">
-                {/* Email Input & Role Dropdown */}
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-2.5 w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-                    <input
-                      type="email"
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="Enter an email address..."
-                      className="w-full pl-9 pr-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-sm text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors"
-                    />
-                  </div>
-
-                  <div className="flex gap-2">
-                    <select
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as CollaboratorRole)}
-                      className="flex-1 px-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary cursor-pointer"
-                    >
-                      {ROLE_OPTIONS.map((opt) => (
-                        <option key={opt.role} value={opt.role}>
-                          {opt.label} ({opt.role})
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="submit"
-                      disabled={isInviting || !inviteEmail}
-                      className="px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-lg transition-opacity flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      {isInviting ? (
-                        <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                      Share
-                    </button>
-                  </div>
-
-                  {/* Optional Message */}
-                  <textarea
-                    value={inviteMessage}
-                    onChange={(e) => setInviteMessage(e.target.value)}
-                    placeholder="Include a message (optional)"
-                    rows={2}
-                    className="w-full px-3 py-1.5 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors resize-none"
+            <div className="space-y-2 pb-3 border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <form onSubmit={handleSendInvite} className="space-y-2">
+                <div className="relative">
+                  <Mail className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="Invite by email..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg text-xs text-light-on-surface dark:text-dark-on-surface placeholder-light-on-surface-variant/60 dark:placeholder-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary transition-colors"
                   />
+                </div>
+
+                <div className="flex gap-2">
+                  <RoleSelect
+                    value={inviteRole}
+                    onChange={setInviteRole}
+                    ariaLabel="Invite role"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={isInviting || !inviteEmail}
+                    className="px-3.5 py-1.5 bg-light-primary dark:bg-dark-primary hover:opacity-90 disabled:opacity-40 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-lg transition-opacity flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  >
+                    {isInviting ? (
+                      <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    Share
+                  </button>
                 </div>
               </form>
 
               {/* Feedback toast banner */}
               {feedback && (
                 <div
-                  className={`p-2.5 rounded-lg text-xs flex items-center gap-2 border ${
+                  className={`p-2 rounded-lg text-xs flex items-center gap-2 border ${
                     feedback.type === 'success'
                       ? 'bg-success/10 border-success/30 text-success'
                       : feedback.type === 'info'
@@ -270,9 +267,9 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                   }`}
                 >
                   {feedback.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   )}
                   <span>{feedback.message}</span>
                 </div>
@@ -280,30 +277,8 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
             </div>
           )}
 
-          {/* Collaboration Mode Selector (Owner-controlled) */}
-          <div className="space-y-1.5 py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-light-on-surface dark:text-dark-on-surface font-medium">Collaboration Mode</span>
-              <span
-                className={`font-semibold flex items-center gap-1.5 ${
-                  collabMode === 'live' ? 'text-success' : 'text-warning'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    collabMode === 'live' ? 'bg-success animate-pulse' : 'bg-warning'
-                  }`}
-                />
-                Working copies
-              </span>
-            </div>
-            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
-              Co-writers edit their own copies. The owner reviews and merges changes in Review changes.
-            </p>
-          </div>
-
-          {/* Collaborators List (Word-Style Real-Time Presence) */}
-          <div className="space-y-3">
+          {/* Collaborators List */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
                 Collaborators ({uniqueCollaborators.length})
@@ -313,7 +288,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
               </span>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {uniqueCollaborators.map((collab) => {
                 const isSelf = currentUserRole === 'owner' && collab.role === 'owner';
                 const displayName = collab.displayName || (collab.role === 'owner' ? 'Owner' : 'Co-Writer');
@@ -332,13 +307,13 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                 return (
                   <div
                     key={collab.userId || collab.email}
-                    className="p-3 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-xl studio-card-shadow flex items-center justify-between gap-3 group"
+                    className="px-2.5 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-xl studio-card-shadow flex items-center justify-between gap-2.5 group"
                   >
                     {/* User Info with Avatar & Real-time Indicator */}
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="relative shrink-0">
                         <span
-                          className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold text-white shadow-sm"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold text-white shadow-sm"
                           style={{ backgroundColor: collab.color || '#0B57D0' }}
                         >
                           {initial}
@@ -362,24 +337,17 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                       </div>
 
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface truncate max-w-[140px]">
-                            {displayName}
-                          </span>
-                          {collab.role === 'owner' && (
-                            <span className="text-[10px] px-1.5 py-0.5 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary rounded font-mono font-semibold">
-                              Owner
-                            </span>
-                          )}
+                        <div className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface truncate max-w-[145px]">
+                          {displayName}
                         </div>
 
                         <div className="text-[11px] truncate">
                           {isActivelyWriting ? (
                             <span className="text-light-primary dark:text-dark-primary font-medium">Typing now...</span>
                           ) : isOnline ? (
-                            <span className="text-success font-medium">Editing in real time</span>
+                            <span className="text-success font-medium">Online</span>
                           ) : isInvited ? (
-                            <span className="text-warning">Invitation pending</span>
+                            <span className="text-warning">Pending</span>
                           ) : (
                             <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">{collab.email || 'Registered writer'}</span>
                           )}
@@ -388,7 +356,7 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                     </div>
 
                     {/* Actions: Resend / Role Selector / Delete */}
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       {isInvited && isOwner && onResendInvite && (
                         <button
                           type="button"
@@ -403,16 +371,13 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                       )}
 
                       {isOwner && collab.role !== 'owner' ? (
-                        <div className="flex items-center gap-1">
-                          <select
+                        <div className="flex items-center gap-1.5">
+                          <RoleSelect
+                            compact
                             value={collab.role}
-                            onChange={(e) => onUpdateRole(collab.userId, e.target.value as CollaboratorRole)}
-                            className="px-2 py-1 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded text-[11px] text-light-on-surface dark:text-dark-on-surface font-mono focus:outline-none cursor-pointer"
-                          >
-                            <option value="co-writer">Co-Writer</option>
-                            <option value="commenter">Commenter</option>
-                            <option value="reader">Reader</option>
-                          </select>
+                            onChange={(role) => onUpdateRole(collab.userId, role)}
+                            ariaLabel={`Role for ${displayName}`}
+                          />
                           <button
                             type="button"
                             onClick={() => onRemoveCollaborator(collab.userId)}
@@ -422,6 +387,10 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                      ) : collab.role === 'owner' ? (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary rounded font-mono font-semibold">
+                          Owner
+                        </span>
                       ) : (
                         <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant capitalize px-2 py-1 font-mono">
                           {collab.role}
@@ -436,20 +405,20 @@ export const WordShareSidebar: React.FC<WordShareSidebarProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container flex items-center justify-between">
+        <div className="px-4 py-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={handleCopyLink}
-            className="flex items-center gap-2 text-xs font-semibold text-light-primary dark:text-dark-primary hover:underline transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-light-primary dark:text-dark-primary hover:underline transition-colors cursor-pointer"
           >
-            {copiedLink ? <Check className="w-4 h-4 text-success" /> : <Link className="w-4 h-4" />}
-            <span>{copiedLink ? 'Link copied to clipboard!' : 'Get a sharing link'}</span>
+            {copiedLink ? <Check className="w-3.5 h-3.5 text-success" /> : <Link className="w-3.5 h-3.5" />}
+            <span>{copiedLink ? 'Link copied!' : 'Copy link'}</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="px-3 py-1 bg-light-surface-container-low dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             Done
           </button>

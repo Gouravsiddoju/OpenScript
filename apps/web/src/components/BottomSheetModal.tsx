@@ -150,6 +150,7 @@ export const MobileSheetHandle: React.FC<MobileSheetHandleProps> = ({ touchHandl
 interface BottomSheetModalProps {
   onClose?: () => void;
   dismissible?: boolean;
+  centered?: boolean;
   backdropClassName?: string;
   sheetClassName?: string;
   children: React.ReactNode;
@@ -157,23 +158,27 @@ interface BottomSheetModalProps {
 
 /**
  * Shared responsive modal shell: renders as a slide-up bottom sheet on mobile (< 640px)
- * with swipe-down dismissal and keyboard focus scrolling, and centered dialog on `sm+`.
+ * with swipe-down dismissal and keyboard focus scrolling, and centered dialog on `sm+`
+ * (or always centered when `centered` is true).
  */
 export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   onClose,
   dismissible = true,
+  centered = false,
   backdropClassName = 'bg-black/45 dark:bg-black/75 backdrop-blur-sm',
   sheetClassName = 'max-w-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high',
   children,
 }) => {
   const { sheetRef, handleTouchHandlers, sheetTouchHandlers, sheetStyle } = useBottomSheetSwipe({
-    enabled: dismissible,
+    enabled: dismissible && !centered,
     onClose,
   });
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn ${backdropClassName}`}
+      className={`fixed inset-0 z-50 flex justify-center animate-fadeIn ${
+        centered ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4'
+      } ${backdropClassName}`}
       onClick={dismissible ? onClose : undefined}
     >
       <div
@@ -183,10 +188,14 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         data-testid="responsive-bottom-sheet"
         style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        {...sheetTouchHandlers}
-        className={`fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full rounded-t-3xl sm:rounded-2xl border-t sm:border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface max-h-[90vh] overflow-y-auto studio-dialog-shadow flex flex-col pb-[env(safe-area-inset-bottom,0px)] ${sheetClassName}`}
+        {...(centered ? {} : sheetTouchHandlers)}
+        className={`w-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface max-h-[90vh] overflow-y-auto studio-dialog-shadow flex flex-col ${
+          centered
+            ? 'relative rounded-2xl'
+            : 'fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto rounded-t-3xl sm:rounded-2xl border-b-0 sm:border-b pb-[env(safe-area-inset-bottom,0px)]'
+        } ${sheetClassName}`}
       >
-        <MobileSheetHandle touchHandlers={dismissible ? handleTouchHandlers : undefined} />
+        {!centered && <MobileSheetHandle touchHandlers={dismissible ? handleTouchHandlers : undefined} />}
         {children}
       </div>
     </div>
