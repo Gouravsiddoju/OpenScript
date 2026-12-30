@@ -1646,6 +1646,9 @@ export class ResilientStore {
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "must_change_password" boolean DEFAULT false NOT NULL`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_version" text`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_at" timestamp`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_sharing_enabled" boolean DEFAULT false NOT NULL`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_share_version" integer DEFAULT 0 NOT NULL`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_share_enabled_at" timestamp`;
       await queryClient`
         CREATE TABLE IF NOT EXISTS "password_resets" (
           "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
