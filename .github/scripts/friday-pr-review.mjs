@@ -274,6 +274,22 @@ export function parseSseCompletionText(rawText) {
   return content.trim() ? content : reasoning;
 }
 
+export function extractSseCitationCount(rawText) {
+  let count = 0;
+  for (const rawLine of String(rawText || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(payload);
+      if (Array.isArray(parsed?.sources)) count = Math.max(count, parsed.sources.length);
+      if (Array.isArray(parsed?.citations)) count = Math.max(count, parsed.citations.length);
+    } catch {}
+  }
+  return count;
+}
+
 export async function readFridayCompletionContent(
   response,
   controller,
@@ -352,11 +368,19 @@ export async function readFridayCompletionContent(
   }
 
   if (contentType.includes('text/event-stream') || /^\s*data:\s*/m.test(rawText)) {
+    const citationCount = extractSseCitationCount(rawText);
+    if (citationCount > 0) console.log(`Friday KB citations returned: ${citationCount}`);
     const streamed = parseSseCompletionText(rawText);
     if (!streamed.trim()) throw new Error('Friday API stream returned no message content');
     return streamed;
   }
   const data = rawText ? JSON.parse(rawText) : {};
+  const citationCount = Array.isArray(data?.sources)
+    ? data.sources.length
+    : Array.isArray(data?.citations)
+      ? data.citations.length
+      : 0;
+  if (citationCount > 0) console.log(`Friday KB citations returned: ${citationCount}`);
   const msg = data?.choices?.[0]?.message;
   const content = typeof msg?.content === 'string' && msg.content.trim()
     ? msg.content

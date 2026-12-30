@@ -14,6 +14,7 @@ import {
   buildReviewSystemPrompt,
   buildVerifySystemPrompt,
   loadFridayArchitectureContext,
+  extractSseCitationCount,
 } from '../.github/scripts/friday-pr-review.mjs';
 
 describe('Friday AI Review (friday-pr-review.mjs)', () => {
@@ -146,5 +147,7 @@ describe('Friday AI Review (friday-pr-review.mjs)', () => {
     const verifyPrompt = buildVerifySystemPrompt();
     expect(verifyPrompt).toContain('apps/api/**');
     expect(verifyPrompt).toContain('already exists in the surrounding source context');
+    expect(extractSseCitationCount('data: {"sources":[{"id":"doc1"}]}\ndata: [DONE]\n')).toBe(1);
+    expect(extractSseCitationCount('data: {"choices":[{"delta":{"content":"ok"}}]}\ndata: [DONE]\n')).toBe(0);
   });
 });
