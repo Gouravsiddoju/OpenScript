@@ -202,4 +202,36 @@ describe('Terms of Service & Privacy Acceptance Enforcement', () => {
     });
     expect(allowedMcp.statusCode).toBe(200);
   });
+
+  it('exempts platform admin and super_admin accounts from the terms acceptance gate', async () => {
+    for (const role of ['admin', 'super_admin'] as const) {
+      const email = `terms-${role}-${Date.now()}@example.com`;
+      const passwordHash = await AuthService.hashPassword('AdminPassword123!');
+      const adminUser = await ResilientStore.createUser(email, passwordHash, `Platform ${role}`);
+      await ResilientStore.setUserPlatformRole(adminUser.id, role);
+      expect(adminUser.acceptedTermsVersion ?? null).toBeNull();
+
+      const loginRes = await server.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email, password: 'AdminPassword123!' },
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const { token } = loginRes.json();
+
+      const projectsRes = await server.inject({
+        method: 'GET',
+        url: '/api/v1/projects',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(projectsRes.statusCode).toBe(200);
+
+      const adminOverviewRes = await server.inject({
+        method: 'GET',
+        url: '/api/v1/admin/overview',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(adminOverviewRes.statusCode).toBe(200);
+    }
+  });
 });
