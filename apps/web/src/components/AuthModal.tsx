@@ -705,8 +705,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </button>
       </header>
 
-      {/* Centered Auth Card (Slide-up bottom sheet on mobile < 640px) */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto flex items-end sm:items-center justify-center py-2 sm:py-6">
+      {/* Centered Auth Card */}
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto flex items-center justify-center py-4 sm:py-6">
         <div
           ref={sheetRef}
           role="dialog"
@@ -716,12 +716,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           style={sheetStyle}
           onClick={(e) => e.stopPropagation()}
           {...sheetTouchHandlers}
-          className="fixed inset-x-0 bottom-0 sm:relative sm:inset-auto sm:bottom-auto w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t sm:border border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow p-6 sm:p-8 flex flex-col gap-5 pb-[max(env(safe-area-inset-bottom,16px),24px)] sm:pb-8"
+          className="relative w-full max-w-[295px] sm:max-w-md max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl sm:rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow p-4 sm:p-8 flex flex-col gap-3 sm:gap-5"
         >
-          <MobileSheetHandle touchHandlers={!isCompulsory ? handleTouchHandlers : undefined} />
 
           <header className="flex items-start justify-between gap-4">
-            <h1 id="login-heading" className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+            <h1 id="login-heading" className="font-headline text-[20px] leading-tight sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
               {headingText}
             </h1>
             {!isCompulsory && (
@@ -792,7 +791,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       triggerPenAnimation();
                     }}
                     placeholder="elena@mercerfilm.org"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                   />
                 </label>
 
@@ -835,7 +834,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         triggerPenAnimation();
                       }}
                       placeholder="Enter new password"
-                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
                     />
                     <button
                       type="button"
@@ -861,7 +860,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
                   />
                 </label>
 
@@ -901,7 +900,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       triggerPenAnimation();
                     }}
                     placeholder="Your name"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                   />
                 </label>
 
@@ -920,7 +919,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       triggerPenAnimation();
                     }}
                     placeholder="you@studio.com"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                   />
                 </label>
 
@@ -936,7 +935,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       triggerPenAnimation();
                     }}
                     placeholder="Screenwriter / Director — Feature film"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                   />
                 </label>
 
@@ -993,7 +992,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         triggerPenAnimation();
                       }}
                       placeholder="Elena Mercer"
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                     />
                   </label>
                 )}
@@ -1013,7 +1012,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       triggerPenAnimation();
                     }}
                     placeholder="elena@mercerfilm.org"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                   />
                 </label>
 
@@ -1044,7 +1043,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         triggerPenAnimation();
                       }}
                       placeholder="Enter your password"
-                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                      className="w-full min-h-[44px] sm:min-h-0 pl-3 pr-10 py-2 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant placeholder:text-xs sm:placeholder:text-sm font-body text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1163,7 +1162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </form>
 
-          <footer className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center gap-1.5">
+          <footer className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap">
             {mode === 'beta-request' ? (
               <>
                 <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1193,13 +1192,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </>
               ) : allowPublicSignups ? (
                 <>
-                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span className="font-body text-[11px] sm:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     New to OpenScript Studio?
                   </span>
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                    className="font-label text-[11px] sm:text-label-lg whitespace-nowrap text-light-primary dark:text-dark-primary hover:underline"
                   >
                     Create account
                   </button>
@@ -1237,22 +1236,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
           </footer>
-
-          <p className="sm:hidden text-center font-label text-label-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 -mt-1 flex items-center justify-center gap-2 flex-wrap">
-            <span>By continuing, you agree to our</span>
-            <a href="/terms" className="underline hover:text-light-primary dark:hover:text-dark-primary">
-              Terms of Service
-            </a>
-            <span>&amp;</span>
-            <a href="/privacy" className="underline hover:text-light-primary dark:hover:text-dark-primary">
-              Privacy Policy
-            </a>
-          </p>
         </div>
       </main>
 
-      {/* Quiet Studio Footer (desktop/tablet; moved inside sheet on mobile so it never occludes bottom CTA) */}
-      <footer className="hidden sm:flex relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-4 py-2 text-center">
+      {/* Quiet Studio Footer */}
+      <footer className="flex flex-wrap relative z-10 w-full max-w-5xl mx-auto items-center justify-center gap-x-3 gap-y-1 py-2 text-center">
         <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
           SSN Pictures · v{CLIENT_APP_VERSION}
         </span>

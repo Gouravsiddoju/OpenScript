@@ -266,7 +266,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     .join('') || 'U';
 
   return (
-    <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+    <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased [scrollbar-gutter:stable]">
       {/* Sticky Header */}
       <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-6 py-3 pt-[max(env(safe-area-inset-top,0px),12px)]">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
@@ -279,7 +279,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               type="button"
               onClick={onOpenImportModal}
               aria-label="Import script"
-              className="group shrink-0 inline-flex items-center justify-center gap-1.5 max-sm:min-w-[44px] max-sm:min-h-[44px] px-3 py-1.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+              className="group shrink-0 inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               title="Import existing screenplay (.fdx, .fountain, .txt, .rtf)"
             >
               <span className="material-symbols-outlined" style={{ fontSize: 17 }} aria-hidden="true">
@@ -506,12 +506,14 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         <section aria-labelledby="projects-heading" className="flex flex-col gap-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 id="projects-heading" className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-                Your Screenplay Projects
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                {filteredProjects.length} {filteredProjects.length === 1 ? 'script' : 'scripts'}
-              </span>
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-nowrap">
+                <h1 id="projects-heading" className="font-headline text-[20px] sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
+                  Your Screenplay Projects
+                </h1>
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  {filteredProjects.length} {filteredProjects.length === 1 ? 'script' : 'scripts'}
+                </span>
+              </div>
 
               {/* Category Filter Pills */}
               <div
@@ -607,7 +609,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
           {/* Projects Grid / Compact List or Empty State */}
           {filteredProjects.length === 0 ? (
-            <div className="rounded-md border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-10 flex flex-col items-center justify-center text-center gap-3">
+            <div className="min-h-[13rem] w-full rounded-xl studio-card-shadow border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 flex flex-col items-center justify-center text-center gap-3">
               <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 32 }} aria-hidden="true">
                 menu_book
               </span>
@@ -869,9 +871,10 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       {/* Create New Screenplay Modal (Bottom Sheet on Mobile, Centered Dialog on Desktop) */}
       {isNewProjectModalOpen && (
         <BottomSheetModal
+          centered
           onClose={() => setIsNewProjectModalOpen(false)}
           backdropClassName="bg-light-on-surface/40 dark:bg-dark-surface-container-lowest/70"
-          sheetClassName="sm:max-w-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
+          sheetClassName="max-w-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
         >
           <div className="p-6 flex flex-col gap-5">
             <header className="flex items-center justify-between gap-4">

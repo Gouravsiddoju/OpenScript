@@ -96,20 +96,19 @@ describe('Role-specific mobile & desktop studio UI', () => {
     expect(canAddNotes('owner')).toBe(true);
   });
 
-  it('gives reader a clean reading header with no export, notes, share, or tools sheet', () => {
+  it('gives reader a clean reading header with no export, notes, or share', () => {
     const html = renderHeader('reader');
     expect(html).toContain('Read only');
     expect(html).toContain('data-testid="mobile-outline-button"');
     expect(html).toContain('data-testid="mobile-focus-button"');
     expect(html).not.toContain('data-testid="mobile-notes-button"');
-    expect(html).not.toContain('data-testid="mobile-tools-button"');
     expect(html).not.toContain('data-testid="header-export-button"');
     expect(html).not.toContain('data-testid="header-takes-button"');
     expect(html).not.toContain('data-testid="revision-menu-trigger"');
     expect(html).not.toContain('>Share<');
   });
 
-  it('gives commenter a focused Notes button with count and hides export/share/tools', () => {
+  it('gives commenter a focused Notes button with count and hides export/share', () => {
     const html = renderHeader('commenter', 3);
     expect(html).toContain('Comment');
     expect(html).toContain('data-testid="mobile-outline-button"');
@@ -117,7 +116,6 @@ describe('Role-specific mobile & desktop studio UI', () => {
     expect(html).toContain('Notes');
     expect(html).toContain('3');
     expect(html).not.toContain('data-testid="mobile-focus-button"');
-    expect(html).not.toContain('data-testid="mobile-tools-button"');
     expect(html).not.toContain('data-testid="header-export-button"');
     expect(html).not.toContain('data-testid="header-takes-button"');
     expect(html).not.toContain('>Share<');
@@ -128,17 +126,16 @@ describe('Role-specific mobile & desktop studio UI', () => {
     expect(html).toContain('My copy');
     expect(html).toContain('data-testid="mobile-outline-button"');
     expect(html).toContain('data-testid="mobile-notes-button"');
-    expect(html).not.toContain('data-testid="mobile-tools-button"');
     expect(html).not.toContain('data-testid="header-export-button"');
     expect(html).not.toContain('data-testid="header-takes-button"');
     expect(html).not.toContain('data-testid="revision-menu-trigger"');
     expect(html).not.toContain('>Share<');
   });
 
-  it('gives owner full studio access including export, share, revisions, review changes, and mobile tools', () => {
+  it('gives owner full studio access including outline, export, share, revisions, and review changes', () => {
     const html = renderHeader('owner');
     expect(html).not.toContain('data-testid="header-role-badge"');
-    expect(html).toContain('data-testid="mobile-tools-button"');
+    expect(html).toContain('data-testid="mobile-outline-button"');
     expect(html).toContain('data-testid="header-export-button"');
     expect(html).toContain('data-testid="header-takes-button"');
     expect(html).toContain('data-testid="revision-menu-trigger"');

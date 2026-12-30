@@ -4463,6 +4463,18 @@ export default function App() {
             onOpenTour={() => setIsTourOpen(true)}
             theme={theme}
             onToggleTheme={toggleTheme}
+            allowShare={currentUserRole === 'owner' && systemFlags.enable_realtime_collab}
+            onOpenShareModal={() => setIsShareModalOpen(true)}
+            collaboratorsCount={effectivePresencePeers.length}
+            onOpenNotes={() => setIsNotesPanelOpen(true)}
+            notesCount={notes.filter((n) => !n.resolved).length}
+            onOpenTitleModal={() => setIsTitleModalOpen(true)}
+            onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}
+            hasExistingTakes={sceneTakes.length > 0}
+            hasCollaborators={collaborators.length > 0 || effectivePresencePeers.length > 0}
+            onEnterFocusMode={() => toggleFocusMode(true)}
+            syncStatus={syncStatus}
+            isSaved={isSaved}
             systemFlags={systemFlags}
           />
         )}
