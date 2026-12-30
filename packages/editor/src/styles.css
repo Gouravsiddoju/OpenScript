@@ -319,21 +319,26 @@
     max-width: 100% !important;
     min-width: 0 !important;
     min-height: auto !important;
-    padding: 1.25rem 0.85rem !important;
-    margin: 8px 0 !important;
+    padding: 1.15rem 0.9rem !important;
+    margin: 0 0 12px 0 !important;
     border-radius: 8px;
-    font-size: 11pt !important;
-    line-height: 1.2 !important;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+    font-size: 9.5pt !important;
+    line-height: 1.28 !important;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25) !important;
     box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
   }
 
   .screenplay-title-page {
     padding: 2rem 1rem !important;
+    min-height: 62vh !important;
+    overflow-wrap: anywhere !important;
   }
 
   .screenplay-title-page .mt-\[3\.5in\] {
-    margin-top: 2rem !important;
+    margin-top: 2.5rem !important;
   }
 
   .script-action,
@@ -341,27 +346,28 @@
   .script-scene-heading {
     width: 100% !important;
     margin-left: 0 !important;
+    box-sizing: border-box !important;
   }
 
   .script-character {
     margin-left: 0 !important;
-    padding-left: 22% !important;
+    padding-left: 18% !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
 
   .script-parenthetical {
     margin-left: 0 !important;
-    padding-left: 15% !important;
-    padding-right: 13% !important;
+    padding-left: 12% !important;
+    padding-right: 8% !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
 
   .script-dialogue {
     margin-left: 0 !important;
-    padding-left: 8% !important;
-    padding-right: 2% !important;
+    padding-left: 6% !important;
+    padding-right: 4% !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
@@ -374,13 +380,13 @@
   }
 
   [data-page-break]::before {
-    left: calc(-0.85rem - 1px) !important;
-    width: calc(100% + 1.7rem + 2px) !important;
+    left: calc(-0.9rem - 1px) !important;
+    width: calc(100% + 1.8rem + 2px) !important;
   }
 
   [data-page-break]::after {
     left: auto !important;
-    right: 0.5rem !important;
+    right: 0.9rem !important;
     transform: none !important;
   }
 

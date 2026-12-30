@@ -1,6 +1,6 @@
 import { HoldButton } from './HoldButton';
 import React, { useState, useMemo } from 'react';
-import { CollaboratorRole, canReorderScenes } from '@openscript/screenplay-schema';
+import { CollaboratorRole, canExportScript, canReorderScenes } from '@openscript/screenplay-schema';
 import {
   Film,
   Plus,
@@ -388,8 +388,8 @@ export const SceneNavigator: React.FC<SceneNavigatorProps> = ({
         </div>
       </label>
 
-      {/* 3. Selective Export Floating Bar (when scenes are checked) */}
-      {selectedSceneIds.length > 0 && (
+      {/* 3. Selective Export Floating Bar (owner only, when scenes are checked) */}
+      {canExportScript(currentUserRole) && selectedSceneIds.length > 0 && (
         <div className="px-2 py-1.5 rounded bg-light-secondary-container dark:bg-dark-secondary-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
           <span className="font-label text-label-sm text-light-on-secondary-container dark:text-dark-on-secondary-container">
             {selectedSceneIds.length} selected
@@ -808,6 +808,7 @@ const SceneCardItem: React.FC<SceneCardItemProps> = ({
           </span>
         )}
         <div className={`${rightMetric ? 'hidden group-hover:flex' : 'opacity-0 group-hover:opacity-100 flex'} items-center gap-0.5`}>
+          {canDelete && (
           <button
             type="button"
             onClick={onToggleSelect}
@@ -820,6 +821,7 @@ const SceneCardItem: React.FC<SceneCardItemProps> = ({
               <Square className="w-3.5 h-3.5" />
             )}
           </button>
+          )}
           {onOpenTakes && (
             <button
               type="button"

@@ -112,6 +112,9 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   initialSettings,
 }) => {
   const [settings, setSettings] = useState<SystemSettingsMap>(initialSettings ?? DEFAULT_SYSTEM_SETTINGS);
+  const [freeProjectLimitDraft, setFreeProjectLimitDraft] = useState<string>(
+    String((initialSettings ?? DEFAULT_SYSTEM_SETTINGS).free_project_limit ?? DEFAULT_SYSTEM_SETTINGS.free_project_limit)
+  );
   const [bannerDraft, setBannerDraft] = useState<MaintenanceBanner>(
     (initialSettings ?? DEFAULT_SYSTEM_SETTINGS).maintenance_banner
   );
@@ -175,6 +178,9 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
         if (sData.settings) {
           setSettings(sData.settings);
           setBannerDraft(sData.settings.maintenance_banner);
+          setFreeProjectLimitDraft(
+            String(sData.settings.free_project_limit ?? DEFAULT_SYSTEM_SETTINGS.free_project_limit)
+          );
         }
       }
       if (emailsRes.ok) {
@@ -223,6 +229,9 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
       if (data.settings) {
         setSettings(data.settings);
         setBannerDraft(data.settings.maintenance_banner);
+        setFreeProjectLimitDraft(
+          String(data.settings.free_project_limit ?? DEFAULT_SYSTEM_SETTINGS.free_project_limit)
+        );
       }
       setFeedback({ kind: 'ok', text: `Updated runtime setting '${key}'.` });
       onActionSuccess?.();
@@ -234,6 +243,20 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     await updateSetting('maintenance_banner', bannerDraft, 'Updated studio maintenance notice');
+  };
+
+  const handleSaveFreeProjectLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(freeProjectLimitDraft);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
+      setFeedback({ kind: 'err', text: 'Free project limit must be an integer between 1 and 1000.' });
+      return;
+    }
+    await updateSetting(
+      'free_project_limit',
+      parsed,
+      `Updated free_project_limit to ${parsed}`
+    );
   };
 
   const handleSendTestEmail = async (e: React.FormEvent) => {
@@ -595,6 +618,95 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      </article>
+
+      {/* Freemium Limits & Export Tuning (#230 / S2-A1) */}
+      <article
+        data-testid="freemium-settings-card"
+        className="rounded-xl bg-light-surface-container-lowest border border-admin-border p-5 sm:p-6 flex flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-admin-border pb-3">
+          <div>
+            <h2 className="text-[16px] font-semibold text-admin-ink">
+              Freemium Limits &amp; Export Tuning
+            </h2>
+            <p className="text-[12px] text-admin-muted">
+              Dynamically tune Free-tier project limits and PDF export watermarking without redeploying
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-admin-muted">
+            GET /api/v1/system/flags
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <form onSubmit={handleSaveFreeProjectLimit} className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <label htmlFor="free-project-limit-input" className="text-[14px] font-semibold text-admin-ink">
+                Free Project Limit
+              </label>
+              <span className="font-mono text-[10px] text-admin-muted">Default: 3</span>
+            </div>
+            <p className="text-[12px] text-admin-muted">
+              Maximum active screenplays a Free account can create (1–1000).
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                id="free-project-limit-input"
+                data-testid="setting-free_project_limit-input"
+                type="number"
+                min={1}
+                max={1000}
+                step={1}
+                required
+                disabled={!canToggleFlags || busyKey === 'free_project_limit'}
+                value={freeProjectLimitDraft}
+                onChange={(e) => setFreeProjectLimitDraft(e.target.value)}
+                className="w-28 px-3 py-1.5 rounded-lg bg-admin-bg border border-admin-border font-mono text-[13px] text-admin-ink focus:outline-none focus:ring-2 focus:ring-admin-ink disabled:opacity-40"
+              />
+              <button
+                type="submit"
+                data-testid="setting-free_project_limit-save"
+                disabled={!canToggleFlags || busyKey === 'free_project_limit'}
+                className="px-3.5 py-1.5 rounded-lg bg-admin-ink text-light-on-primary text-[13px] font-medium hover:bg-light-primary-container disabled:opacity-40 transition-colors"
+              >
+                Save Limit
+              </button>
+            </div>
+          </form>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-[14px] font-semibold text-admin-ink">Watermark Free PDF Exports</p>
+                <span className="font-mono text-[10px] text-admin-muted">Default: ON</span>
+              </div>
+              <p className="text-[12px] text-admin-muted">
+                Adds a subtle &ldquo;Written in OpenScript&rdquo; footer/watermark to PDF exports on Free accounts.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="kill-switch-watermark_free_pdf"
+              aria-pressed={Boolean(settings.watermark_free_pdf)}
+              disabled={!canToggleFlags || busyKey === 'watermark_free_pdf'}
+              onClick={() =>
+                updateSetting(
+                  'watermark_free_pdf',
+                  !settings.watermark_free_pdf,
+                  `Toggled watermark_free_pdf to ${!settings.watermark_free_pdf}`
+                )
+              }
+              className={`px-3 py-1 rounded-full font-mono text-[11px] border shrink-0 transition-colors disabled:opacity-40 ${
+                settings.watermark_free_pdf
+                  ? 'bg-success-container text-success border-success/25'
+                  : 'bg-admin-danger-container text-admin-danger border-admin-danger/25'
+              }`}
+            >
+              {settings.watermark_free_pdf ? 'ENABLED' : 'DISABLED'}
+            </button>
+          </div>
         </div>
       </article>
 

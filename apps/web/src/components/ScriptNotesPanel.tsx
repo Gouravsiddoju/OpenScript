@@ -94,7 +94,7 @@ export const ScriptNotesPanel: React.FC<ScriptNotesPanelProps> = ({
   };
 
   return (
-    <aside className="no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] right-0 bottom-0 sm:bottom-7 w-[calc(100%-2.25rem)] sm:w-88 md:w-96 max-w-full bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col z-40 animate-fadeIn">
+    <aside className="no-print fixed top-[calc(var(--studio-banner-height,0px)+2.75rem)] right-0 bottom-0 md:bottom-7 w-full md:w-96 max-w-full pb-[env(safe-area-inset-bottom,0px)] bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant studio-dialog-shadow flex flex-col z-40 animate-fadeIn">
       {/* Panel Header */}
       <div className="p-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container">
         <div className="flex items-center gap-2">
