@@ -448,7 +448,12 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1200, timeoutMs =
     if (!response.ok) {
       const cloudflareType = response.headers.get('cf-error-type');
       const suffix = cloudflareType ? ' (Cloudflare error ' + cloudflareType + ')' : '';
-      const error = new Error('Friday API returned HTTP ' + response.status + suffix);
+      let bodyDetail = '';
+      try {
+        const rawErr = (await response.text()).replace(/\s+/g, ' ').trim();
+        if (rawErr) bodyDetail = ' — ' + rawErr.slice(0, 240);
+      } catch {}
+      const error = new Error('Friday API returned HTTP ' + response.status + suffix + bodyDetail);
       error.status = response.status;
       error.cloudflareType = cloudflareType;
       lastError = error;
