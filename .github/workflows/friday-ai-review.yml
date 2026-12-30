@@ -20,7 +20,7 @@ permissions:
 # Queue and cancel superseded runs per PR so separate PRs never block one another.
 # Including `closed` auto-cancels in-flight reviews the moment a PR merges.
 concurrency:
-  group: friday-ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  group: friday-ai-review-${{ github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
