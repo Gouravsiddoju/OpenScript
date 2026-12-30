@@ -707,6 +707,38 @@ export const AdminOpsTab: React.FC<AdminOpsTabProps> = ({
               {settings.watermark_free_pdf ? 'ENABLED' : 'DISABLED'}
             </button>
           </div>
+
+          <div className="lg:col-span-2 flex items-center justify-between gap-4 pt-4 border-t border-admin-border">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-[14px] font-semibold text-admin-ink">Enforce Subscription Tier Gates</p>
+                <span className="font-mono text-[10px] text-admin-muted">Default: ON</span>
+              </div>
+              <p className="text-[12px] text-admin-muted">
+                Master switch for subscription enforcement (Free project limits, AI quotas, and Studio co-writing / Takes gates). Turn OFF to unlock all features during beta.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="kill-switch-enable_tier_gates"
+              aria-pressed={Boolean(settings.enable_tier_gates)}
+              disabled={!canToggleFlags || busyKey === 'enable_tier_gates'}
+              onClick={() =>
+                updateSetting(
+                  'enable_tier_gates',
+                  !settings.enable_tier_gates,
+                  `Toggled enable_tier_gates to ${!settings.enable_tier_gates}`
+                )
+              }
+              className={`px-3 py-1 rounded-full font-mono text-[11px] border shrink-0 transition-colors disabled:opacity-40 ${
+                settings.enable_tier_gates
+                  ? 'bg-success-container text-success border-success/25'
+                  : 'bg-admin-danger-container text-admin-danger border-admin-danger/25'
+              }`}
+            >
+              {settings.enable_tier_gates ? 'ENABLED' : 'DISABLED'}
+            </button>
+          </div>
         </div>
       </article>
 

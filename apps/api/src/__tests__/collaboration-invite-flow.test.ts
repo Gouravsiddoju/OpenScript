@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { buildServer } from '../server';
 import { FastifyInstance } from 'fastify';
 import { EmailService } from '../services/email.service';
+import { ResilientStore } from '../services/store.service';
 import { createTestUser, generateIncorrectPassword, generateTestEmail } from './utils/test-credentials';
 
 describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
@@ -56,6 +57,7 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
 
     ownerToken = regData.token;
     ownerId = regData.user.id;
+    await ResilientStore.updateUserPlanAndCredits(ownerId, { planTier: 'studio' });
 
     // Create a new project
     const projRes = await server.inject({

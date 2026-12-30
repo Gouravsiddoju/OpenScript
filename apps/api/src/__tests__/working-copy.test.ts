@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../server';
 import { EmailService } from '../services/email.service';
+import { ResilientStore } from '../services/store.service';
 import { createTestUser } from './utils/test-credentials';
 import { applyWorkingCopyDecision, captureMerge, refreshWorkingCopy, restoreMerge, workingCopyChanges } from '../services/workingCopyChanges';
 import { createScreenplayBlock } from '@openscript/screenplay-schema';
@@ -73,9 +74,12 @@ describe('working copy API', () => {
     const register = async (name: string) => {
       const credentials = createTestUser(name, name);
       const res = await server.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: credentials.email, password: credentials.password, displayName: name, acceptedTerms: true } });
-      expect(res.statusCode).toBe(201); return { token: JSON.parse(res.body).token as string, email: credentials.email };
+      expect(res.statusCode).toBe(201);
+      const parsed = JSON.parse(res.body);
+      return { id: parsed.user.id as string, token: parsed.token as string, email: credentials.email };
     };
     const ownerReg = await register('owner'); owner = ownerReg.token;
+    await ResilientStore.updateUserPlanAndCredits(ownerReg.id, { planTier: 'studio' });
     const writerReg = await register('writer'); writer = writerReg.token;
     const readerReg = await register('reader'); reader = readerReg.token;
     const project = await server.inject({ method: 'POST', url: '/api/v1/projects', headers: auth(owner), payload: { name: 'Working copy test' } });

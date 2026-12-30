@@ -92,9 +92,6 @@ const MODE_NAV_ITEMS: Array<{ id: WorkspaceMode; label: string; icon: string }> 
   { id: 'fountain', label: 'Fountain Source', icon: 'code' },
 ];
 
-const mobileToolButton = 'min-h-[44px] rounded border border-light-outline-variant dark:border-dark-outline-variant px-3 font-label text-label-lg text-left hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
-const mobileToolIdle = 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface';
-
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   projectTitle,
   currentRevDraft,
@@ -156,28 +153,14 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   const [isRevisionMenuOpen, setIsRevisionMenuOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
-
-  useEffect(() => {
-    onMobileSheetOpenChange?.(isMobileSheetOpen);
-  }, [isMobileSheetOpen, onMobileSheetOpenChange]);
-
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 768px)');
-    const closeOnDesktop = () => { if (desktop.matches) setIsMobileSheetOpen(false); };
-    desktop.addEventListener('change', closeOnDesktop);
-    return () => desktop.removeEventListener('change', closeOnDesktop);
-  }, []);
 
   const revisionMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const mobileSheetRef = useRef<HTMLDivElement>(null);
 
   useDismissibleMenu(isRevisionMenuOpen, () => setIsRevisionMenuOpen(false), [revisionMenuRef]);
   useDismissibleMenu(isExportMenuOpen, () => setIsExportMenuOpen(false), [exportMenuRef]);
   useDismissibleMenu(isUserMenuOpen, () => setIsUserMenuOpen(false), [userMenuRef]);
-  useDismissibleMenu(isMobileSheetOpen, () => setIsMobileSheetOpen(false), [mobileSheetRef]);
 
   const userInitials = (currentUser?.displayName || 'Screenwriter')
     .split(/\s+/)
@@ -208,15 +191,32 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     <>
       <header
         id="studio-header"
-        className={`no-print sticky top-0 ${isRevisionMenuOpen || isExportMenuOpen || isUserMenuOpen || isMobileSheetOpen ? 'z-50' : 'z-40'} h-11 shrink-0 overflow-visible bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-4 flex items-center justify-between gap-3`}
+        className={`no-print sticky top-0 ${isRevisionMenuOpen || isExportMenuOpen || isUserMenuOpen ? 'z-50' : 'z-40'} h-11 shrink-0 overflow-visible bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-3 sm:px-4 flex items-center justify-between gap-3`}
       >
-        {/* Left: Projects Back + Title + Draft Color Pill */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        {/* Left: Outline Toggle (Mobile) + Projects Back + Title + Draft Color Pill */}
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+          <button
+            type="button"
+            data-testid="mobile-outline-button"
+            onClick={onToggleOutline}
+            aria-label="Story outline"
+            aria-expanded={isOutlineOpen}
+            className={`md:hidden inline-flex items-center justify-center w-9 h-9 rounded-md shrink-0 transition-colors duration-state-change ${
+              isOutlineOpen
+                ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+              dock_to_right
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onBackToProjects}
             aria-label="Projects"
-            className="inline-flex items-center justify-center gap-1 max-md:min-w-[44px] max-md:min-h-[44px] px-2 py-1 rounded shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change"
+            className="inline-flex items-center justify-center gap-1 max-md:w-8 max-md:h-9 px-1.5 sm:px-2 py-1 rounded shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change"
             title="Open Project Dashboard (switch or create scripts)"
           >
             <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
@@ -339,7 +339,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           {roleBadgeLabel && (
             <span
               data-testid="header-role-badge"
-              className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0"
+              className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0"
             >
               {roleBadgeLabel}
             </span>
@@ -367,8 +367,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           {/* Collaborator Avatars + Share Pill (Owner only) */}
           {allowShare && enableRealtimeCollab && (presencePeers.length > 0 ? (
             <div className="hidden md:inline-flex items-center justify-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-              <div className="flex items-center gap-1" aria-label="Active collaborators">
-                {presencePeers.slice(0, 4).map((peer) => {
+              <div className="flex items-center -space-x-1.5" aria-label="Active collaborators">
+                {presencePeers.slice(0, 4).map((peer, index) => {
                   const initials = (peer.displayName || 'C')
                     .split(/\s+/)
                     .filter(Boolean)
@@ -382,13 +382,21 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                       type="button"
                       onClick={() => onSelectPeerProfile?.(peer)}
                       title={`${peer.displayName} (${peer.role})${peer.activeSceneHeading ? ` · ${peer.activeSceneHeading}` : isLive ? ' · Active now' : ''}`}
-                      className="relative inline-flex items-center justify-center w-5 h-5 rounded-full text-white font-label text-[10px] leading-none hover:scale-110 transition-transform"
-                      style={{ backgroundColor: peer.color || '#2B6CB0' }}
+                      className="relative inline-flex items-center justify-center w-6 h-6 rounded-full text-white font-label text-[10px] font-semibold leading-none ring-2 ring-light-surface-container-low dark:ring-dark-surface-container-low hover:z-20 hover:scale-110 transition-transform cursor-pointer"
+                      style={{ backgroundColor: peer.color || '#2B6CB0', zIndex: 4 - index }}
                     >
                       {initials}
                     </button>
                   );
                 })}
+                {presencePeers.length > 4 && (
+                  <span
+                    title={presencePeers.slice(4).map((p) => p.displayName).join(', ')}
+                    className="relative inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[10px] font-semibold leading-none ring-2 ring-light-surface-container-low dark:ring-dark-surface-container-low"
+                  >
+                    +{presencePeers.length - 4}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -416,7 +424,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
           {/* Primary Export Button + Secondary File Dropdown (Owner only) */}
           {allowExport && (
-          <div className="relative hidden md:inline-flex items-center rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" ref={exportMenuRef}>
+          <div className="relative inline-flex items-center rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" ref={exportMenuRef}>
             {exportButtonSlot ?? (
               <div data-tour="header-actions" className="inline-flex">
                 <button
@@ -440,7 +448,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 setIsRevisionMenuOpen(false);
                 setIsUserMenuOpen(false);
               }}
-              className="hidden md:inline-flex px-1.5 py-1 rounded-r border-l border-light-on-primary/20 dark:border-dark-on-primary/20 hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
+              className="inline-flex px-1 md:px-1.5 py-1 rounded-r border-l border-light-on-primary/20 dark:border-dark-on-primary/20 hover:bg-light-primary-container dark:hover:bg-dark-primary-container transition-colors duration-state-change"
             >
               <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
                 expand_more
@@ -506,30 +514,16 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </div>
           )}
 
-          {/* Mobile Quick Actions — Distinct per role (no cramped all-in-one sheet for non-owners) */}
-          {!isOwner && (
-            <button
-              type="button"
-              data-testid="mobile-outline-button"
-              onClick={onToggleOutline}
-              aria-label="Story outline"
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
-                toc
-              </span>
-            </button>
-          )}
-
+          {/* Role-specific quick actions for non-owners on mobile */}
           {currentUserRole === 'reader' && (
             <button
               type="button"
               data-testid="mobile-focus-button"
               onClick={onEnterFocusMode}
               aria-label="Reading mode"
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
+              className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
                 menu_book
               </span>
             </button>
@@ -541,29 +535,14 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               data-testid="mobile-notes-button"
               onClick={onOpenNotes}
               aria-label={`Script notes (${notesCount})`}
-              className="md:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+              className="md:hidden inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
+              <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
                 comment
               </span>
               {currentUserRole !== 'co-writer' && <span>Notes</span>}
               {notesCount > 0 && <span className="tabular-nums">{notesCount}</span>}
             </button>
-          )}
-
-          {/* Owner Mobile Studio Tools Sheet Trigger */}
-          {isOwner && (
-          <button
-            type="button"
-            data-testid="mobile-tools-button"
-            onClick={() => setIsMobileSheetOpen((p) => !p)}
-            aria-label="Studio Tools & Views"
-            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface"
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
-              tune
-            </span>
-          </button>
           )}
 
           {/* User Avatar / Role Menu */}
@@ -650,181 +629,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </div>
         </div>
       </header>
-
-      {/* Owner Mobile Bottom Sheet Menu for Workspace Modes & Studio Controls (< 768px) */}
-      {isOwner && isMobileSheetOpen && (
-        <div
-          className="no-print md:hidden fixed inset-0 z-[60] bg-light-on-surface/40 dark:bg-dark-surface-container-lowest/70 flex items-end"
-          onClick={() => setIsMobileSheetOpen(false)}
-        >
-          <div
-            ref={mobileSheetRef}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant p-4 pb-[max(env(safe-area-inset-bottom,16px),20px)] max-h-[85vh] overflow-y-auto flex flex-col gap-4 shadow-2xl"
-          >
-            <div className="w-12 h-1.5 bg-light-outline-variant dark:bg-dark-outline-variant rounded-full mx-auto" aria-hidden="true" />
-
-            <div className="flex items-center justify-between">
-              <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                Studio tools
-              </span>
-              <button
-                type="button"
-                aria-label="Close studio tools"
-                onClick={() => setIsMobileSheetOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant"
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
-              </button>
-            </div>
-
-            <section className="space-y-2" aria-label="Workspace views">
-              <h3 className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Workspace</h3>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => { setIsMobileSheetOpen(false); onToggleOutline(); }}
-                  className={`${mobileToolButton} ${mobileToolIdle}`}>
-                  Story outline
-                </button>
-                <button type="button" onClick={() => { setIsMobileSheetOpen(false); onOpenNotes(); }}
-                  className={`${mobileToolButton} ${mobileToolIdle}`}>
-                  Script notes{notesCount > 0 ? ` (${notesCount})` : ''}
-                </button>
-                {allowViews && MODE_NAV_ITEMS.filter((item) => {
-                  if (item.id === 'beats') return systemFlags?.enable_beat_board ?? DEFAULT_SYSTEM_SETTINGS.enable_beat_board;
-                  if (item.id === 'writers-room') return systemFlags?.enable_writers_room ?? DEFAULT_SYSTEM_SETTINGS.enable_writers_room;
-                  if (item.id === 'reports') return systemFlags?.enable_production_reports ?? DEFAULT_SYSTEM_SETTINGS.enable_production_reports;
-                  if (item.id === 'fountain') return systemFlags?.enable_fountain_source_view ?? DEFAULT_SYSTEM_SETTINGS.enable_fountain_source_view;
-                  return true;
-                }).map((item) => <button key={item.id} type="button" aria-pressed={activeMode === item.id}
-                  onClick={() => { setIsMobileSheetOpen(false); onSwitchMode(item.id); }}
-                  className={`${mobileToolButton} ${activeMode === item.id ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container' : mobileToolIdle}`}>
-                  {item.label}
-                </button>)}
-              </div>
-            </section>
-
-            {/* Draft Revision Color Selector */}
-            {allowRevisions && enableProductionRevisions && (
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Draft Revision Color
-              </span>
-              <select
-                aria-label="Draft Revision Color"
-                value={activeRevisionColor}
-                onChange={(e) => {
-                  const found = PRODUCTION_REVISION_SEQUENCE.find((r) => r.color === e.target.value);
-                  if (found) onSelectRevision(found);
-                }}
-                className="min-h-[44px] px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                {PRODUCTION_REVISION_SEQUENCE.map((rev) => (
-                  <option key={rev.color} value={rev.color}>{rev.name}</option>
-                ))}
-              </select>
-            </label>
-            )}
-
-            <div className="grid grid-cols-2 gap-2">
-              {allowShare && enableRealtimeCollab && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onOpenShareModal();
-                }}
-                className="min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Share &amp; Team
-              </button>
-              )}
-              {allowTitlePage && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onOpenTitleModal();
-                }}
-                className="min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Title Page &amp; Watermark
-              </button>
-              )}
-              {onOpenRevisionsDrawer && currentUserRole === 'owner' && (hasCollaborators || hasExistingTakes) && (
-                <button
-                  type="button"
-                  data-testid="mobile-takes-button"
-                  onClick={() => {
-                    setIsMobileSheetOpen(false);
-                    onOpenRevisionsDrawer();
-                  }}
-                  className="col-span-2 min-h-[44px] px-3 py-2 rounded border bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }} aria-hidden="true">
-                    call_split
-                  </span>
-                  <span>Review changes</span>
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onOpenImportModal();
-                }}
-                className="min-h-[44px] rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Import
-              </button>
-              <button
-                type="button"
-                onClick={() => { setIsMobileSheetOpen(false); onOpenExportModal(); }}
-                className="min-h-[44px] rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Export script
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onSaveToLocalDisk();
-                }}
-                className="min-h-[44px] rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Save to device
-              </button>
-              {enableCloudStorageModal && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onOpenCloudStorageModal();
-                }}
-                className="min-h-[44px] rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Backups
-              </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onEnterFocusMode();
-                }}
-                className="min-h-[44px] rounded bg-light-primary dark:bg-dark-primary font-label text-label-sm text-light-on-primary dark:text-dark-on-primary"
-              >
-                Focus
-              </button>
-            </div>
-            <p role="status" className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {syncStatus === 'saving' ? 'Saving changes…' : syncStatus === 'local-only' ? 'Saved on this device only' : 'Changes synced'}
-            </p>
-          </div>
-        </div>
-      )}
     </>
   );
 };
@@ -853,6 +657,18 @@ interface LeftIconRailProps {
   onOpenTour: () => void;
   theme: StudioTheme;
   onToggleTheme: () => void;
+  allowShare?: boolean;
+  onOpenShareModal?: () => void;
+  collaboratorsCount?: number;
+  onOpenNotes?: () => void;
+  notesCount?: number;
+  onOpenTitleModal?: () => void;
+  onOpenRevisionsDrawer?: () => void;
+  hasExistingTakes?: boolean;
+  hasCollaborators?: boolean;
+  onEnterFocusMode?: () => void;
+  syncStatus?: 'synced' | 'saving' | 'local-only';
+  isSaved?: boolean;
   systemFlags?: WorkspaceSystemFlags;
 }
 
@@ -880,6 +696,18 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
   onOpenTour,
   theme,
   onToggleTheme,
+  allowShare = false,
+  onOpenShareModal,
+  collaboratorsCount = 0,
+  onOpenNotes,
+  notesCount = 0,
+  onOpenTitleModal,
+  onOpenRevisionsDrawer,
+  hasExistingTakes = false,
+  hasCollaborators = false,
+  onEnterFocusMode,
+  syncStatus = 'synced',
+  isSaved = true,
   systemFlags,
 }) => {
   const enableBeatBoard = systemFlags?.enable_beat_board ?? DEFAULT_SYSTEM_SETTINGS.enable_beat_board;
@@ -900,10 +728,166 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
   });
   const [isStudioControlsOpen, setIsStudioControlsOpen] = useState(false);
   const studioPopoverRef = useRef<HTMLDivElement>(null);
+  const mobileStudioPopoverRef = useRef<HTMLDivElement>(null);
 
-  useDismissibleMenu(isStudioControlsOpen, () => setIsStudioControlsOpen(false), [studioPopoverRef]);
+  useDismissibleMenu(isStudioControlsOpen, () => setIsStudioControlsOpen(false), [studioPopoverRef, mobileStudioPopoverRef]);
+
+  const studioControlsMenu = (
+    <>
+      <div className="pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+        <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+          Studio Controls
+        </span>
+        <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[120px]">
+          {currentUserDisplayName}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onToggleTypewriterMode}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Typewriter Mode
+        </span>
+        <span
+          className={`font-label text-label-sm ${
+            isTypewriterMode
+              ? 'text-light-primary dark:text-dark-primary font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          }`}
+        >
+          {isTypewriterMode ? 'On' : 'Off'}
+        </span>
+      </button>
+
+      <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest">
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Voice Isolator
+        </span>
+        {allScriptCharacters.length > 0 ? (
+          <select
+            aria-label="Dialogue Voice Isolator"
+            value={isolatedCharacter || ''}
+            onChange={(e) => onChangeIsolatedCharacter(e.target.value || null)}
+            className="max-w-[130px] px-1.5 py-0.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+          >
+            <option value="">Off</option>
+            {allScriptCharacters.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        ) : (
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Off
+          </span>
+        )}
+      </div>
+
+      {enableProductionRevisions && (
+      <>
+      <button
+        type="button"
+        onClick={onToggleScriptLocked}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Lock Script
+        </span>
+        <span
+          className={`font-label text-label-sm ${
+            isScriptLocked
+              ? 'text-light-primary dark:text-dark-primary font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          }`}
+        >
+          {isScriptLocked ? 'Locked' : 'Unlocked'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleTrackingRevisions}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Track Revisions *
+        </span>
+        <span
+          className={`font-label text-label-sm ${
+            isTrackingRevisions
+              ? 'text-light-primary dark:text-dark-primary font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          }`}
+        >
+          {isTrackingRevisions ? 'On' : 'Off'}
+        </span>
+      </button>
+
+      <ShowRevisionMarksToggle
+        menuItem
+        visible={showRevisionMarks}
+        onChange={onToggleShowRevisionMarks}
+      />
+      </>
+      )}
+
+      <button
+        type="button"
+        onClick={onToggleSprintWidget}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Sprint Timer
+        </span>
+        <span
+          className={`font-label text-label-sm tabular-nums ${
+            isSprintWidgetOpen
+              ? 'text-light-primary dark:text-dark-primary font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          }`}
+        >
+          {isSprintWidgetOpen ? 'Open' : 'Alt+W'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setIsStudioControlsOpen(false);
+          onOpenShortcutsModal();
+        }}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Keyboard Shortcuts
+        </span>
+        <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          ?
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setIsStudioControlsOpen(false);
+          onOpenTour();
+        }}
+        className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+      >
+        <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+          Interactive Tour
+        </span>
+        <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 15 }}>
+          help
+        </span>
+      </button>
+    </>
+  );
 
   return (
+    <>
     <aside
       id="left-icon-rail"
       aria-label="Workspace rail"
@@ -991,160 +975,161 @@ export const LeftIconRail: React.FC<LeftIconRailProps> = ({
             className="absolute left-10 sm:left-14 bottom-0 w-72 max-w-[calc(100vw-3rem)] max-h-[75vh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant p-3 z-50 flex flex-col gap-1.5"
             style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.08)' }}
           >
-            <div className="pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
-              <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                Studio Controls
-              </span>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[120px]">
-                {currentUserDisplayName}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onToggleTypewriterMode}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Typewriter Mode
-              </span>
-              <span
-                className={`font-label text-label-sm ${
-                  isTypewriterMode
-                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
-              >
-                {isTypewriterMode ? 'On' : 'Off'}
-              </span>
-            </button>
-
-            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest">
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Voice Isolator
-              </span>
-              {allScriptCharacters.length > 0 ? (
-                <select
-                  aria-label="Dialogue Voice Isolator"
-                  value={isolatedCharacter || ''}
-                  onChange={(e) => onChangeIsolatedCharacter(e.target.value || null)}
-                  className="max-w-[130px] px-1.5 py-0.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none"
-                >
-                  <option value="">Off</option>
-                  {allScriptCharacters.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              ) : (
-                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Off
-                </span>
-              )}
-            </div>
-
-            {enableProductionRevisions && (
-            <>
-            <button
-              type="button"
-              onClick={onToggleScriptLocked}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Lock Script
-              </span>
-              <span
-                className={`font-label text-label-sm ${
-                  isScriptLocked
-                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
-              >
-                {isScriptLocked ? 'Locked' : 'Unlocked'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleTrackingRevisions}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Track Revisions *
-              </span>
-              <span
-                className={`font-label text-label-sm ${
-                  isTrackingRevisions
-                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
-              >
-                {isTrackingRevisions ? 'On' : 'Off'}
-              </span>
-            </button>
-
-            <ShowRevisionMarksToggle
-              menuItem
-              visible={showRevisionMarks}
-              onChange={onToggleShowRevisionMarks}
-            />
-            </>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleSprintWidget}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Sprint Timer
-              </span>
-              <span
-                className={`font-label text-label-sm tabular-nums ${
-                  isSprintWidgetOpen
-                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
-              >
-                {isSprintWidgetOpen ? 'Open' : 'Alt+W'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsStudioControlsOpen(false);
-                onOpenShortcutsModal();
-              }}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Keyboard Shortcuts
-              </span>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                ?
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsStudioControlsOpen(false);
-                onOpenTour();
-              }}
-              className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
-            >
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Interactive Tour
-              </span>
-              <span className="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style={{ fontSize: 15 }}>
-                help
-              </span>
-             </button>
-
-           </div>
-         )}
+            {studioControlsMenu}
+          </div>
+        )}
       </div>
     </aside>
+
+    {/* Mobile Bottom Navigation Bar (Left rail items moved to bottom on < 768px) */}
+    <nav
+      id="mobile-bottom-rail"
+      aria-label="Workspace navigation"
+      className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-light-surface/75 dark:bg-dark-surface/75 backdrop-blur-xl backdrop-saturate-150 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.35)] flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom,0px)]"
+    >
+      {visibleModeItems.map((item) => {
+        const isActive = activeMode === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-label={item.label}
+            onClick={() => onSwitchMode(item.id)}
+            className={`w-11 h-11 rounded-xl inline-flex items-center justify-center transition-colors duration-state-change ${
+              isActive
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+              {item.icon}
+            </span>
+          </button>
+        );
+      })}
+
+      {allowShare && onOpenShareModal && (
+        <button
+          type="button"
+          data-testid="mobile-bottom-share-button"
+          aria-label="Collaborators & Share"
+          onClick={onOpenShareModal}
+          className="relative w-11 h-11 rounded-xl inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+        >
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+            group
+          </span>
+          {collaboratorsCount > 0 && (
+            <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[9px] font-bold leading-4 text-center">
+              {collaboratorsCount}
+            </span>
+          )}
+        </button>
+      )}
+
+      <div className="relative" ref={mobileStudioPopoverRef}>
+        <button
+          type="button"
+          aria-label="Studio Controls"
+          aria-haspopup="true"
+          aria-expanded={isStudioControlsOpen}
+          onClick={() => setIsStudioControlsOpen((p) => !p)}
+          className={`w-11 h-11 rounded-xl inline-flex items-center justify-center transition-colors duration-state-change ${
+            isStudioControlsOpen
+              ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+            tune
+          </span>
+        </button>
+
+        {isStudioControlsOpen && (
+          <div
+            className="fixed right-3 bottom-16 w-72 max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-y-auto rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant p-3 z-50 flex flex-col gap-1.5"
+            style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.14)' }}
+          >
+            {studioControlsMenu}
+
+            <div className="pt-1.5 mt-1 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+              {onOpenNotes && canAddNotes(currentUserRole) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsStudioControlsOpen(false);
+                    onOpenNotes();
+                  }}
+                  className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+                >
+                  <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                    Script Notes
+                  </span>
+                  {notesCount > 0 && (
+                    <span className="font-label text-label-sm text-light-primary dark:text-dark-primary font-semibold tabular-nums">
+                      {notesCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {currentUserRole === 'owner' && onOpenTitleModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsStudioControlsOpen(false);
+                    onOpenTitleModal();
+                  }}
+                  className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+                >
+                  <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                    Title Page &amp; Watermark
+                  </span>
+                </button>
+              )}
+
+              {currentUserRole === 'owner' && onOpenRevisionsDrawer && (hasCollaborators || hasExistingTakes) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsStudioControlsOpen(false);
+                    onOpenRevisionsDrawer();
+                  }}
+                  className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+                >
+                  <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                    Review Changes
+                  </span>
+                </button>
+              )}
+
+              {onEnterFocusMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsStudioControlsOpen(false);
+                    onEnterFocusMode();
+                  }}
+                  className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container-highest text-left"
+                >
+                  <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                    Focus Mode
+                  </span>
+                </button>
+              )}
+
+              <div className="px-2 pt-1 flex items-center justify-between text-[11px] font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span>Status</span>
+                <span>{syncStatus === 'saving' ? 'Saving…' : syncStatus === 'local-only' ? 'Local only' : isSaved ? 'Synced' : 'Saving…'}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </nav>
+    </>
   );
 };
 

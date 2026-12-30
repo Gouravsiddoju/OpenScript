@@ -20,7 +20,7 @@ permissions:
 # Queue and cancel superseded runs per PR so separate PRs never block one another.
 # Including `closed` auto-cancels in-flight reviews the moment a PR merges.
 concurrency:
-  group: friday-ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  group: friday-ai-review-${{ github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         continue-on-error: true
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.ref }}
+          ref: ${{ github.base_ref || github.ref }}
           persist-credentials: false
 
       - name: Run Friday review and post Discord result

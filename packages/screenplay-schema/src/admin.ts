@@ -69,6 +69,7 @@ export const SystemSettingsMapSchema = z.object({
   enable_mcp_pat: z.boolean().default(true),
   free_project_limit: z.number().int().min(1).max(1000).default(3),
   watermark_free_pdf: z.boolean().default(true),
+  enable_tier_gates: z.boolean().default(true),
   early_access_emails: z.array(z.string().email()).default([]),
   maintenance_banner: MaintenanceBannerSchema.default({
     enabled: false,
@@ -98,6 +99,7 @@ export const SYSTEM_SETTING_KEYS = [
   'enable_mcp_pat',
   'free_project_limit',
   'watermark_free_pdf',
+  'enable_tier_gates',
   'early_access_emails',
   'maintenance_banner',
   'ai_tier_limits',
@@ -119,6 +121,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   enable_mcp_pat: true,
   free_project_limit: 3,
   watermark_free_pdf: true,
+  enable_tier_gates: true,
   early_access_emails: [],
   maintenance_banner: {
     enabled: false,

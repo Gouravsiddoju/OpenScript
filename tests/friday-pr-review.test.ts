@@ -9,6 +9,14 @@ import {
   numberedSourceContext,
   evidenceMatchesContext,
   buildPrActionComponents,
+  isRetryableFridayError,
+  deterministicSummary,
+  computeRiskAssessment,
+  formatReviewMarkdown,
+  buildReviewSystemPrompt,
+  buildVerifySystemPrompt,
+  loadFridayArchitectureContext,
+  extractSseCitationCount,
 } from '../.github/scripts/friday-pr-review.mjs';
 
 describe('Friday AI Review (friday-pr-review.mjs)', () => {
@@ -105,5 +113,85 @@ describe('Friday AI Review (friday-pr-review.mjs)', () => {
     const res = new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     const content = await readFridayCompletionContent(res, new AbortController());
     expect(safeJson(content).findings).toEqual([]);
+  });
+
+  it('treats HTTP 530 Cloudflare tunnel errors as retryable', () => {
+    const err530 = Object.assign(new Error('Friday API returned HTTP 530'), { status: 530 });
+    const err502 = Object.assign(new Error('Friday API returned HTTP 502'), { status: 502 });
+    const err429 = Object.assign(new Error('Friday API returned HTTP 429'), { status: 429 });
+    const err401 = Object.assign(new Error('Friday API returned HTTP 401'), { status: 401 });
+    expect(isRetryableFridayError(err530)).toBe(true);
+    expect(isRetryableFridayError(err502)).toBe(true);
+    expect(isRetryableFridayError(err429)).toBe(true);
+    expect(isRetryableFridayError(err401)).toBe(false);
+  });
+
+  it('adjusts deterministicSummary advice based on reviewStatus', () => {
+    const files = [{ filename: 'apps/api/src/index.ts', additions: 5, deletions: 2 }];
+    expect(deterministicSummary(files, [], 'Unavailable').advice).toContain('AI review unavailable');
+    expect(deterministicSummary(files, [], 'Partial').advice).toContain('Partial AI coverage');
+    expect(deterministicSummary(files, [], 'Complete').advice).toContain('No blocking issues found');
+    expect(
+      deterministicSummary(files, [{ severity: 'high', title: 'Bug', path: 'apps/api/src/index.ts', line: 1 }], 'Partial').advice
+    ).toContain('Address 1 critical/high finding(s)');
+  });
+
+  it('documents Node.js vs browser runtime boundaries and systematic checks in review & verify prompts', () => {
+    const prompt = buildReviewSystemPrompt();
+    expect(loadFridayArchitectureContext()).toContain('Core Domain Invariants');
+    expect(prompt).toContain('apps/api/**');
+    expect(prompt).toContain('Node.js');
+    expect(prompt).toContain('Pyodide');
+    expect(prompt).toContain('IDOR');
+    expect(prompt).toContain('pr_changed_files');
+    expect(prompt).toContain('Working-Copy Collaboration');
+
+    const verifyPrompt = buildVerifySystemPrompt();
+    expect(verifyPrompt).toContain('apps/api/**');
+    expect(verifyPrompt).toContain('already exists in the surrounding source context');
+    expect(extractSseCitationCount('data: {"sources":[{"id":"doc1"}]}\ndata: [DONE]\n')).toBe(1);
+    expect(extractSseCitationCount('data: {"choices":[{"delta":{"content":"ok"}}]}\ndata: [DONE]\n')).toBe(0);
+  });
+
+  it('formats Quality Checklist, Verdict, Risk Assessment, and held-back note cleanly', () => {
+    const files = [
+      { filename: 'apps/api/src/routes/auth.ts', additions: 25, deletions: 5 },
+      { filename: 'tests/auth.test.ts', additions: 30, deletions: 0 },
+    ];
+    const summaryData = deterministicSummary(files, [], 'Complete');
+    const md = formatReviewMarkdown({
+      pullRequest: {
+        number: 317,
+        title: 'fix(auth): harden token check',
+        html_url: 'https://github.com/Gouravsiddoju/OpenScript/pull/317',
+        head: { ref: 'fix/auth' },
+        base: { ref: 'dev' },
+        user: { login: 'Gouravsiddoju' },
+      },
+      status: 'Complete',
+      summaryData,
+      verifiedFindings: [
+        {
+          path: 'apps/api/src/routes/auth.ts',
+          line: 42,
+          severity: 'low',
+          confidence: 0.75,
+          title: 'Use constant-time compare',
+          problem: 'Direct string comparison used on signature.',
+          fix: 'Use crypto.timingSafeEqual.',
+        },
+      ],
+      heldLowConfidenceCount: 1,
+    });
+    expect(md).toContain('### Quality Checklist');
+    expect(md).toContain('| Security scan |');
+    expect(md).toContain('**[INFO] apps/api/src/routes/auth.ts:42 — Use constant-time compare**');
+    expect(md).toContain('**Confidence:** 0.75');
+    expect(md).toContain('### Verdict');
+    expect(md).toContain('✅ **APPROVED**');
+    expect(md).toContain('### Risk Assessment');
+    expect(md).toContain('| 🔒 Security Sensitivity |');
+    expect(md).toContain('below this repo\'s minimum (0.70)');
+    expect(computeRiskAssessment(files, []).factors).toHaveLength(5);
   });
 });

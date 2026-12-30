@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireDocumentAccess } from '../plugins/auth.middleware';
 import { WorkingCopyService } from '../services/workingCopy.service';
 import { ServiceError } from '../services/sceneRevision.service';
+import { TierGateService } from '../services/tierGate.service';
 
 const SaveSchema = z.object({ expectedVersion: z.number().int().min(1), content: z.array(z.unknown()).max(50000) });
 const DecisionSchema = z.object({ expectedVersion: z.number().int().min(1), changeId: z.string().min(1).max(100), decision: z.enum(['accepted', 'rejected']) });
@@ -41,13 +42,19 @@ export const workingCopyRoutes: FastifyPluginAsync = async (server) => {
   server.post<{ Params: { documentId: string; copyId: string; historyId: string } }>(
     '/api/v1/documents/:documentId/working-copies/:copyId/history/:historyId/restore', {
       preHandler: [requireDocumentAccess(['owner']), requireVerifiedRole('owner')],
-    }, async (request) => WorkingCopyService.restore(request.params.documentId, request.params.copyId, request.params.historyId, request.user!.id));
+    }, async (request, reply) => {
+      const gate = await TierGateService.checkActiveCoWritingGateByDocument(request.params.documentId);
+      if (!gate.allowed) return reply.status(gate.status).send(gate.payload);
+      return WorkingCopyService.restore(request.params.documentId, request.params.copyId, request.params.historyId, request.user!.id);
+    });
 
   server.post<{ Params: { documentId: string; copyId: string } }>('/api/v1/documents/:documentId/working-copies/:copyId/review', {
     preHandler: [requireDocumentAccess(['owner']), requireVerifiedRole('owner')],
   }, async (request, reply) => {
     const parsed = DecisionSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid review' });
+    const gate = await TierGateService.checkActiveCoWritingGateByDocument(request.params.documentId);
+    if (!gate.allowed) return reply.status(gate.status).send(gate.payload);
     return WorkingCopyService.decide(request.params.documentId, request.params.copyId, request.user!.id, parsed.data.changeId, parsed.data.decision === 'accepted', parsed.data.expectedVersion);
   });
 };

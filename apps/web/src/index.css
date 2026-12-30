@@ -213,6 +213,12 @@
     display: none !important;
   }
 
+  .screenplay-page,
+  .screenplay-page .ProseMirror,
+  .screenplay-page [class*="script-"] {
+    color: black !important;
+  }
+
   .screenplay-page {
     box-shadow: none !important;
     border: none !important;

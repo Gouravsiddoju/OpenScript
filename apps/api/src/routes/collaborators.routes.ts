@@ -1,6 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ResilientStore } from '../services/store.service';
+import { TierGateService } from '../services/tierGate.service';
 import { requireProjectAccess, authenticateToken } from '../plugins/auth.middleware';
 import { EmailService } from '../services/email.service';
 
@@ -75,6 +76,13 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const { email, role, invitedBy, documentId, projectName: passedProjectName } = parseResult.data;
+    if (role === 'co-writer') {
+      const gate = await TierGateService.checkActiveCoWritingGate(id);
+      if (!gate.allowed) {
+        return reply.status(gate.status).send(gate.payload);
+      }
+    }
+
     const { collaborator, isDuplicate } = await ResilientStore.addCollaborator(id, email, role, invitedBy);
 
     const appUrl = process.env.APP_URL || 'https://dev-openscript.ssnpictures.in';
@@ -149,6 +157,13 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     const parseResult = UpdateRoleSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({ error: 'Validation failed', details: parseResult.error.flatten() });
+    }
+
+    if (parseResult.data.role === 'co-writer') {
+      const gate = await TierGateService.checkActiveCoWritingGate(id);
+      if (!gate.allowed) {
+        return reply.status(gate.status).send(gate.payload);
+      }
     }
 
     const updated = await ResilientStore.updateCollaboratorRole(id, userId, parseResult.data.role);

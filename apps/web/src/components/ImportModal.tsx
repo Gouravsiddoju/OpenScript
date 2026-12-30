@@ -174,17 +174,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container flex items-center justify-center text-light-primary dark:text-dark-primary">
               <Upload className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface tracking-tight">
                 Import Existing Screenplay Project
               </h2>
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
-                Load scripts from PDF, Final Draft, Scrivener, Highland, Fountain, RTF, or Celtx
-              </p>
             </div>
           </div>
           <button
@@ -213,7 +210,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               aria-live="polite"
               className="border-2 border-dashed border-light-primary/40 dark:border-dark-primary/40 rounded-2xl p-8 flex flex-col items-center justify-center text-center bg-light-surface-container-low dark:bg-dark-surface-container"
             >
-              <div className="w-12 h-12 rounded-2xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary mb-3">
+              <div className="w-12 h-12 shrink-0 rounded-2xl bg-light-secondary-container dark:bg-dark-secondary-container flex items-center justify-center text-light-primary dark:text-dark-primary mb-3">
                 <Loader2 className="w-6 h-6 animate-spin" />
               </div>
               <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface mb-1">
@@ -235,7 +232,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   : 'border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary/60 dark:hover:border-dark-primary/60 bg-light-surface-container-low/60 dark:bg-dark-surface-container'
               }`}
             >
-              <div className="w-12 h-12 rounded-2xl bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-primary dark:text-dark-primary mb-3">
+              <div className="w-12 h-12 shrink-0 rounded-2xl bg-light-secondary-container dark:bg-dark-secondary-container flex items-center justify-center text-light-primary dark:text-dark-primary mb-3">
                 <Upload className="w-6 h-6" />
               </div>
 
@@ -243,12 +240,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 Drag &amp; drop your screenplay file or folder here
               </h3>
               <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-sm mb-4">
-                or click to browse. Drop .pdf, .scriv folder, .zip, .fdx, .fountain, or .rtf files.
+                Supported: .pdf, .fdx, .fountain, .scriv, .zip, .rtf, .txt, .html, .openscript
               </p>
 
               <button
                 type="button"
-                className="px-4 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant text-xs font-mono font-semibold rounded-xl transition-colors shadow-sm"
+                className="px-4 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold rounded-xl transition-colors shadow-sm"
               >
                 Browse Files
               </button>
@@ -260,37 +257,37 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-success animate-pulse"></span>
-                    <span className="text-xs font-mono font-bold text-success uppercase tracking-wider">
+                    <span className="text-xs font-bold text-success uppercase tracking-wider">
                       Ready to Import
                     </span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary text-[11px] font-mono font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-primary dark:text-dark-primary text-[11px] font-bold">
                     {previewResult.sourceApp}
                   </span>
                 </div>
 
                 <div className="border-t border-light-outline-variant dark:border-dark-outline-variant pt-3 grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block font-mono">Title</span>
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block">Title</span>
                     <span className="font-bold text-light-on-surface dark:text-dark-on-surface font-screenplay truncate block">
                       {previewResult.title || 'Untitled Script'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block font-mono">Author</span>
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block">Author</span>
                     <span className="font-semibold text-light-on-surface dark:text-dark-on-surface truncate block">
                       {previewResult.author || 'Author'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block font-mono">Scenes Detected</span>
-                    <span className="font-bold text-light-primary dark:text-dark-primary font-mono">
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block">Scenes Detected</span>
+                    <span className="font-bold text-light-primary dark:text-dark-primary">
                       {previewResult.sceneCount} {previewResult.sceneCount === 1 ? 'Scene' : 'Scenes'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block font-mono">Word Count</span>
-                    <span className="font-semibold text-light-on-surface dark:text-dark-on-surface font-mono">
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] block">Word Count</span>
+                    <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">
                       ~{previewResult.wordCount} words
                     </span>
                   </div>
@@ -310,10 +307,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
                 {/* Script Snippet Preview */}
                 <div className="pt-2">
-                  <span className="text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block mb-1">
+                  <span className="text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block mb-1">
                     First Scene Content Preview:
                   </span>
-                  <div className="p-3 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed text-light-on-surface dark:text-dark-on-surface whitespace-pre-wrap">
+                  <div className="p-3 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant max-h-36 overflow-y-auto font-screenplay text-[11px] leading-relaxed text-light-on-surface dark:text-dark-on-surface whitespace-pre-wrap">
                     {previewResult.fountainText.slice(0, 350)}...
                   </div>
                 </div>
@@ -323,7 +320,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <button
                   type="button"
                   onClick={resetModalState}
-                  className="px-3 py-1.5 rounded-lg text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant transition-colors cursor-pointer"
                 >
                   Choose Different File
                 </button>
@@ -331,7 +328,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmImport}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-mono font-semibold rounded-xl shadow-sm transition-opacity cursor-pointer"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-light-primary dark:bg-dark-primary hover:opacity-90 text-light-on-primary dark:text-dark-on-primary text-xs font-semibold rounded-xl shadow-sm transition-opacity cursor-pointer"
                 >
                   <span>Load into OpenScript</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -347,39 +344,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           )}
 
-          {/* Supported Apps Matrix */}
-          <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant space-y-2.5">
-            <span className="text-[11px] font-mono font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block">
-              Supported Formats (Dissected into Screenplay Blocks):
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs font-mono">
-              {[
-                { label: 'PDF Script', ext: '.pdf' },
-                { label: 'Final Draft', ext: '.fdx' },
-                { label: 'Scrivener', ext: '.scriv, .zip, .rtf' },
-                { label: 'Highland / Duet', ext: '.fountain, .spmd' },
-                { label: 'Plain Text', ext: '.txt' },
-                { label: 'Celtx / Web', ext: '.html' },
-                { label: 'OpenScript', ext: '.openscript, .json' },
-              ].map((item) => (
-                <div key={item.label} className="p-2 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                  <span className="text-light-on-surface dark:text-dark-on-surface block text-[11px] font-semibold">{item.label}</span>
-                  <span className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">{item.ext}</span>
-                </div>
-              ))}
-            </div>
-            <p className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant italic pt-1">
-              * Note: Screenplays can be imported from vector PDF files, Scrivener (<code className="font-mono">.scriv</code> folders or <code className="font-mono">.zip</code>), Final Draft (<code className="font-mono">.fdx</code>), Fountain, and RTF.
-            </p>
-          </div>
-
         </div>
 
         {/* Footer */}
         <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex justify-end">
           <button
             onClick={handleCloseModal}
-            className="px-4 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface text-xs font-mono rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-high hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface text-xs font-medium rounded-lg transition-colors cursor-pointer"
           >
             Close
           </button>

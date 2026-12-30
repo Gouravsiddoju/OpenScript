@@ -1,6 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ResilientStore } from '../services/store.service';
+import { TierGateService } from '../services/tierGate.service';
 import { authenticateToken, requireProjectAccess } from '../plugins/auth.middleware';
 
 const CreateProjectSchema = z.object({
@@ -28,6 +29,11 @@ export const projectRoutes: FastifyPluginAsync = async (server) => {
     }
 
     const { id, name, description } = parseResult.data;
+    const gate = await TierGateService.checkProjectCreationLimit(request.user!.id);
+    if (!gate.allowed) {
+      return reply.status(gate.status).send(gate.payload);
+    }
+
     const newProject = await ResilientStore.createProject(name, description, request.user!.id, id);
 
     return reply.status(201).send({ project: newProject });

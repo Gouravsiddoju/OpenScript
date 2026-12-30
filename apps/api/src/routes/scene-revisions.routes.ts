@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticateToken, requireDocumentAccess } from '../plugins/auth.middleware';
 import { ResilientStore } from '../services/store.service';
 import { SceneRevisionService, ServiceError } from '../services/sceneRevision.service';
+import { TierGateService } from '../services/tierGate.service';
 
 const CreateTakeSchema = z.object({
   sceneId: z.string().uuid(),
@@ -223,6 +224,11 @@ export const sceneRevisionRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
     try {
+      const existing = await SceneRevisionService.getTake(request.params.revisionId);
+      const gate = await TierGateService.checkActiveCoWritingGateByDocument(existing.documentId);
+      if (!gate.allowed) {
+        return reply.status(gate.status).send(gate.payload);
+      }
       const take = await SceneRevisionService.reviewTake(
         request.params.revisionId,
         request.user!.id,
@@ -244,6 +250,11 @@ export const sceneRevisionRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
     try {
+      const existing = await SceneRevisionService.getTake(request.params.revisionId);
+      const gate = await TierGateService.checkActiveCoWritingGateByDocument(existing.documentId);
+      if (!gate.allowed) {
+        return reply.status(gate.status).send(gate.payload);
+      }
       return await SceneRevisionService.promoteTake({
         revisionId: request.params.revisionId,
         ownerUserId: request.user!.id,
@@ -261,6 +272,10 @@ export const sceneRevisionRoutes: FastifyPluginAsync = async (server) => {
     { preHandler: [requireDocumentAccess()] },
     async (request, reply) => {
       try {
+        const gate = await TierGateService.checkActiveCoWritingGateByDocument(request.params.documentId);
+        if (!gate.allowed) {
+          return reply.status(gate.status).send(gate.payload);
+        }
         return await SceneRevisionService.listSnapshots(request.params.documentId, request.params.sceneId);
       } catch (err) {
         return handleServiceError(reply, err);
@@ -278,6 +293,10 @@ export const sceneRevisionRoutes: FastifyPluginAsync = async (server) => {
         return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
       }
       try {
+        const gate = await TierGateService.checkActiveCoWritingGateByDocument(request.params.documentId);
+        if (!gate.allowed) {
+          return reply.status(gate.status).send(gate.payload);
+        }
         return await SceneRevisionService.rollbackScene({
           documentId: request.params.documentId,
           sceneId: request.params.sceneId,

@@ -12,10 +12,9 @@ describe('PR #218 Review: Takes (SceneRevisionsDrawer) trigger in StudioShell', 
     'utf-8'
   );
 
-  it('exposes onOpenRevisionsDrawer button in desktop header and mobile tools sheet', () => {
+  it('exposes onOpenRevisionsDrawer button in unified header', () => {
     expect(studioShellSource).toContain('onOpenRevisionsDrawer?: () => void;');
     expect(studioShellSource).toContain('data-testid="header-takes-button"');
-    expect(studioShellSource).toContain('data-testid="mobile-takes-button"');
     expect(studioShellSource).toContain('onClick={onOpenRevisionsDrawer}');
   });
 
@@ -25,6 +24,6 @@ describe('PR #218 Review: Takes (SceneRevisionsDrawer) trigger in StudioShell', 
     expect(appSource).toContain('listScenesFromDoc(');
     expect(appSource).toContain('setIsSceneRevisionsDrawerOpen(true)');
     expect(appSource).toContain('onOpenRevisionsDrawer={() => setIsWorkingCopyReviewOpen(true)}');
-    expect(studioShellSource).toContain("onOpenRevisionsDrawer && currentUserRole === 'owner'");
+    expect(studioShellSource).toContain('onOpenRevisionsDrawer && isOwner');
   });
 });
