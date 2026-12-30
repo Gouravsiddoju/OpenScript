@@ -54,7 +54,7 @@ async function verifySessionToken(
     });
   }
 
-  if (!skipTermsCheck && user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+  if (!skipTermsCheck && !isPlatformAdminRole(user.platformRole) && user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
     return reply.status(403).send({
       error: 'You must accept the current Terms of Service and Privacy Policy to continue.',
       code: 'TERMS_ACCEPTANCE_REQUIRED',
