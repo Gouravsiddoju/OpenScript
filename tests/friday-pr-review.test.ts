@@ -9,6 +9,11 @@ import {
   numberedSourceContext,
   evidenceMatchesContext,
   buildPrActionComponents,
+  isRetryableFridayError,
+  deterministicSummary,
+  buildReviewSystemPrompt,
+  buildVerifySystemPrompt,
+  loadFridayArchitectureContext,
 } from '../.github/scripts/friday-pr-review.mjs';
 
 describe('Friday AI Review (friday-pr-review.mjs)', () => {
@@ -105,5 +110,41 @@ describe('Friday AI Review (friday-pr-review.mjs)', () => {
     const res = new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     const content = await readFridayCompletionContent(res, new AbortController());
     expect(safeJson(content).findings).toEqual([]);
+  });
+
+  it('treats HTTP 530 Cloudflare tunnel errors as retryable', () => {
+    const err530 = Object.assign(new Error('Friday API returned HTTP 530'), { status: 530 });
+    const err502 = Object.assign(new Error('Friday API returned HTTP 502'), { status: 502 });
+    const err429 = Object.assign(new Error('Friday API returned HTTP 429'), { status: 429 });
+    const err401 = Object.assign(new Error('Friday API returned HTTP 401'), { status: 401 });
+    expect(isRetryableFridayError(err530)).toBe(true);
+    expect(isRetryableFridayError(err502)).toBe(true);
+    expect(isRetryableFridayError(err429)).toBe(true);
+    expect(isRetryableFridayError(err401)).toBe(false);
+  });
+
+  it('adjusts deterministicSummary advice based on reviewStatus', () => {
+    const files = [{ filename: 'apps/api/src/index.ts', additions: 5, deletions: 2 }];
+    expect(deterministicSummary(files, [], 'Unavailable').advice).toContain('AI review unavailable');
+    expect(deterministicSummary(files, [], 'Partial').advice).toContain('Partial AI coverage');
+    expect(deterministicSummary(files, [], 'Complete').advice).toContain('No blocking AI defects detected');
+    expect(
+      deterministicSummary(files, [{ severity: 'high', title: 'Bug', path: 'apps/api/src/index.ts', line: 1 }], 'Partial').advice
+    ).toContain('Address 1 critical/high finding(s)');
+  });
+
+  it('documents Node.js vs browser runtime boundaries and systematic checks in review & verify prompts', () => {
+    const prompt = buildReviewSystemPrompt();
+    expect(loadFridayArchitectureContext()).toContain('Core Domain Invariants');
+    expect(prompt).toContain('apps/api/**');
+    expect(prompt).toContain('Node.js');
+    expect(prompt).toContain('Pyodide');
+    expect(prompt).toContain('IDOR');
+    expect(prompt).toContain('pr_changed_files');
+    expect(prompt).toContain('Working-Copy Collaboration');
+
+    const verifyPrompt = buildVerifySystemPrompt();
+    expect(verifyPrompt).toContain('apps/api/**');
+    expect(verifyPrompt).toContain('already exists in the surrounding source context');
   });
 });
