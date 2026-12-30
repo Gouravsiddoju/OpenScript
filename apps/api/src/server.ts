@@ -23,6 +23,7 @@ import { workingCopyRoutes } from './routes/working-copy.routes';
 import { sceneLeaseRoutes } from './routes/scene-leases.routes';
 import { patRoutes } from './routes/pat.routes';
 import { mcpRoutes } from './routes/mcp.routes';
+import { aiRoutes } from './routes/ai.routes';
 import { CloudStorageService } from './services/cloudStorage.service';
 import { getCachedSchemaHealth } from './services/schemaGuard.service';
 import { getAppVersionManifest } from './utils/appVersion';
@@ -253,6 +254,7 @@ export function buildServer() {
 
   // Register modular domain routes
   server.register(authRoutes);
+  server.register(aiRoutes);
   server.register(projectRoutes);
   server.register(documentRoutes);
   server.register(reportRoutes);
