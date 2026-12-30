@@ -503,6 +503,19 @@ export class ResilientStore {
     });
   }
 
+  static async countOwnedProjects(userId: string): Promise<number> {
+    if (isDbActive()) try {
+      const rows = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.ownerId, userId));
+      return rows.filter((p) => p.id !== '00000000-0000-0000-0000-000000000000').length;
+    } catch (err) { handleDbErr(err); }
+    return Array.from(memStore.projects.values()).filter(
+      (p) => p.ownerId === userId && p.id !== '00000000-0000-0000-0000-000000000000'
+    ).length;
+  }
+
   static async getProject(id: string) {
     if (isDbActive()) try {
       const p = await db.query.projects.findFirst({ where: eq(projects.id, id) });
@@ -3105,6 +3118,7 @@ export class ResilientStore {
       enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
       free_project_limit: DEFAULT_SYSTEM_SETTINGS.free_project_limit,
       watermark_free_pdf: DEFAULT_SYSTEM_SETTINGS.watermark_free_pdf,
+      enable_tier_gates: DEFAULT_SYSTEM_SETTINGS.enable_tier_gates,
       early_access_emails: [...DEFAULT_SYSTEM_SETTINGS.early_access_emails],
       maintenance_banner: { ...DEFAULT_SYSTEM_SETTINGS.maintenance_banner },
       ai_tier_limits: { ...DEFAULT_SYSTEM_SETTINGS.ai_tier_limits },
@@ -3221,6 +3235,20 @@ export class ResilientStore {
     };
     memStore.aiUsageLogs.unshift(record);
     return record;
+  }
+
+  static async getUserMonthlyAiCreditsUsed(userId: string): Promise<number> {
+    const monthDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    if (isDbActive()) try {
+      const rows = await db
+        .select({ creditsUsed: aiUsageLogs.creditsUsed })
+        .from(aiUsageLogs)
+        .where(and(eq(aiUsageLogs.userId, userId), gte(aiUsageLogs.createdAt, monthDate)));
+      return rows.reduce((sum, r) => sum + (Number(r.creditsUsed) || 0), 0);
+    } catch (err) { handleDbErr(err); }
+    return memStore.aiUsageLogs
+      .filter((l) => l.userId === userId && new Date(l.createdAt).getTime() >= monthDate.getTime())
+      .reduce((sum, l) => sum + (Number(l.creditsUsed) || 0), 0);
   }
 
   static async getAdminBillingAndAiSummary(): Promise<AdminBillingSummary> {

@@ -18,6 +18,7 @@ const PUBLIC_FLAGS: SystemSettingKey[] = [
   'enable_realtime_collab',
   'enable_mcp_pat',
   'watermark_free_pdf',
+  'enable_tier_gates',
 ];
 
 const ALL_PUBLIC_SYSTEM_KEYS: SystemSettingKey[] = [
@@ -89,6 +90,7 @@ describe('System Feature Flags API (S1-A1 #225)', () => {
         enable_realtime_collab: true,
         enable_mcp_pat: true,
         watermark_free_pdf: true,
+        enable_tier_gates: true,
         free_project_limit: 3,
       });
     });

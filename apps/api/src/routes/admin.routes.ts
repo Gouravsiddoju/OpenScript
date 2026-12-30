@@ -1103,6 +1103,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
     'enable_realtime_collab',
     'enable_mcp_pat',
     'watermark_free_pdf',
+    'enable_tier_gates',
   ] as const;
 
   server.get('/api/v1/system/flags', {
@@ -1127,6 +1128,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 enable_realtime_collab: { type: 'boolean' },
                 enable_mcp_pat: { type: 'boolean' },
                 watermark_free_pdf: { type: 'boolean' },
+                enable_tier_gates: { type: 'boolean' },
                 free_project_limit: { type: 'integer' },
               },
               required: [
@@ -1139,6 +1141,7 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
                 'enable_realtime_collab',
                 'enable_mcp_pat',
                 'watermark_free_pdf',
+                'enable_tier_gates',
                 'free_project_limit',
               ],
             },
@@ -1208,7 +1211,8 @@ export const adminRoutes: FastifyPluginAsync = async (server) => {
       key === 'enable_writers_room' ||
       key === 'enable_realtime_collab' ||
       key === 'enable_mcp_pat' ||
-      key === 'watermark_free_pdf'
+      key === 'watermark_free_pdf' ||
+      key === 'enable_tier_gates'
     ) {
       const p = z.boolean().safeParse(parsedBody.data.value);
       if (!p.success) return reply.status(400).send({ error: `'${key}' must be a boolean` });
