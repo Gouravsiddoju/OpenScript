@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../server';
 import { EmailService } from '../services/email.service';
+import { ResilientStore } from '../services/store.service';
 import { createCollabServer } from '../collab/server';
 import * as Y from 'yjs';
 import { createTestUser } from './utils/test-credentials';
@@ -47,7 +48,9 @@ describe('Scene Revisions ("Takes"), Revisions Mode Enforcement & Rollback E2E',
       payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
     expect(regOwner.statusCode).toBe(201);
-    ownerToken = JSON.parse(regOwner.body).token;
+    const ownerData = JSON.parse(regOwner.body);
+    ownerToken = ownerData.token;
+    await ResilientStore.updateUserPlanAndCredits(ownerData.user.id, { planTier: 'studio' });
 
     const regCo = await server.inject({
       method: 'POST',

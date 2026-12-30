@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildServer } from '../server';
 import { EmailService } from '../services/email.service';
+import { ResilientStore } from '../services/store.service';
 import { createTestUser } from './utils/test-credentials';
 
 const SCENE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -36,7 +37,9 @@ describe('Main script protection for working copies', () => {
       url: '/api/v1/auth/register',
       payload: { email: ownerCredentials.email, password: ownerCredentials.password, displayName: ownerCredentials.displayName, acceptedTerms: true },
     });
-    ownerToken = JSON.parse(regOwner.body).token;
+    const ownerData = JSON.parse(regOwner.body);
+    ownerToken = ownerData.token;
+    await ResilientStore.updateUserPlanAndCredits(ownerData.user.id, { planTier: 'studio' });
 
     const regW2 = await server.inject({
       method: 'POST',

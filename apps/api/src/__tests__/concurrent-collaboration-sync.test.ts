@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { buildServer } from '../server';
 import { FastifyInstance } from 'fastify';
 import { EmailService } from '../services/email.service';
+import { ResilientStore } from '../services/store.service';
 import { createTestUser } from './utils/test-credentials';
 
 describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
@@ -47,6 +48,7 @@ describe('Concurrent Multi-Writer Collaboration & Realtime Sync Tests', () => {
     const regData = JSON.parse(regRes.body);
     writer1Token = regData.token;
     writer1Id = regData.user.id;
+    await ResilientStore.updateUserPlanAndCredits(writer1Id, { planTier: 'studio' });
 
     // Create project
     const projRes = await server.inject({
