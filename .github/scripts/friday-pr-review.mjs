@@ -428,7 +428,7 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1200, timeoutMs =
           stream: true,
           temperature: 0,
           max_tokens: maxTokens,
-          options: { num_ctx: 3072, num_predict: maxTokens, temperature: 0 },
+          options: { num_ctx: 8192, num_predict: maxTokens, temperature: 0 },
           messages,
         }),
       });
@@ -468,7 +468,8 @@ async function fridayChat(messages, model = MODEL, maxTokens = 1200, timeoutMs =
       return safeJson(content);
     } catch (err) {
       lastError = err;
-      if (attempt < maxAttempts && isRetryableFridayError(err)) {
+      const isStreamTransportErr = String(err?.message || '').startsWith('Friday stream aborted');
+      if (attempt < maxAttempts && isStreamTransportErr) {
         await new Promise((r) => setTimeout(r, attempt * 1500));
         continue;
       }
@@ -538,11 +539,11 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks, prChangedFi
 
   if (primaryCircuitOpen && fallbackModel && fallbackModel !== MODEL) {
     modelFallbackCount++;
-    return fridayChat(messages, fallbackModel, 1200);
+    return fridayChat(messages, fallbackModel, 2400);
   }
 
   try {
-    const result = await fridayChat(messages, MODEL, 1200);
+    const result = await fridayChat(messages, MODEL, 2400);
     primaryConsecutiveFailures = 0;
     return result;
   } catch (primaryError) {
@@ -556,7 +557,7 @@ async function callFriday(file, patchChunk, chunkIndex, totalChunks, prChangedFi
     await new Promise((resolve) => setTimeout(resolve, 600));
     modelFallbackCount++;
     console.warn(`::warning::Friday Pro unavailable (${primaryError?.message || 'error'}); retrying chunk with ${fallbackModel}.`);
-    return fridayChat(messages, fallbackModel, 1200);
+    return fridayChat(messages, fallbackModel, 2400);
   }
 }
 
@@ -1199,7 +1200,7 @@ async function run() {
       }
       try {
         const result = await callFriday(item.file.filename, item.chunk, item.idx, item.total, prChangedFiles);
-        normalizeFindings(result.findings, item.file.filename, changedLines(item.chunk));
+        normalizeFindings(result.findings ?? result.issues, item.file.filename, changedLines(item.chunk));
         completedChunks++;
         consecutiveFailures = 0;
       } catch (error) {
