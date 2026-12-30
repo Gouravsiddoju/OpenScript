@@ -1,0 +1,66 @@
+name: Friday Knowledge Graph Sync
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [dev, release]
+
+permissions:
+  pull-requests: read
+  contents: read
+
+jobs:
+  sync-kg:
+    if: github.event.pull_request.merged == true && secrets.FRIDAY_BASE_URL != '' && secrets.FRIDAY_API_KEY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ingest merged PR into F.R.I.D.A.Y Knowledge Graph & KB
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRIDAY_BASE_URL: ${{ secrets.FRIDAY_BASE_URL }}
+          FRIDAY_API_KEY: ${{ secrets.FRIDAY_API_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+            async function main() {
+              const filesJson = execSync(`gh api repos/${process.env.REPO}/pulls/${process.env.PR_NUMBER}/files --paginate --jq ".[].filename"`, { encoding: "utf8" });
+              const files = filesJson.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 25);
+              const revsJson = execSync(`gh api repos/${process.env.REPO}/pulls/${process.env.PR_NUMBER}/reviews --jq ".[].user.login"`, { encoding: "utf8" });
+              const reviewers = [...new Set(revsJson.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+              const base = process.env.FRIDAY_BASE_URL.replace(/\/+$/, "");
+              const headers = {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${process.env.FRIDAY_API_KEY}`,
+              };
+              if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
+                headers["CF-Access-Client-Id"] = process.env.CF_ACCESS_CLIENT_ID;
+                headers["CF-Access-Client-Secret"] = process.env.CF_ACCESS_CLIENT_SECRET;
+              }
+              const res = await fetch(`${base}/api/v1/utils/knowledge-graph/ingest-pr`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({
+                  repo: process.env.REPO,
+                  pr_number: Number(process.env.PR_NUMBER),
+                  title: process.env.PR_TITLE || "",
+                  author: process.env.PR_AUTHOR || "",
+                  files,
+                  reviewers,
+                  summary: (process.env.PR_BODY || "").slice(0, 400),
+                  url: process.env.PR_URL || "",
+                  project: process.env.REPO.split("/").pop().toLowerCase(),
+                }),
+              });
+              console.log("KG sync status:", res.status, await res.text());
+            }
+            main().catch(err => { console.warn("KG sync skipped:", err.message); });
+          '
