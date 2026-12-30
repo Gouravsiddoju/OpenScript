@@ -856,7 +856,7 @@ export const authRoutes: FastifyPluginAsync = async (server) => {
       return reply.status(404).send({ error: 'User not found' });
     }
     if (rejectIfSuspended(user, reply)) return;
-    if (user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+    if (!isPlatformAdminRole(user.platformRole) && user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
       return reply.status(403).send({
         error: 'You must accept the current Terms of Service and Privacy Policy to continue.',
         code: 'TERMS_ACCEPTANCE_REQUIRED',

@@ -155,6 +155,7 @@ import {
   BeatGraphEdge,
   DEFAULT_SYSTEM_SETTINGS,
   CURRENT_TERMS_VERSION,
+  isPlatformAdminRole,
 } from '@openscript/screenplay-schema';
 
 const INITIAL_SCRIPT_HTML = '';
@@ -4169,11 +4170,12 @@ export default function App() {
     );
   }
 
-  // Compulsory Terms & Privacy Acceptance Gate: blocks entry for any user who has not accepted CURRENT_TERMS_VERSION
+  // Compulsory Terms & Privacy Acceptance Gate: blocks entry for writer accounts without CURRENT_TERMS_VERSION (platform admins are exempt)
   if (
     authToken &&
     shouldVerifySessionWithServer(authToken) &&
     isWorkspaceReconciled &&
+    !isPlatformAdminRole(currentUser?.platformRole) &&
     currentUser?.acceptedTermsVersion !== CURRENT_TERMS_VERSION
   ) {
     return (

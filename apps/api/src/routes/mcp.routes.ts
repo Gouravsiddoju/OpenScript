@@ -4,6 +4,7 @@ import { parseFountain, serializeFountain } from '@openscript/fountain';
 import {
   CanonicalScreenplayDocumentSchema,
   CURRENT_TERMS_VERSION,
+  isPlatformAdminRole,
   ScreenplayBlock,
   ensureSceneIds,
 } from '@openscript/screenplay-schema';
@@ -183,6 +184,7 @@ interface PatUserContext {
   email: string;
   displayName: string;
   role: string;
+  platformRole: string;
   status: string;
   acceptedTermsVersion: string | null;
 }
@@ -203,7 +205,7 @@ async function authenticatePatRequest(authHeader: string | undefined): Promise<
   if (!verified) {
     return { ok: false, status: 401, message: 'Unauthorized: Invalid, expired, or revoked Personal Access Token' };
   }
-  if (verified.user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
+  if (!isPlatformAdminRole(verified.user.platformRole) && verified.user.acceptedTermsVersion !== CURRENT_TERMS_VERSION) {
     return {
       ok: false,
       status: 403,
