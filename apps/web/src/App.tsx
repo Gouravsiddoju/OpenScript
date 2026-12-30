@@ -772,6 +772,8 @@ export default function App() {
     enable_writers_room: DEFAULT_SYSTEM_SETTINGS.enable_writers_room,
     enable_realtime_collab: DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab,
     enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
+    watermark_free_pdf: DEFAULT_SYSTEM_SETTINGS.watermark_free_pdf,
+    enable_tier_gates: DEFAULT_SYSTEM_SETTINGS.enable_tier_gates,
   });
   const [clientVersionStatus, setClientVersionStatus] = useState<ClientVersionStatus>('current');
   const [serverAppVersion, setServerAppVersion] = useState<string | null>(null);
@@ -5117,6 +5119,14 @@ export default function App() {
         folders={sceneFolders}
         writersRoom={writersRoom}
         enableCloudStorage={systemFlags.enable_cloud_storage_modal}
+        freePdfWatermarkText={
+          systemFlags.enable_tier_gates &&
+          systemFlags.watermark_free_pdf &&
+          !isPlatformAdminRole(currentUser?.platformRole) &&
+          (!currentUser?.planTier || currentUser.planTier === 'free')
+            ? 'Written in OpenScript'
+            : undefined
+        }
       />
 
             {/* Interactive On-Screen Spotlight Tour */}
