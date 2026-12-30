@@ -771,7 +771,7 @@ export class ResilientStore {
       memStore.members.set(`${projectId}_${userId}`, pendingInvite);
       if (isDbActive()) try {
         await db.update(projectMembers)
-          .set({ userId, status: 'active' })
+          .set({ userId })
           .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.id, pendingInvite.id)));
       } catch (err) { handleDbErr(err); }
       return { success: true, project, role: requestedRole, isNewJoin: true };
