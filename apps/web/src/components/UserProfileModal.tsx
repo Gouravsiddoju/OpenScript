@@ -22,7 +22,7 @@ import {
   Bot
 } from 'lucide-react';
 import { McpAccessPanel } from './McpAccessPanel';
-import { CollaboratorRole, PlatformRole, UserAccountStatus } from '@openscript/screenplay-schema';
+import { CollaboratorRole, PlanTier, PlatformRole, UserAccountStatus } from '@openscript/screenplay-schema';
 
 export interface UserProfileData {
   id: string;
@@ -30,6 +30,7 @@ export interface UserProfileData {
   displayName: string;
   role: CollaboratorRole;
   platformRole?: PlatformRole;
+  planTier?: PlanTier;
   status?: UserAccountStatus;
   studio?: string;
   color?: string;

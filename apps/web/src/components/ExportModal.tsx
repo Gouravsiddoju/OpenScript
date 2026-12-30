@@ -30,6 +30,7 @@ export interface ExportModalProps {
   onOpenCloudModal?: () => void;
   writersRoom?: WritersRoomData;
   enableCloudStorage?: boolean;
+  freePdfWatermarkText?: string;
 }
 
 const formatBtnClass =
@@ -48,6 +49,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   selectedActId = null,
   sceneFolderMap,
   writersRoom,
+  freePdfWatermarkText,
 }) => {
   if (!isOpen) return null;
 
@@ -73,6 +75,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       metadata,
       showWatermark: metadata.showWatermark,
       watermarkText: metadata.watermarkText,
+      footerWatermarkText: freePdfWatermarkText,
       selectedActId: actOverride !== undefined ? actOverride : selectedActId,
       sceneFolderMap,
       writersRoom,
