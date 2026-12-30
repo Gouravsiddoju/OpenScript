@@ -62,6 +62,41 @@ const getSuggestionIcon = (type: string) => {
   }
 };
 
+/**
+ * Widow/orphan protection for pagination:
+ * - Headings/shots should not sit alone in the last 4 lines of a page.
+ * - Character cues should stay with their following parenthetical/dialogue block.
+ */
+export function shouldMoveBlockToNextPageForWidow(params: {
+  typeName: string;
+  blockLines: number;
+  accumulatedLines: number;
+  pageLineBudget: number;
+  followingBlocks?: Array<{ typeName: string; text: string }>;
+}): boolean {
+  const { typeName, blockLines, accumulatedLines, pageLineBudget, followingBlocks = [] } = params;
+  if (accumulatedLines <= 0) return false;
+  if (typeName === 'sceneHeading' || typeName === 'shot') {
+    return accumulatedLines > pageLineBudget - 4;
+  }
+  if (typeName === 'character') {
+    let followLines = 0;
+    const first = followingBlocks[0];
+    if (first && (first.typeName === 'parenthetical' || first.typeName === 'dialogue')) {
+      followLines += screenplayBlockLines({ type: first.typeName, text: first.text });
+      const second = followingBlocks[1];
+      if (first.typeName === 'parenthetical' && second?.typeName === 'dialogue') {
+        followLines += screenplayBlockLines({ type: second.typeName, text: second.text });
+      }
+    } else {
+      // Even before dialogue is typed, keep at least 2 lines of room below a character cue
+      followLines = 2;
+    }
+    return accumulatedLines + blockLines + followLines > pageLineBudget;
+  }
+  return false;
+}
+
 interface ScreenplayEditorProps {
   zoomHost?: HTMLDivElement | null;
   documentId?: string;
@@ -974,7 +1009,7 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
     let previousSceneActId: string | null = null;
     let hasChanges = false;
 
-    doc.forEach((node: any, offset: number) => {
+    doc.forEach((node: any, offset: number, index: number) => {
       const text = node.textContent || '';
       const typeName = node.type.name;
       const blockLines = screenplayBlockLines({ type: typeName, text });
@@ -1012,9 +1047,26 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
         previousSceneActId = actId;
       }
 
-      // Widow/orphan protection: Headings and shots shouldn't sit alone at bottom of page
-      const isHeadingOrShot = isSceneHeading || isShot;
-      const budget = isHeadingOrShot && accumulatedLines > PAGE_LINE_BUDGET - 4 ? 0 : PAGE_LINE_BUDGET;
+      // Widow/orphan protection: keep headings, shots, and character cues with their following lines
+      const followingBlocks: Array<{ typeName: string; text: string }> = [];
+      if (typeName === 'character') {
+        for (let look = 1; look <= 2 && index + look < doc.childCount; look++) {
+          const nextNode = doc.child(index + look);
+          followingBlocks.push({
+            typeName: nextNode.type.name,
+            text: nextNode.textContent || '',
+          });
+        }
+      }
+      const budget = shouldMoveBlockToNextPageForWidow({
+        typeName,
+        blockLines,
+        accumulatedLines,
+        pageLineBudget: PAGE_LINE_BUDGET,
+        followingBlocks,
+      })
+        ? 0
+        : PAGE_LINE_BUDGET;
 
       if ((isActBreak || accumulatedLines + blockLines > budget) && accumulatedLines > 0) {
         pageNum++;
