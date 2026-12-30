@@ -258,39 +258,49 @@ export const TermsAcceptanceGate: React.FC<TermsAcceptanceGateProps> = ({
     <div className="min-h-screen bg-light-surface-container dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex items-center justify-center p-4">
       <form
         onSubmit={handleContinue}
-        className="w-full max-w-lg rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container p-6 sm:p-8 shadow-xl space-y-5"
+        className="w-full max-w-lg rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container p-6 sm:p-8 shadow-2xl space-y-6"
       >
-        <div className="flex items-center gap-3">
-          <OpenScriptLogo />
-          <div>
-            <h1 className="font-display text-xl font-semibold">Review &amp; Accept Terms</h1>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {userDisplayName ? `Signed in as ${userDisplayName}` : 'Action required before entering OpenScript Studio'}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <OpenScriptLogo />
+            <span className="inline-flex items-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high px-2.5 py-0.5 text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Required Update
+            </span>
+          </div>
+
+          <div className="space-y-1">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              Review &amp; Accept Terms
+            </h1>
+            <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {userDisplayName
+                ? `Signed in as ${userDisplayName}`
+                : 'Action required before entering OpenScript Studio'}
             </p>
           </div>
         </div>
 
-        <div className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high p-4 text-xs leading-relaxed space-y-2 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <p>
+        <div className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high p-4 text-[13px] leading-relaxed space-y-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="text-light-on-surface dark:text-dark-on-surface font-medium">
             To continue using OpenScript Studio, please review and accept our updated Terms of Service and Privacy
             Policy:
           </p>
-          <ul className="list-disc pl-4 space-y-1">
+          <ul className="list-disc pl-5 space-y-1.5">
             <li>
-              <strong>You keep 100% copyright &amp; IP</strong> of every screenplay you write—we never train AI models
-              on your scripts.
+              <strong className="text-light-on-surface dark:text-dark-on-surface">You keep 100% copyright &amp; IP</strong>{' '}
+              of every screenplay you write—we never train AI models on your scripts.
             </li>
             <li>OpenScript Studio is proprietary software operated by SSN Pictures.</li>
           </ul>
         </div>
 
         {error && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-300">
             {error}
           </div>
         )}
 
-        <label className="flex items-start gap-2.5 text-sm cursor-pointer select-none">
+        <label className="flex items-start gap-3 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-low/50 dark:bg-dark-surface-container-high/40 p-3.5 text-sm leading-snug cursor-pointer select-none hover:border-light-outline dark:hover:border-dark-outline transition-colors">
           <input
             type="checkbox"
             checked={checked}
@@ -324,11 +334,11 @@ export const TermsAcceptanceGate: React.FC<TermsAcceptanceGateProps> = ({
           </span>
         </label>
 
-        <div className="flex items-center justify-between gap-3 pt-2">
+        <div className="flex items-center justify-between gap-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 pt-4">
           <button
             type="button"
             onClick={onLogout}
-            className="px-3 py-2 text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+            className="px-3.5 py-2 rounded-lg text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors"
           >
             Log out
           </button>
