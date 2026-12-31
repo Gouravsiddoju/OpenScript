@@ -580,16 +580,14 @@ function buildAiOpenApiSpec(baseUrl: string) {
 
 export const mcpRoutes: FastifyPluginAsync = async (server) => {
   // Strict MCP Streamable HTTP: GET returns 405 when no unsolicited SSE stream is offered
-  server.get('/mcp', async (_request, reply) => {
+  const handleGet = async (_request: any, reply: any) => {
     reply.header('Allow', 'POST, DELETE');
-    return reply.status(405).send({ error: 'Method Not Allowed: use POST /mcp for JSON-RPC requests' });
-  });
+    return reply.status(405).send({ error: 'Method Not Allowed: use POST /api/v1/mcp for JSON-RPC requests' });
+  };
 
-  server.delete('/mcp', async () => {
-    return { ok: true };
-  });
+  const handleDelete = async () => ({ ok: true });
 
-  server.post('/mcp', async (request, reply) => {
+  const handlePost = async (request: any, reply: any) => {
     const auth = await authenticatePatRequest(request.headers.authorization);
     if (!auth.ok) {
       return reply.status(auth.status).send({
@@ -666,7 +664,13 @@ export const mcpRoutes: FastifyPluginAsync = async (server) => {
         },
       };
     }
-  });
+  };
+
+  for (const mcpPath of ['/mcp', '/api/v1/mcp']) {
+    server.get(mcpPath, handleGet);
+    server.delete(mcpPath, handleDelete);
+    server.post(mcpPath, handlePost);
+  }
 
   // Public OpenAPI 3.1 schema for ChatGPT Custom GPT Actions
   server.get('/api/v1/ai/openapi.json', async (request) => {

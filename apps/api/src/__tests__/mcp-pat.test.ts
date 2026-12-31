@@ -159,6 +159,17 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
     expect(initRes.statusCode).toBe(200);
     expect(JSON.parse(initRes.body).result.serverInfo.name).toBe('openscript-mcp');
 
+    // Also verify /api/v1/mcp (used via Cloudflare Pages /api/* proxy) serves tools/list
+    const proxyToolsRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: { authorization: `Bearer ${pat}` },
+      payload: { jsonrpc: '2.0', id: 101, method: 'tools/list' },
+    });
+    expect(proxyToolsRes.statusCode).toBe(200);
+    const toolNames = JSON.parse(proxyToolsRes.body).result.tools.map((t: { name: string }) => t.name);
+    expect(toolNames).toContain('list_scripts');
+
     // Smart write on empty script -> writes directly onto paper
     const emptyWriteRes = await server.inject({
       method: 'POST',
