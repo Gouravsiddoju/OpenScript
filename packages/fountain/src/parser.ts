@@ -7,6 +7,79 @@ import {
   isGenuineParenthetical,
 } from '@openscript/screenplay-schema';
 
+function isStrictDialogueBreakerHeading(line: string): boolean {
+  if (/^\.[A-Z0-9]/.test(line)) return true;
+  if (/^(?:INT\.|EXT\.|INT\/EXT\.|I\/E\.|EST\.)/i.test(line)) return true;
+  if (/^(?:INT|EXT|INT\/EXT|I\/E)\s+[A-Z0-9]/.test(line)) return true;
+  return false;
+}
+
+export interface FountainTitleMetadata {
+  title?: string;
+  credit?: string;
+  authors?: string[];
+  draftLabel?: string;
+  contact?: string;
+  basedOn?: string;
+  copyright?: string;
+}
+
+const TITLE_PAGE_KEY_REGEX =
+  /^(Title|Credit|Authors?|Source|Draft\s+date|Contact|Copyright|Notes)\s*:\s*(.*)$/i;
+
+export function parseFountainWithMetadata(fountainText: string): {
+  metadata: FountainTitleMetadata;
+  blocks: ScreenplayBlock[];
+} {
+  const lines = fountainText.split(/\r?\n/);
+  const metadata: FountainTitleMetadata = {};
+  let bodyStartIdx = 0;
+
+  // Fountain title page is a contiguous block of Key: Value pairs at the very start of the file
+  let idx = 0;
+  while (idx < lines.length && !lines[idx].trim()) idx++;
+  if (idx < lines.length && TITLE_PAGE_KEY_REGEX.test(lines[idx].trim())) {
+    let lastKey = '';
+    while (idx < lines.length) {
+      const trimmed = lines[idx].trim();
+      if (!trimmed) {
+        idx++;
+        bodyStartIdx = idx;
+        break;
+      }
+      const match = trimmed.match(TITLE_PAGE_KEY_REGEX);
+      if (match) {
+        const key = match[1].toLowerCase().replace(/\s+/g, ' ');
+        const val = match[2].trim();
+        lastKey = key;
+        if (key === 'title' && val) metadata.title = val;
+        else if (key === 'credit' && val) metadata.credit = val;
+        else if ((key === 'author' || key === 'authors') && val) {
+          metadata.authors = val.split(',').map((s) => s.trim()).filter(Boolean);
+        } else if (key === 'draft date' && val) metadata.draftLabel = val;
+        else if (key === 'contact' && val) metadata.contact = val;
+        else if (key === 'source' && val) metadata.basedOn = val;
+        else if (key === 'copyright' && val) metadata.copyright = val;
+      } else if (/^\s+/.test(lines[idx]) && lastKey) {
+        // Indented continuation line in Fountain title page
+        if (lastKey === 'author' || lastKey === 'authors') {
+          metadata.authors = [...(metadata.authors || []), trimmed];
+        } else if (lastKey === 'title' && metadata.title) {
+          metadata.title = `${metadata.title} ${trimmed}`;
+        }
+      } else {
+        // Not a valid title page block; treat from top as body
+        return { metadata: {}, blocks: parseFountain(fountainText) };
+      }
+      idx++;
+      bodyStartIdx = idx;
+    }
+  }
+
+  const bodyText = lines.slice(bodyStartIdx).join('\n');
+  return { metadata, blocks: parseFountain(bodyText) };
+}
+
 export function parseFountain(fountainText: string): ScreenplayBlock[] {
   const blocks: ScreenplayBlock[] = [];
   const lines = fountainText.split(/\r?\n/);
@@ -82,8 +155,12 @@ export function parseFountain(fountainText: string): ScreenplayBlock[] {
           break;
         }
 
-        // Check if next line is a new scene heading or transition or shot
-        if (isSceneHeadingCandidate(nextLine) || /( TO:$|^>[^<]*$)/i.test(nextLine) || isShotCandidate(nextLine)) {
+        // Check if next line is an unambiguous slugline, transition, or all-caps shot cue
+        if (
+          isStrictDialogueBreakerHeading(nextLine) ||
+          /( TO:$|^>[^<]*$)/i.test(nextLine) ||
+          (isShotCandidate(nextLine) && !/[a-z]/.test(nextLine))
+        ) {
           break;
         }
 

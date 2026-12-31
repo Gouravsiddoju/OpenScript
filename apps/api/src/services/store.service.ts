@@ -1039,6 +1039,7 @@ export class ResilientStore {
           contentJson: resolvedContentJson,
           revisionNumber: targetRevision,
           title: resolvedTitle,
+          yjsState: null, // Force clean Yjs re-seed from canonical contentJson on next room load
           updatedAt: now,
         };
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000' && existing.projectId !== projectId) {
@@ -1117,6 +1118,7 @@ export class ResilientStore {
     existing.contentJson = memSanitized.contentJson;
     existing.title = memSanitized.title;
     existing.revisionNumber = targetRevision;
+    existing.yjsState = null;
     if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
       existing.projectId = projectId;
     }

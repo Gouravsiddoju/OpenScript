@@ -7,6 +7,7 @@ import { createTestUser } from './utils/test-credentials';
 describe('OpenScript MCP Server & PAT Security E2E', () => {
   let server: FastifyInstance;
   let userToken = '';
+  let userId = '';
   let proj1Id = '';
   let proj2Id = '';
   let emptyDocId = '';
@@ -23,7 +24,9 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
       url: '/api/v1/auth/register',
       payload: { ...creds, acceptedTerms: true },
     });
-    userToken = JSON.parse(regRes.body).token;
+    const regBody = JSON.parse(regRes.body);
+    userToken = regBody.token;
+    userId = regBody.user.id;
 
     // 1. Create an empty project/document
     const p1Res = await server.inject({
@@ -341,5 +344,114 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
     });
     expect(writeRestRes.statusCode).toBe(200);
     expect(JSON.parse(writeRestRes.body).mode).toBe('take');
+  });
+
+  it('supports create_script, get_full_script (with preamble), delete_scene, update_script_metadata, and protocol negotiation', async () => {
+    await ResilientStore.setSystemSetting('enable_mcp_pat', true, null);
+
+    // Register a fresh user so the Free-plan 3-project limit is not hit by earlier tests
+    const writer2Creds = createTestUser('mcp_pat_writer2');
+    const reg2Res = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { ...writer2Creds, acceptedTerms: true },
+    });
+    const reg2Body = JSON.parse(reg2Res.body);
+    const writer2Token = reg2Body.token;
+    const writer2Id = reg2Body.user.id;
+
+    // Create an orphaned project with no document to verify list_scripts filters it out
+    await ResilientStore.createProject('Orphaned Draft', '', writer2Id);
+
+    const tokenRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/tokens',
+      headers: { authorization: `Bearer ${writer2Token}` },
+      payload: {
+        name: 'Full Writer PAT',
+        scopes: ['scripts:read', 'scripts:write', 'takes:write', 'notes:write'],
+        allowedProjectIds: [],
+      },
+    });
+    expect(tokenRes.statusCode).toBe(201);
+    const { token: writerPat } = JSON.parse(tokenRes.body);
+
+    const initNegotiated = await server.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: { authorization: `Bearer ${writerPat}` },
+      payload: { jsonrpc: '2.0', id: 10, method: 'initialize', params: { protocolVersion: '2025-03-26' } },
+    });
+    expect(initNegotiated.statusCode).toBe(200);
+    expect(JSON.parse(initNegotiated.body).result.protocolVersion).toBe('2025-03-26');
+
+    const callTool = async (name: string, args: Record<string, any>) => {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/api/v1/mcp',
+        headers: { authorization: `Bearer ${writerPat}` },
+        payload: { jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name, arguments: args } },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.error).toBeUndefined();
+      return JSON.parse(body.result.content[0].text);
+    };
+
+    const listBefore = await callTool('list_scripts', {});
+    expect(listBefore.scripts).toEqual([]);
+
+    const created = await callTool('create_script', {
+      title: 'MCP Created Script',
+      fountainText: [
+        'Title: Monsoon Nights',
+        'Credit: written by',
+        'Author: Gourav Siddoju',
+        '',
+        '> FADE IN:',
+        '',
+        'INT. CAFE - DAY',
+        '',
+        'ABHI',
+        'Super. Nenu kuda ostha ee saari.',
+        '',
+        'EXT. STREET - NIGHT',
+        '',
+        'Rain pours down.',
+      ].join('\n'),
+    });
+    expect(created.title).toBe('Monsoon Nights');
+    expect(created.sceneCount).toBe(2);
+    expect(created.warnings).toEqual([]);
+
+    const listAfter = await callTool('list_scripts', {});
+    expect(listAfter.scripts.some((s: any) => s.title === 'Orphaned Draft')).toBe(false);
+    expect(listAfter.scripts[0]).toHaveProperty('sceneCount', 2);
+    expect(listAfter.scripts[0]).toHaveProperty('isEmpty', false);
+    expect(listAfter.scripts[0]).toHaveProperty('scopes');
+
+    const full = await callTool('get_full_script', { documentId: created.documentId });
+    expect(full.hasPreamble).toBe(true);
+    expect(full.fountainText).toContain('> FADE IN:');
+    expect(full.fountainText).toContain('Super. Nenu kuda ostha ee saari.');
+    expect(full.scenes).toHaveLength(2);
+
+    const updatedMeta = await callTool('update_script_metadata', {
+      documentId: created.documentId,
+      expectedRevisionNumber: full.revisionNumber,
+      draftLabel: 'Blue Revision',
+    });
+    expect(updatedMeta.metadata.draftLabel).toBe('Blue Revision');
+
+    const merged = await callTool('delete_scene', {
+      documentId: created.documentId,
+      sceneId: full.scenes[1].sceneId,
+      mergeIntoPrevious: true,
+      expectedRevisionNumber: updatedMeta.newRevisionNumber,
+    });
+    expect(merged.sceneCount).toBe(1);
+
+    const afterMerge = await callTool('get_full_script', { documentId: created.documentId });
+    expect(afterMerge.fountainText).toContain('Rain pours down.');
   });
 });
