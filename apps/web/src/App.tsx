@@ -3408,7 +3408,7 @@ export default function App() {
     });
   };
 
-  const handleEditorUpdate = (html: string) => {
+  const handleEditorUpdate = (html: string, _json?: unknown, isUserEdit = true) => {
     // Convert HTML to simple Fountain text representation
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
@@ -3439,9 +3439,11 @@ export default function App() {
       return;
     }
 
-    lastUserEditTimeRef.current = Date.now();
-    isDirtyRef.current = true;
-    setIsSaved(false);
+    if (isUserEdit) {
+      lastUserEditTimeRef.current = Date.now();
+      isDirtyRef.current = true;
+      setIsSaved(false);
+    }
     setScriptHtml(html);
     setFountainText(clean);
   };

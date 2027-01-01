@@ -45,12 +45,12 @@ export const ScreenplayKeymap = Extension.create({
           return editor.chain().insertContentAt(selection.$from.end(), { type: 'dialogue' }).focus().run();
         }
 
-        // 5. Dialogue + Enter -> Create Action (or convert empty dialogue to Action)
+        // 5. Dialogue + Enter -> Stay in Dialogue (double-Enter on empty dialogue exits to Action)
         if (blockType === 'dialogue') {
           if (text === '') {
             return editor.chain().setNode('action').run();
           }
-          return editor.chain().insertContentAt(selection.$from.end(), { type: 'action' }).focus().run();
+          return editor.chain().insertContentAt(selection.$from.end(), { type: 'dialogue' }).focus().run();
         }
 
         // 6. Transition + Enter -> Create Scene Heading
