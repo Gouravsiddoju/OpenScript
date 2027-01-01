@@ -40,4 +40,15 @@ describe('ScreenplayEditor character widow protection', () => {
       })
     ).toBe(false);
   });
+
+  it('moves a scene heading to the next page when fewer than 3 lines remain below it', () => {
+    expect(
+      shouldMoveBlockToNextPageForWidow({
+        typeName: 'sceneHeading',
+        blockLines: 3,
+        accumulatedLines: 49,
+        pageLineBudget: 54,
+      })
+    ).toBe(true);
+  });
 });

@@ -77,7 +77,7 @@ export function shouldMoveBlockToNextPageForWidow(params: {
   const { typeName, blockLines, accumulatedLines, pageLineBudget, followingBlocks = [] } = params;
   if (accumulatedLines <= 0) return false;
   if (typeName === 'sceneHeading' || typeName === 'shot') {
-    return accumulatedLines > pageLineBudget - 4;
+    return accumulatedLines + blockLines + 3 > pageLineBudget;
   }
   if (typeName === 'character') {
     let followLines = 0;
