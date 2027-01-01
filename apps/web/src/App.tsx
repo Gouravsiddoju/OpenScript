@@ -3391,12 +3391,21 @@ export default function App() {
 
   const handleRemoveCollaborator = async (userId: string) => {
     try {
-      await fetch(`/api/v1/projects/${documentId}/collaborators/${userId}`, {
+      const res = await fetch(`/api/v1/projects/${documentId}/collaborators/${userId}`, {
         method: 'DELETE',
         headers: authHeaders(),
       });
-    } catch {}
-    setCollaborators((prev) => prev.filter((c) => c.userId !== userId));
+      if (!res.ok && res.status !== 404) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    setCollaborators((prev) => {
+      const updated = prev.filter((c) => c.userId !== userId);
+      try { localStorage.setItem('openscript_collaborators_' + documentId, JSON.stringify(updated)); } catch {}
+      return updated;
+    });
   };
 
   const handleEditorUpdate = (html: string) => {
