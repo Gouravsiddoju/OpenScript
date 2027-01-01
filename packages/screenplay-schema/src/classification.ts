@@ -84,20 +84,20 @@ export function isSceneHeadingCandidate(text: string): boolean {
   if (/^(?:INT|EXT|INT\/EXT|I\/E)\s+[A-Z0-9]/i.test(trimmed)) return true;
   if (/^\.[A-Z0-9]/.test(trimmed)) return true;
 
-  // 2. Super titles & title cards
-  if (/^(?:SUPER\s*TITLE|SUPER|TITLE\s*CARD|TITLE|INTERTITLE)[\s:.-]/i.test(trimmed)) return true;
+  // 2. Super titles & title cards (strict uppercase; bare "SUPER:" / "Super." stays shot/dialogue)
+  if (/^(?:SUPER\s*TITLE|TITLE\s*CARD|INTERTITLE)[\s:.-]/.test(trimmed)) return true;
 
   // 3. Numbered sequence headings: "3. THE CASE", "4. THE DEATH", "SCENE 1: ..."
-  if (/^\d+[\.\)]\s+[A-Z0-9\s_\-'"/]{2,}$/i.test(trimmed)) return true;
+  if (/^\d+[\.\)]\s+[A-Z0-9\s_\-'"/]{2,}$/.test(trimmed)) return true;
   if (/^SCENE\s+\d+[\s:.-]/i.test(trimmed)) return true;
 
   // 4. Locations ending with time-of-day without INT/EXT: "POLICE STATION - DAY"
-  if (/^[A-Z0-9\s_\-'"/]{3,}\s+-\s+(?:DAY|NIGHT|DAWN|DUSK|MORNING|EVENING|AFTERNOON|CONTINUOUS|LATER|SAME\s+TIME)\b/i.test(trimmed)) {
+  if (/^[A-Z0-9\s_\-'"/]{3,}\s+-\s+(?:DAY|NIGHT|DAWN|DUSK|MORNING|EVENING|AFTERNOON|CONTINUOUS|LATER|SAME\s+TIME)\b/.test(trimmed)) {
     return true;
   }
 
-  // 5. Sequence markers: FLASHBACK, MONTAGE, SERIES OF SHOTS
-  if (/^(?:FLASHBACK|MONTAGE|SERIES\s+OF\s+SHOTS|DREAM\s+SEQUENCE|INSERT)[\s:.-]/i.test(trimmed)) {
+  // 5. Sequence markers (strict uppercase; INSERT is a shot cue, not a scene split)
+  if (/^(?:FLASHBACK|MONTAGE|SERIES\s+OF\s+SHOTS|DREAM\s+SEQUENCE)(?:$|[\s:.-])/.test(trimmed)) {
     return true;
   }
 

@@ -426,6 +426,7 @@ export interface PdfExportOptions {
   metadata: Partial<TitlePageMetadata>;
   watermarkText?: string;
   showWatermark?: boolean;
+  footerWatermarkText?: string;
   selectedActId?: string | null;
   sceneFolderMap?: Record<number, string>;
   writersRoom?: WritersRoomData;
@@ -444,6 +445,7 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
     metadata,
     watermarkText,
     showWatermark,
+    footerWatermarkText,
     selectedActId,
     sceneFolderMap,
     writersRoom,
@@ -491,6 +493,16 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
       doc.text(wmText, PAGE_WIDTH / 2, PAGE_HEIGHT / 2, {
         align: 'center',
         angle: 45,
+      });
+      doc.restoreGraphicsState();
+    }
+    if (footerWatermarkText) {
+      doc.saveGraphicsState();
+      doc.setFont('CourierPrime', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(150, 150, 155);
+      doc.text(footerWatermarkText, PAGE_WIDTH / 2, PAGE_HEIGHT - 28, {
+        align: 'center',
       });
       doc.restoreGraphicsState();
     }

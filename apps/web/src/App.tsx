@@ -772,6 +772,8 @@ export default function App() {
     enable_writers_room: DEFAULT_SYSTEM_SETTINGS.enable_writers_room,
     enable_realtime_collab: DEFAULT_SYSTEM_SETTINGS.enable_realtime_collab,
     enable_mcp_pat: DEFAULT_SYSTEM_SETTINGS.enable_mcp_pat,
+    watermark_free_pdf: DEFAULT_SYSTEM_SETTINGS.watermark_free_pdf,
+    enable_tier_gates: DEFAULT_SYSTEM_SETTINGS.enable_tier_gates,
   });
   const [clientVersionStatus, setClientVersionStatus] = useState<ClientVersionStatus>('current');
   const [serverAppVersion, setServerAppVersion] = useState<string | null>(null);
@@ -3389,15 +3391,24 @@ export default function App() {
 
   const handleRemoveCollaborator = async (userId: string) => {
     try {
-      await fetch(`/api/v1/projects/${documentId}/collaborators/${userId}`, {
+      const res = await fetch(`/api/v1/projects/${documentId}/collaborators/${userId}`, {
         method: 'DELETE',
         headers: authHeaders(),
       });
-    } catch {}
-    setCollaborators((prev) => prev.filter((c) => c.userId !== userId));
+      if (!res.ok && res.status !== 404) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    setCollaborators((prev) => {
+      const updated = prev.filter((c) => c.userId !== userId);
+      try { localStorage.setItem('openscript_collaborators_' + documentId, JSON.stringify(updated)); } catch {}
+      return updated;
+    });
   };
 
-  const handleEditorUpdate = (html: string) => {
+  const handleEditorUpdate = (html: string, _json?: unknown, isUserEdit = true) => {
     // Convert HTML to simple Fountain text representation
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
@@ -3428,9 +3439,11 @@ export default function App() {
       return;
     }
 
-    lastUserEditTimeRef.current = Date.now();
-    isDirtyRef.current = true;
-    setIsSaved(false);
+    if (isUserEdit) {
+      lastUserEditTimeRef.current = Date.now();
+      isDirtyRef.current = true;
+      setIsSaved(false);
+    }
     setScriptHtml(html);
     setFountainText(clean);
   };
@@ -5117,6 +5130,14 @@ export default function App() {
         folders={sceneFolders}
         writersRoom={writersRoom}
         enableCloudStorage={systemFlags.enable_cloud_storage_modal}
+        freePdfWatermarkText={
+          systemFlags.enable_tier_gates &&
+          systemFlags.watermark_free_pdf &&
+          !isPlatformAdminRole(currentUser?.platformRole) &&
+          (!currentUser?.planTier || currentUser.planTier === 'free')
+            ? 'Written in OpenScript'
+            : undefined
+        }
       />
 
             {/* Interactive On-Screen Spotlight Tour */}

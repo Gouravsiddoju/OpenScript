@@ -87,7 +87,7 @@ interface StudioHeaderProps {
 const MODE_NAV_ITEMS: Array<{ id: WorkspaceMode; label: string; icon: string }> = [
   { id: 'screenplay', label: 'Script', icon: 'description' },
   { id: 'beats', label: 'Beat Board', icon: 'view_kanban' },
-  { id: 'writers-room', label: "Writers' Room", icon: 'forum' },
+  { id: 'writers-room', label: "Writers' Room", icon: 'menu_book' },
   { id: 'reports', label: 'Production Reports', icon: 'analytics' },
   { id: 'fountain', label: 'Fountain Source', icon: 'code' },
 ];

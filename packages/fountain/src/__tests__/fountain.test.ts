@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseFountain } from '../parser';
+import { parseFountain, parseFountainWithMetadata } from '../parser';
 import { serializeFountain } from '../serializer';
 import { fountainToHtml } from '../html';
 import { CanonicalScreenplayDocument } from '@openscript/screenplay-schema';
@@ -189,5 +189,60 @@ describe('Fountain Parser & Serializer', () => {
     expect(html).toContain('<div class="script-character">GUARD</div>');
     expect(html).toContain('<div class="script-dialogue">Who&#039;s there?</div>');
     expect(html).toContain('<div class="script-transition">FADE OUT.</div>');
+  });
+
+  it('does not split dialogue starting with Super. or Insert into a scene heading', () => {
+    const text = `INT. CAFE - DAY\n\nABHI\nSuper. Nenu kuda ostha ee saari.\n\nMEERA\nInsert your card here.`;
+    const blocks = parseFountain(text);
+    expect(blocks.filter((b) => b.type === 'sceneHeading')).toHaveLength(1);
+    expect(blocks.map((b) => [b.type, b.text])).toEqual([
+      ['sceneHeading', 'INT. CAFE - DAY'],
+      ['character', 'ABHI'],
+      ['dialogue', 'Super. Nenu kuda ostha ee saari.'],
+      ['character', 'MEERA'],
+      ['dialogue', 'Insert your card here.'],
+    ]);
+  });
+
+  it('keeps SUPER: and INSERT lines inside the current scene instead of creating fake scene headings', () => {
+    const text = `INT. APARTMENT - NIGHT\n\nSUPER: THE BIRDS\n\nINSERT - PHONE SCREEN: 3 missed calls.\n\nKarthik stares at the screen.`;
+    const blocks = parseFountain(text);
+    expect(blocks.filter((b) => b.type === 'sceneHeading')).toHaveLength(1);
+    expect(blocks.some((b) => b.text.includes('SUPER: THE BIRDS'))).toBe(true);
+    expect(blocks.some((b) => b.type === 'shot' && b.text.includes('INSERT - PHONE SCREEN'))).toBe(true);
+  });
+
+  it('serializes Fountain blocks with single blank lines (no triple newlines)', () => {
+    const blocks = parseFountain(`INT. STUDIO - DAY\n\nA writer types.\n\nABHI\n(quietly)\nHello.\n\n> CUT TO:`);
+    const serialized = serializeFountain({
+      schemaVersion: 2,
+      id: '00000000-0000-0000-0000-000000000000',
+      projectId: '00000000-0000-0000-0000-000000000000',
+      revisionNumber: 1,
+      metadata: {
+        title: 'Test',
+        credit: 'written by',
+        authors: [],
+        draftLabel: 'First Draft',
+        draftColor: 'white',
+        isLocked: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      content: blocks,
+    });
+    expect(serialized).not.toContain('\n\n\n');
+    expect(serialized).toBe(`INT. STUDIO - DAY\n\nA writer types.\n\nABHI\n(quietly)\nHello.\n\n> CUT TO:`);
+  });
+
+  it('extracts Fountain title-page frontmatter without putting it in script blocks', () => {
+    const text = `Title: City of Stars\nCredit: written by\nAuthor: Gourav Siddoju\n\n> FADE IN:\n\nINT. STUDIO - DAY\n\nAction.`;
+    const { metadata, blocks } = parseFountainWithMetadata(text);
+    expect(metadata.title).toBe('City of Stars');
+    expect(metadata.credit).toBe('written by');
+    expect(metadata.authors).toEqual(['Gourav Siddoju']);
+    expect(blocks[0].type).toBe('transition');
+    expect(blocks[0].text).toBe('FADE IN:');
+    expect(blocks[1].type).toBe('sceneHeading');
   });
 });

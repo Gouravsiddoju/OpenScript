@@ -416,4 +416,45 @@ describe('Collaboration Invite & Accept Full Flow E2E Tests', () => {
     const join2 = await server.inject({ method: 'POST', url: `/api/v1/projects/${projectId}/join`, headers: { authorization: `Bearer ${reviewerToken}` }, payload: { role: 'co-writer' } });
     expect(JSON.parse(join2.body).role).toBe('commenter');
   }, 30000);
+
+  it('10. Owner can remove a collaborator via DELETE and removal persists across subsequent GET', async () => {
+    const rosterBefore = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(rosterBefore.statusCode).toBe(200);
+    const membersBefore = JSON.parse(rosterBefore.body).collaborators;
+    const ownerMember = membersBefore.find((c: any) => c.role === 'owner');
+    const removableMember = membersBefore.find((c: any) => c.role !== 'owner');
+    expect(ownerMember).toBeDefined();
+    expect(removableMember).toBeDefined();
+
+    // Cannot remove the owner
+    const removeOwnerRes = await server.inject({
+      method: 'DELETE',
+      url: `/api/v1/projects/${projectId}/collaborators/${ownerMember.userId}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(removeOwnerRes.statusCode).toBe(400);
+
+    // Remove the collaborator
+    const removeRes = await server.inject({
+      method: 'DELETE',
+      url: `/api/v1/projects/${projectId}/collaborators/${removableMember.userId}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(removeRes.statusCode).toBe(200);
+    expect(JSON.parse(removeRes.body).success).toBe(true);
+
+    // Verify removal persists
+    const rosterAfter = await server.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}/collaborators`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(rosterAfter.statusCode).toBe(200);
+    const membersAfter = JSON.parse(rosterAfter.body).collaborators;
+    expect(membersAfter.some((c: any) => c.userId === removableMember.userId)).toBe(false);
+  });
 });

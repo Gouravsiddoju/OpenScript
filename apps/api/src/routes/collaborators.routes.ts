@@ -174,6 +174,24 @@ export const collaboratorRoutes: FastifyPluginAsync = async (server) => {
     return { success: true, collaborator: updated };
   });
 
+  // Remove collaborator (Protected: owner only)
+  server.delete<{ Params: { id: string; userId: string } }>('/api/v1/projects/:id/collaborators/:userId', {
+    preHandler: [requireProjectAccess(['owner'])],
+  }, async (request, reply) => {
+    const { id, userId } = request.params;
+    const project = await ResilientStore.getProject(id);
+    if (project && project.ownerId === userId) {
+      return reply.status(400).send({ error: 'Cannot remove the project owner' });
+    }
+
+    const removed = await ResilientStore.removeCollaborator(id, userId);
+    if (!removed) {
+      return reply.status(404).send({ error: 'Collaborator not found' });
+    }
+
+    return { success: true, removedUserId: userId };
+  });
+
   // Enable feedback sharing (Owner only)
   server.post<{ Params: { id: string } }>('/api/v1/projects/:id/feedback-sharing/enable', {
     preHandler: [requireProjectAccess(['owner'])],

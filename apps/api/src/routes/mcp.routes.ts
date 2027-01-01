@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { FastifyPluginAsync } from 'fastify';
-import { parseFountain, serializeFountain } from '@openscript/fountain';
+import { parseFountain, parseFountainWithMetadata, serializeFountain } from '@openscript/fountain';
 import {
   CanonicalScreenplayDocumentSchema,
   CURRENT_TERMS_VERSION,
@@ -12,6 +12,8 @@ import { PatRecord, PatScope, PatService } from '../services/pat.service';
 import { ResilientStore } from '../services/store.service';
 import { SceneRevisionService } from '../services/sceneRevision.service';
 import { SceneLeaseService } from '../services/sceneLease.service';
+import { TierGateService } from '../services/tierGate.service';
+import { syncCanonicalBlocksInActiveCollabRoom } from '../collab/server';
 
 interface SceneSlice {
   sceneId: string;
@@ -22,7 +24,11 @@ interface SceneSlice {
   blocks: ScreenplayBlock[];
 }
 
-function sliceScenes(blocks: ScreenplayBlock[]): SceneSlice[] {
+function splitPreambleAndScenes(blocks: ScreenplayBlock[]): {
+  preamble: ScreenplayBlock[];
+  scenes: SceneSlice[];
+} {
+  const preamble: ScreenplayBlock[] = [];
   const scenes: SceneSlice[] = [];
   let current: SceneSlice | null = null;
 
@@ -43,6 +49,8 @@ function sliceScenes(blocks: ScreenplayBlock[]): SceneSlice[] {
       };
     } else if (current) {
       current.blocks.push(blk);
+    } else {
+      preamble.push(blk);
     }
   });
 
@@ -50,7 +58,49 @@ function sliceScenes(blocks: ScreenplayBlock[]): SceneSlice[] {
     (current as SceneSlice).endIdx = blocks.length;
     scenes.push(current);
   }
-  return scenes;
+  return { preamble, scenes };
+}
+
+function sliceScenes(blocks: ScreenplayBlock[]): SceneSlice[] {
+  return splitPreambleAndScenes(blocks).scenes;
+}
+
+function countWords(blocks: ScreenplayBlock[]): number {
+  return blocks
+    .map((b) => b.text || '')
+    .join(' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
+function collectParserWarnings(blocks: ScreenplayBlock[]): string[] {
+  const warnings: string[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].type === 'character') {
+      const next = blocks[i + 1];
+      if (!next || (next.type !== 'dialogue' && next.type !== 'parenthetical')) {
+        warnings.push(`Dangling character cue without dialogue: "${blocks[i].text}"`);
+      }
+    }
+  }
+  return warnings;
+}
+
+function buildCompactOutline(scenes: SceneSlice[]) {
+  return scenes.map((s) => {
+    const headingWordCount = countWords(s.blocks.slice(0, 1));
+    const bodyWordCount = countWords(s.blocks.slice(1));
+    return {
+      sceneId: s.sceneId,
+      index: s.index,
+      heading: s.heading,
+      isEmpty: isSceneEmpty(s),
+      wordCount: bodyWordCount,
+      bodyWordCount,
+      headingWordCount,
+    };
+  });
 }
 
 function isScriptContentEmpty(blocks: ScreenplayBlock[]): boolean {
@@ -94,12 +144,48 @@ function requireScope(pat: PatRecord, scope: PatScope) {
 const MCP_TOOLS = [
   {
     name: 'list_scripts',
-    description: 'List screenplay projects the user granted this token access to.',
+    description:
+      'List screenplay projects the user granted this token access to, including documentId, isEmpty, sceneCount, revisionNumber, and token scopes.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'create_script',
+    description:
+      'Create a new screenplay project and canonical document (requires scripts:write and an all-projects PAT). Optionally accepts initial fountainText (including Fountain title-page frontmatter) and metadata.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        description: { type: 'string' },
+        fountainText: { type: 'string' },
+        metadata: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            credit: { type: 'string' },
+            authors: { type: 'array', items: { type: 'string' } },
+            draftLabel: { type: 'string' },
+            contact: { type: 'string' },
+            basedOn: { type: 'string' },
+          },
+        },
+      },
+      required: ['title'],
+    },
+  },
+  {
     name: 'get_script_outline',
-    description: 'Get title, revisionNumber, and scene outline (sceneId, heading, wordCount) for a script.',
+    description:
+      'Get title, metadata, revisionNumber, preamble info, and scene outline (sceneId, heading, isEmpty, bodyWordCount, headingWordCount) for a script.',
+    inputSchema: {
+      type: 'object',
+      properties: { documentId: { type: 'string' } },
+      required: ['documentId'],
+    },
+  },
+  {
+    name: 'get_full_script',
+    description: 'Read the entire screenplay in a single call (metadata, preamble, scene outline, and full Fountain text).',
     inputSchema: {
       type: 'object',
       properties: { documentId: { type: 'string' } },
@@ -108,7 +194,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'get_scene',
-    description: 'Read a specific scene in Fountain format along with its revisionNumber and open notes.',
+    description: 'Read a specific scene in Fountain format along with its revisionNumber and preamble (if Scene 1).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -161,7 +247,7 @@ const MCP_TOOLS = [
   {
     name: 'write_scene',
     description:
-      'Smart write: writes directly onto the paper when the script/scene is empty; when user-written content exists, creates a reviewable Scene Take by default unless directOverwrite=true with scripts:write scope and expectedRevisionNumber.',
+      'Smart write / full-script import: writes directly onto the paper when the script/scene is empty (supports full multi-scene Fountain + title-page frontmatter when script is empty); when user-written content exists, creates a reviewable Scene Take by default unless directOverwrite=true with scripts:write scope and expectedRevisionNumber.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -175,9 +261,49 @@ const MCP_TOOLS = [
       required: ['documentId', 'fountainText'],
     },
   },
+  {
+    name: 'delete_scene',
+    description:
+      'Delete a scene from the canonical script, or merge its body blocks into the previous scene when mergeIntoPrevious=true (requires scripts:write and expectedRevisionNumber).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentId: { type: 'string' },
+        sceneId: { type: 'string' },
+        mergeIntoPrevious: { type: 'boolean' },
+        expectedRevisionNumber: { type: 'number' },
+      },
+      required: ['documentId', 'sceneId', 'expectedRevisionNumber'],
+    },
+  },
+  {
+    name: 'update_script_metadata',
+    description: 'Update screenplay title-page metadata (title, credit, authors, draftLabel, contact, basedOn).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentId: { type: 'string' },
+        expectedRevisionNumber: { type: 'number' },
+        title: { type: 'string' },
+        credit: { type: 'string' },
+        authors: { type: 'array', items: { type: 'string' } },
+        draftLabel: { type: 'string' },
+        contact: { type: 'string' },
+        basedOn: { type: 'string' },
+      },
+      required: ['documentId', 'expectedRevisionNumber'],
+    },
+  },
 ];
 
-const WRITE_TOOLS = new Set(['add_note', 'propose_scene_take', 'write_scene']);
+const WRITE_TOOLS = new Set([
+  'create_script',
+  'add_note',
+  'propose_scene_take',
+  'write_scene',
+  'delete_scene',
+  'update_script_metadata',
+]);
 
 interface PatUserContext {
   id: string;
@@ -241,46 +367,148 @@ async function executeMcpTool(
         requireScope(pat, 'scripts:read');
         const projects = await ResilientStore.listProjects(user.id);
         const filtered = projects.filter((p: any) => PatService.isProjectAllowed(pat, p.id));
-        payload = {
-          scripts: filtered.map((p: any) => ({
+        const scripts: any[] = [];
+        for (const p of filtered) {
+          const projectDocs = await ResilientStore.getProjectDocuments(p.id);
+          const doc = projectDocs[0] || (await ResilientStore.getDocument(p.id));
+          if (!doc) continue; // Filter out orphaned/uninitialized projects without a backing document
+          const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+          const { blocks } = ensureSceneIds(rawBlocks);
+          const scenes = sliceScenes(blocks);
+          scripts.push({
             id: p.id,
-            title: p.name,
-            updatedAt: p.updatedAt,
-          })),
+            documentId: doc.id,
+            projectId: p.id,
+            title: doc.title || p.name,
+            updatedAt: doc.updatedAt || p.updatedAt,
+            revisionNumber: doc.revisionNumber ?? 1,
+            isEmpty: isScriptContentEmpty(blocks),
+            sceneCount: scenes.length,
+            scopes: pat.scopes,
+          });
+        }
+        payload = { scripts };
+      } else if (toolName === 'create_script') {
+        requireScope(pat, 'scripts:write');
+        if (Array.isArray(pat.allowedProjectIds) && pat.allowedProjectIds.length > 0) {
+          throw new Error('Forbidden: Project-scoped PAT cannot create new projects; use an all-projects PAT.');
+        }
+        const rawTitle = String(args.title || '').trim();
+        if (!rawTitle) throw new Error('title is required');
+        const gate = await TierGateService.checkProjectCreationLimit(user.id);
+        if (!gate.allowed) {
+          throw new Error((gate.payload as any)?.error || 'Project creation limit reached');
+        }
+
+        const fountainText = typeof args.fountainText === 'string' ? args.fountainText : '';
+        const parsed = fountainText.trim()
+          ? parseFountainWithMetadata(fountainText)
+          : { metadata: {}, blocks: [] };
+        const parsedBlocks = ensureSceneIds(parsed.blocks).blocks;
+        const argMeta = (args.metadata && typeof args.metadata === 'object' ? args.metadata : {}) as Record<string, any>;
+        const resolvedTitle = String(argMeta.title || parsed.metadata.title || rawTitle).trim();
+        const now = new Date().toISOString();
+
+        const project = await ResilientStore.createProject(
+          resolvedTitle,
+          typeof args.description === 'string' ? args.description : undefined,
+          user.id
+        );
+        const initialAst = CanonicalScreenplayDocumentSchema.parse({
+          schemaVersion: 2,
+          id: project.id,
+          projectId: project.id,
+          revisionNumber: 1,
+          metadata: {
+            title: resolvedTitle,
+            credit: String(argMeta.credit || parsed.metadata.credit || 'written by'),
+            authors: Array.isArray(argMeta.authors)
+              ? argMeta.authors
+              : parsed.metadata.authors || [user.displayName || user.email],
+            draftLabel: String(argMeta.draftLabel || parsed.metadata.draftLabel || 'First Draft'),
+            draftColor: 'white',
+            isLocked: false,
+            contact: typeof argMeta.contact === 'string' ? argMeta.contact : parsed.metadata.contact,
+            basedOn: typeof argMeta.basedOn === 'string' ? argMeta.basedOn : parsed.metadata.basedOn,
+            createdAt: now,
+            updatedAt: now,
+          },
+          content: parsedBlocks,
+        });
+        const saveRes = await ResilientStore.saveDocument(
+          project.id,
+          project.id,
+          resolvedTitle,
+          initialAst,
+          0,
+          user.id
+        );
+        const { scenes } = splitPreambleAndScenes(parsedBlocks);
+        payload = {
+          projectId: project.id,
+          documentId: saveRes.doc?.id || project.id,
+          title: resolvedTitle,
+          revisionNumber: saveRes.doc?.revisionNumber ?? 1,
+          isEmpty: isScriptContentEmpty(parsedBlocks),
+          sceneCount: scenes.length,
+          scenes: buildCompactOutline(scenes),
+          warnings: collectParserWarnings(parsedBlocks),
         };
       } else if (toolName === 'get_script_outline') {
         requireScope(pat, 'scripts:read');
         const { doc } = await assertDocAccess(String(args.documentId), ['owner', 'co-writer', 'commenter', 'reader']);
         const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
         const { blocks } = ensureSceneIds(rawBlocks);
-        const scenes = sliceScenes(blocks).map((s) => ({
-          sceneId: s.sceneId,
-          index: s.index,
-          heading: s.heading,
-          isEmpty: isSceneEmpty(s),
-          wordCount: s.blocks.map((b) => b.text || '').join(' ').trim().split(/\s+/).filter(Boolean).length,
-        }));
+        const { preamble, scenes } = splitPreambleAndScenes(blocks);
         payload = {
           documentId: doc.id,
           projectId: doc.projectId,
           title: doc.title,
+          metadata: (doc.contentJson as any)?.metadata || { title: doc.title },
           revisionNumber: doc.revisionNumber,
           isEmpty: isScriptContentEmpty(blocks),
-          scenes,
+          hasPreamble: preamble.length > 0,
+          preambleText: preamble.length > 0 ? blocksToFountainText(preamble, doc.title) : '',
+          sceneCount: scenes.length,
+          scenes: buildCompactOutline(scenes),
+        };
+      } else if (toolName === 'get_full_script') {
+        requireScope(pat, 'scripts:read');
+        const { doc } = await assertDocAccess(String(args.documentId), ['owner', 'co-writer', 'commenter', 'reader']);
+        const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+        const { blocks } = ensureSceneIds(rawBlocks);
+        const { preamble, scenes } = splitPreambleAndScenes(blocks);
+        payload = {
+          documentId: doc.id,
+          projectId: doc.projectId,
+          title: doc.title,
+          metadata: (doc.contentJson as any)?.metadata || { title: doc.title },
+          revisionNumber: doc.revisionNumber,
+          isEmpty: isScriptContentEmpty(blocks),
+          hasPreamble: preamble.length > 0,
+          preambleText: preamble.length > 0 ? blocksToFountainText(preamble, doc.title) : '',
+          sceneCount: scenes.length,
+          scenes: buildCompactOutline(scenes),
+          fountainText: blocksToFountainText(blocks, doc.title),
         };
       } else if (toolName === 'get_scene') {
         requireScope(pat, 'scripts:read');
         const { doc } = await assertDocAccess(String(args.documentId), ['owner', 'co-writer', 'commenter', 'reader']);
         const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
         const { blocks } = ensureSceneIds(rawBlocks);
-        const scene = sliceScenes(blocks).find((s) => s.sceneId === String(args.sceneId));
+        const { preamble, scenes } = splitPreambleAndScenes(blocks);
+        const scene = scenes.find((s) => s.sceneId === String(args.sceneId));
         if (!scene) throw new Error('Scene not found');
         payload = {
           documentId: doc.id,
           sceneId: scene.sceneId,
+          index: scene.index,
           heading: scene.heading,
           revisionNumber: doc.revisionNumber,
           isEmpty: isSceneEmpty(scene),
+          ...(scene.index === 1 && preamble.length > 0
+            ? { preambleFountainText: blocksToFountainText(preamble, doc.title) }
+            : {}),
           fountainText: blocksToFountainText(scene.blocks, doc.title),
         };
       } else if (toolName === 'list_notes') {
@@ -325,7 +553,8 @@ async function executeMcpTool(
           if (!pat.scopes.includes('takes:write') && !pat.scopes.includes('scripts:write')) {
             throw new Error("Forbidden: PAT requires 'takes:write' or 'scripts:write' to write an empty script/scene");
           }
-          const parsedBlocks = ensureSceneIds(parseFountain(fountainText)).blocks;
+          const parsed = parseFountainWithMetadata(fountainText);
+          const parsedBlocks = ensureSceneIds(parsed.blocks).blocks;
           let nextBlocks: ScreenplayBlock[];
           if (scriptEmpty) {
             nextBlocks = parsedBlocks;
@@ -340,18 +569,30 @@ async function executeMcpTool(
           }
 
           const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+          const mergedMeta = scriptEmpty
+            ? {
+                ...existingMeta,
+                ...(parsed.metadata.title ? { title: parsed.metadata.title } : {}),
+                ...(parsed.metadata.credit ? { credit: parsed.metadata.credit } : {}),
+                ...(parsed.metadata.authors ? { authors: parsed.metadata.authors } : {}),
+                ...(parsed.metadata.draftLabel ? { draftLabel: parsed.metadata.draftLabel } : {}),
+                ...(parsed.metadata.contact ? { contact: parsed.metadata.contact } : {}),
+                ...(parsed.metadata.basedOn ? { basedOn: parsed.metadata.basedOn } : {}),
+              }
+            : existingMeta;
+          const nextTitle = (mergedMeta as any).title || doc.title;
           const nextAst = CanonicalScreenplayDocumentSchema.parse({
             schemaVersion: 2,
             id: doc.id,
             projectId: resolvedProjectId,
             revisionNumber: doc.revisionNumber,
-            metadata: existingMeta,
+            metadata: mergedMeta,
             content: nextBlocks,
           });
           const saveRes = await ResilientStore.saveDocument(
             doc.id,
             resolvedProjectId,
-            doc.title,
+            nextTitle,
             nextAst,
             doc.revisionNumber,
             user.id
@@ -359,10 +600,15 @@ async function executeMcpTool(
           if (saveRes.isConflict) {
             throw new Error('Conflict: Script was modified concurrently. Please re-read and retry.');
           }
+          await syncCanonicalBlocksInActiveCollabRoom(doc.id, nextBlocks);
+          const resultScenes = sliceScenes(nextBlocks);
           payload = {
             mode: 'direct',
             reason: 'empty_target',
             newRevisionNumber: saveRes.doc?.revisionNumber ?? doc.revisionNumber + 1,
+            sceneCount: resultScenes.length,
+            scenes: buildCompactOutline(resultScenes),
+            warnings: collectParserWarnings(parsedBlocks),
           };
         } else if (toolName === 'write_scene' && Boolean(args.directOverwrite)) {
           requireScope(pat, 'scripts:write');
@@ -380,7 +626,8 @@ async function executeMcpTool(
             }
           }
 
-          const parsedBlocks = ensureSceneIds(parseFountain(fountainText)).blocks;
+          const parsed = parseFountainWithMetadata(fountainText);
+          const parsedBlocks = ensureSceneIds(parsed.blocks).blocks;
           const nextBlocks = targetScene
             ? [
                 ...existingBlocks.slice(0, targetScene.startIdx),
@@ -411,10 +658,15 @@ async function executeMcpTool(
               `Conflict: expectedRevisionNumber=${args.expectedRevisionNumber} is stale (serverRevisionNumber=${(saveRes as any).serverRevisionNumber})`
             );
           }
+          await syncCanonicalBlocksInActiveCollabRoom(doc.id, nextBlocks);
+          const resultScenes = sliceScenes(nextBlocks);
           payload = {
             mode: 'direct',
             reason: 'explicit_overwrite',
             newRevisionNumber: saveRes.doc?.revisionNumber ?? args.expectedRevisionNumber + 1,
+            sceneCount: resultScenes.length,
+            scenes: buildCompactOutline(resultScenes),
+            warnings: collectParserWarnings(parsedBlocks),
           };
         } else {
           // Safe default for user-written content: propose & submit a Scene Take
@@ -441,6 +693,130 @@ async function executeMcpTool(
             status: submitted.status,
           };
         }
+      } else if (toolName === 'delete_scene') {
+        requireScope(pat, 'scripts:write');
+        const documentId = String(args.documentId || '');
+        const targetSceneId = String(args.sceneId || '');
+        if (!targetSceneId) throw new Error('sceneId is required');
+        if (typeof args.expectedRevisionNumber !== 'number') {
+          throw new Error('expectedRevisionNumber is required for delete_scene');
+        }
+        const { doc, resolvedProjectId, role } = await assertDocAccess(documentId, ['owner', 'co-writer']);
+        if (role !== 'owner' && (doc.collabMode || 'revisions') === 'revisions') {
+          throw new Error('Forbidden: Canonical script is in Revisions Mode; only owners can delete/merge scenes.');
+        }
+        if ((doc.revisionNumber || 1) !== args.expectedRevisionNumber) {
+          throw new Error(
+            `Conflict: expectedRevisionNumber=${args.expectedRevisionNumber} is stale (serverRevisionNumber=${doc.revisionNumber})`
+          );
+        }
+        const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+        const { blocks: existingBlocks } = ensureSceneIds(rawBlocks);
+        const scenes = sliceScenes(existingBlocks);
+        const targetIdx = scenes.findIndex((s) => s.sceneId === targetSceneId);
+        if (targetIdx === -1) throw new Error('Scene not found');
+        const targetScene = scenes[targetIdx];
+
+        const { leases } = await SceneLeaseService.listActiveLeases(doc.id);
+        const lease = leases.find((l: any) => l.sceneId === targetSceneId);
+        if (lease && lease.holderUserId !== user.id) {
+          throw new Error(`Conflict: Scene is currently leased by ${lease.holderDisplayName || 'another writer'}`);
+        }
+
+        const mergeIntoPrevious = Boolean(args.mergeIntoPrevious);
+        if (mergeIntoPrevious && targetIdx === 0) {
+          throw new Error('Cannot merge the first scene into a previous scene');
+        }
+        const replacementBlocks = mergeIntoPrevious
+          ? targetScene.blocks.slice(1).map((b) => ({
+              ...b,
+              sceneId: scenes[targetIdx - 1].sceneId,
+            }))
+          : [];
+        const nextBlocks = ensureSceneIds([
+          ...existingBlocks.slice(0, targetScene.startIdx),
+          ...replacementBlocks,
+          ...existingBlocks.slice(targetScene.endIdx),
+        ]).blocks;
+
+        const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+        const nextAst = CanonicalScreenplayDocumentSchema.parse({
+          schemaVersion: 2,
+          id: doc.id,
+          projectId: resolvedProjectId,
+          revisionNumber: args.expectedRevisionNumber,
+          metadata: existingMeta,
+          content: nextBlocks,
+        });
+        const saveRes = await ResilientStore.saveDocument(
+          doc.id,
+          resolvedProjectId,
+          doc.title,
+          nextAst,
+          args.expectedRevisionNumber,
+          user.id
+        );
+        await syncCanonicalBlocksInActiveCollabRoom(doc.id, nextBlocks);
+        const resultScenes = sliceScenes(nextBlocks);
+        payload = {
+          documentId: doc.id,
+          deletedSceneId: targetSceneId,
+          mergedIntoSceneId: mergeIntoPrevious ? scenes[targetIdx - 1].sceneId : null,
+          newRevisionNumber: saveRes.doc?.revisionNumber ?? args.expectedRevisionNumber + 1,
+          sceneCount: resultScenes.length,
+          scenes: buildCompactOutline(resultScenes),
+        };
+      } else if (toolName === 'update_script_metadata') {
+        requireScope(pat, 'scripts:write');
+        const documentId = String(args.documentId || '');
+        if (typeof args.expectedRevisionNumber !== 'number') {
+          throw new Error('expectedRevisionNumber is required for update_script_metadata');
+        }
+        const { doc, resolvedProjectId, role } = await assertDocAccess(documentId, ['owner', 'co-writer']);
+        if (role !== 'owner' && (doc.collabMode || 'revisions') === 'revisions') {
+          throw new Error('Forbidden: Canonical script is in Revisions Mode; only owners can update metadata.');
+        }
+        if ((doc.revisionNumber || 1) !== args.expectedRevisionNumber) {
+          throw new Error(
+            `Conflict: expectedRevisionNumber=${args.expectedRevisionNumber} is stale (serverRevisionNumber=${doc.revisionNumber})`
+          );
+        }
+        const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+        const { blocks } = ensureSceneIds(rawBlocks);
+        const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+        const nextMeta = {
+          ...existingMeta,
+          ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+          ...(typeof args.credit === 'string' ? { credit: args.credit } : {}),
+          ...(Array.isArray(args.authors) ? { authors: args.authors.map(String) } : {}),
+          ...(typeof args.draftLabel === 'string' ? { draftLabel: args.draftLabel } : {}),
+          ...(typeof args.contact === 'string' ? { contact: args.contact } : {}),
+          ...(typeof args.basedOn === 'string' ? { basedOn: args.basedOn } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        const nextTitle = nextMeta.title || doc.title;
+        const nextAst = CanonicalScreenplayDocumentSchema.parse({
+          schemaVersion: 2,
+          id: doc.id,
+          projectId: resolvedProjectId,
+          revisionNumber: args.expectedRevisionNumber,
+          metadata: nextMeta,
+          content: blocks,
+        });
+        const saveRes = await ResilientStore.saveDocument(
+          doc.id,
+          resolvedProjectId,
+          nextTitle,
+          nextAst,
+          args.expectedRevisionNumber,
+          user.id
+        );
+        payload = {
+          documentId: doc.id,
+          title: nextTitle,
+          metadata: nextMeta,
+          newRevisionNumber: saveRes.doc?.revisionNumber ?? args.expectedRevisionNumber + 1,
+        };
       } else {
         throw new Error(`Unknown tool: ${toolName}`);
       }
@@ -580,16 +956,14 @@ function buildAiOpenApiSpec(baseUrl: string) {
 
 export const mcpRoutes: FastifyPluginAsync = async (server) => {
   // Strict MCP Streamable HTTP: GET returns 405 when no unsolicited SSE stream is offered
-  server.get('/mcp', async (_request, reply) => {
+  const handleGet = async (_request: any, reply: any) => {
     reply.header('Allow', 'POST, DELETE');
-    return reply.status(405).send({ error: 'Method Not Allowed: use POST /mcp for JSON-RPC requests' });
-  });
+    return reply.status(405).send({ error: 'Method Not Allowed: use POST /api/v1/mcp for JSON-RPC requests' });
+  };
 
-  server.delete('/mcp', async () => {
-    return { ok: true };
-  });
+  const handleDelete = async () => ({ ok: true });
 
-  server.post('/mcp', async (request, reply) => {
+  const handlePost = async (request: any, reply: any) => {
     const auth = await authenticatePatRequest(request.headers.authorization);
     if (!auth.ok) {
       return reply.status(auth.status).send({
@@ -615,14 +989,17 @@ export const mcpRoutes: FastifyPluginAsync = async (server) => {
       return { jsonrpc: '2.0', id: rpcId, result: {} };
     }
     if (rpc.method === 'initialize') {
+      const requestedVersion = typeof rpc.params?.protocolVersion === 'string' ? rpc.params.protocolVersion : '';
+      const supportedVersions = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
+      const protocolVersion = supportedVersions.has(requestedVersion) ? requestedVersion : '2025-03-26';
       reply.header('Mcp-Session-Id', crypto.randomUUID());
       return {
         jsonrpc: '2.0',
         id: rpcId,
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion,
           capabilities: { tools: {} },
-          serverInfo: { name: 'openscript-mcp', version: '0.1.0' },
+          serverInfo: { name: 'openscript-mcp', version: '0.2.0' },
         },
       };
     }
@@ -666,7 +1043,13 @@ export const mcpRoutes: FastifyPluginAsync = async (server) => {
         },
       };
     }
-  });
+  };
+
+  for (const mcpPath of ['/mcp', '/api/v1/mcp']) {
+    server.get(mcpPath, handleGet);
+    server.delete(mcpPath, handleDelete);
+    server.post(mcpPath, handlePost);
+  }
 
   // Public OpenAPI 3.1 schema for ChatGPT Custom GPT Actions
   server.get('/api/v1/ai/openapi.json', async (request) => {

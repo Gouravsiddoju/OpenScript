@@ -140,8 +140,8 @@ export const McpAccessPanel: React.FC<McpAccessPanelProps> = ({ authToken }) => 
     );
   }
 
-  const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://openscript-api.onrender.com';
-  const mcpEndpoint = `${baseOrigin}/mcp`;
+  const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://openscript.ssnpictures.in';
+  const mcpEndpoint = `${baseOrigin}/api/v1/mcp`;
   const openApiUrl = `${baseOrigin}/api/v1/ai/openapi.json`;
   const mcpConfigJson = revealedToken
     ? JSON.stringify(

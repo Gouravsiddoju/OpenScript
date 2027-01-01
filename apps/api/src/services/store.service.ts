@@ -1039,6 +1039,7 @@ export class ResilientStore {
           contentJson: resolvedContentJson,
           revisionNumber: targetRevision,
           title: resolvedTitle,
+          yjsState: null, // Force clean Yjs re-seed from canonical contentJson on next room load
           updatedAt: now,
         };
         if (projectId && projectId !== '00000000-0000-0000-0000-000000000000' && existing.projectId !== projectId) {
@@ -1117,6 +1118,7 @@ export class ResilientStore {
     existing.contentJson = memSanitized.contentJson;
     existing.title = memSanitized.title;
     existing.revisionNumber = targetRevision;
+    existing.yjsState = null;
     if (projectId && projectId !== '00000000-0000-0000-0000-000000000000') {
       existing.projectId = projectId;
     }
@@ -1646,6 +1648,9 @@ export class ResilientStore {
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "must_change_password" boolean DEFAULT false NOT NULL`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_version" text`;
       await queryClient`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accepted_terms_at" timestamp`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_sharing_enabled" boolean DEFAULT false NOT NULL`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_share_version" integer DEFAULT 0 NOT NULL`;
+      await queryClient`ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "feedback_share_enabled_at" timestamp`;
       await queryClient`
         CREATE TABLE IF NOT EXISTS "password_resets" (
           "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
