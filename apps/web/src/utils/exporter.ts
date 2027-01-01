@@ -646,6 +646,31 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
   let currentSceneCounter = 0;
   let prevSceneActId: string | null = null;
 
+  // Helper to estimate wrapped line count for a block
+  const countBlockLines = (blk: { type: string; text?: string }): number => {
+    const t = blk.text?.trim() || '';
+    if (!t) return 0;
+    if (blk.type === 'parenthetical') {
+      const formatted = t.startsWith('(') && t.endsWith(')') ? t : `(${t})`;
+      doc.setFont('CourierPrime', 'normal');
+      doc.setFontSize(12);
+      return doc.splitTextToSize(formatted, 216).length;
+    }
+    if (blk.type === 'dialogue') {
+      doc.setFont('CourierPrime', 'normal');
+      doc.setFontSize(12);
+      return doc.splitTextToSize(t, 252).length;
+    }
+    if (blk.type === 'sceneHeading') {
+      doc.setFont('CourierPrime', 'bold');
+      doc.setFontSize(12);
+      return doc.splitTextToSize(t.toUpperCase(), CONTENT_WIDTH).length;
+    }
+    doc.setFont('CourierPrime', 'normal');
+    doc.setFontSize(12);
+    return doc.splitTextToSize(t, CONTENT_WIDTH).length;
+  };
+
   for (let i = 0; i < activeBlocks.length; i++) {
     const block = activeBlocks[i];
     const text = block.text?.trim();
@@ -658,10 +683,18 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
         const isActBreak = !selectedActId && prevSceneActId !== null && actId !== 'unassigned' && prevSceneActId !== 'unassigned' && actId !== prevSceneActId;
         prevSceneActId = actId;
 
+        doc.setFont('CourierPrime', 'bold');
+        doc.setFontSize(12);
+        const headingText = text.toUpperCase();
+        const lines = doc.splitTextToSize(headingText, CONTENT_WIDTH);
+        // Require room for top gap + heading + post-heading gap + gap before next block + at least 2 body lines
+        const topGap = currentY > TOP_MARGIN ? LINE_HEIGHT * 2 : 0;
+        const neededHeight = topGap + lines.length * LINE_HEIGHT + LINE_HEIGHT * 0.4 + LINE_HEIGHT * 3;
+
         // Force Act boundaries to start on a new physical page
         if (isActBreak && currentY > TOP_MARGIN) {
           addNewPage();
-        } else if (currentY + LINE_HEIGHT * 3 > BOTTOM_MARGIN) {
+        } else if (currentY + neededHeight > BOTTOM_MARGIN && currentY > TOP_MARGIN) {
           addNewPage();
         } else if (currentY > TOP_MARGIN) {
           currentY += LINE_HEIGHT * 2;
@@ -671,7 +704,6 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
         doc.setFontSize(12);
         doc.setTextColor(0, 0, 0);
 
-        const headingText = text.toUpperCase();
         // Scene numbers in margin gutters
         if (block.sceneNumber) {
           doc.setFont('CourierPrime', 'normal');
@@ -682,7 +714,6 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
           doc.setFontSize(12);
         }
 
-        const lines = doc.splitTextToSize(headingText, CONTENT_WIDTH);
         for (const line of lines) {
           if (currentY + LINE_HEIGHT > BOTTOM_MARGIN) addNewPage();
           doc.text(line, LEFT_MARGIN, currentY);
@@ -692,6 +723,7 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
         break;
       }
 
+      case 'shot':
       case 'action': {
         if (currentY > TOP_MARGIN) {
           currentY += LINE_HEIGHT;
@@ -700,7 +732,8 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
         doc.setFontSize(12);
         doc.setTextColor(0, 0, 0);
 
-        const lines = doc.splitTextToSize(text, CONTENT_WIDTH);
+        const renderedText = block.type === 'shot' ? text.toUpperCase() : text;
+        const lines = doc.splitTextToSize(renderedText, CONTENT_WIDTH);
         for (const line of lines) {
           if (currentY + LINE_HEIGHT > BOTTOM_MARGIN) addNewPage();
           doc.text(line, LEFT_MARGIN, currentY);
@@ -710,8 +743,27 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
       }
 
       case 'character': {
-        // Widow/orphan protection: character cue + dialogue needs at least 2 lines
-        if (currentY + LINE_HEIGHT * 2 > BOTTOM_MARGIN) {
+        // Widow/orphan protection: keep character cue + any parenthetical(s) + at least 1 dialogue line together
+        let followLines = 1;
+        let sawDialogue = false;
+        for (let look = i + 1; look < activeBlocks.length && look <= i + 4; look++) {
+          const nextBlk = activeBlocks[look];
+          if (!nextBlk?.text?.trim()) continue;
+          if (nextBlk.type === 'parenthetical') {
+            if (!sawDialogue) followLines += countBlockLines(nextBlk);
+          } else if (nextBlk.type === 'dialogue') {
+            followLines += Math.min(2, Math.max(1, countBlockLines(nextBlk)));
+            sawDialogue = true;
+            break;
+          } else {
+            break;
+          }
+        }
+        if (!sawDialogue) followLines = Math.max(followLines, 2);
+
+        const topGap = currentY > TOP_MARGIN ? LINE_HEIGHT : 0;
+        const neededHeight = topGap + (1 + (followLines - 1)) * LINE_HEIGHT;
+        if (currentY + neededHeight > BOTTOM_MARGIN && currentY > TOP_MARGIN) {
           addNewPage();
         } else if (currentY > TOP_MARGIN) {
           currentY += LINE_HEIGHT;
@@ -736,6 +788,10 @@ export function generateScreenplayPdfDoc(options: PdfExportOptions): jsPDF {
         const pWidth = 216; // 3.0 inches wide (~30 chars)
         const formatted = text.startsWith('(') && text.endsWith(')') ? text : `(${text})`;
         const lines = doc.splitTextToSize(formatted, pWidth);
+        // Keep full parenthetical + at least 1 line of following dialogue together
+        if (currentY + (lines.length + 1) * LINE_HEIGHT > BOTTOM_MARGIN && currentY > TOP_MARGIN) {
+          addNewPage();
+        }
         for (const line of lines) {
           if (currentY + LINE_HEIGHT > BOTTOM_MARGIN) addNewPage();
           doc.text(line, pX, currentY);
