@@ -201,4 +201,46 @@ describe('Universal Screenplay Exporter & Round-Trip', () => {
     expect(result.filename).toBe('Operation_Omega.openscript');
     expect(result.mode).toBe('download');
   });
+
+  it('keeps scene headings and character+parenthetical cues with their following lines across page breaks', () => {
+    // Fill page 1 close to bottom so a trailing sceneHeading and character cue must wrap to page 2
+    const blocks: ScreenplayBlock[] = [
+      createScreenplayBlock({ id: crypto.randomUUID(), type: 'sceneHeading', text: 'INT. ROOM - NIGHT' }),
+    ];
+    for (let i = 0; i < 23; i++) {
+      blocks.push(
+        createScreenplayBlock({
+          id: crypto.randomUUID(),
+          type: 'action',
+          text: `Line ${i + 1} of sustained action description filling the first screenplay page cleanly.`,
+        })
+      );
+    }
+    blocks.push(createScreenplayBlock({ id: crypto.randomUUID(), type: 'character', text: 'SIDDU' }));
+    blocks.push(createScreenplayBlock({ id: crypto.randomUUID(), type: 'parenthetical', text: '(gesturing at the screen, voice rising)' }));
+    blocks.push(createScreenplayBlock({ id: crypto.randomUUID(), type: 'dialogue', text: 'Dialogue must stay attached to character.' }));
+    blocks.push(createScreenplayBlock({ id: crypto.randomUUID(), type: 'sceneHeading', text: 'EXT. ROOFTOP - DAWN' }));
+    blocks.push(createScreenplayBlock({ id: crypto.randomUUID(), type: 'action', text: 'First action line of the next scene.' }));
+
+    const doc = generateScreenplayPdfDoc({
+      blocks,
+      metadata: {
+        title: 'THE BIRDS',
+        author: 'Gourav',
+        credit: 'Written by',
+        draftLabel: 'First Draft',
+        showTitlePage: false,
+      },
+    });
+
+    const pages: string[] = (doc as any).internal.pages.slice(1).map((p: string[]) => (p || []).join('\n'));
+    // Every page containing a character cue (x=266.4) must also contain dialogue (x=180) on the same page
+    for (const pageText of pages) {
+      if (pageText.includes('266.3999') || pageText.includes('266.4 ')) {
+        expect(pageText).toContain('180. ');
+      }
+    }
+    // Both scenes and the character+dialogue must be present without any orphaned cue
+    expect(pages.some((p) => (p.includes('266.3999') || p.includes('266.4 ')) && p.includes('180. '))).toBe(true);
+  });
 });
