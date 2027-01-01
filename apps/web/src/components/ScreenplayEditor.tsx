@@ -110,7 +110,7 @@ interface ScreenplayEditorProps {
     name?: string;
     color?: string;
   } | null;
-  onUpdate?: (html: string, json: any) => void;
+  onUpdate?: (html: string, json: any, isUserEdit?: boolean) => void;
   onEditorReady?: (editor: any) => void;
   metadata?: TitlePageMetadata;
   isTrackingRevisions?: boolean;
@@ -933,7 +933,10 @@ export const ScreenplayEditor: React.FC<ScreenplayEditorProps> = ({
       checkSmartType(editor);
 
       if (onUpdateRef.current) {
-        onUpdateRef.current(editor.getHTML(), editor.getJSON());
+        const isRemoteYjsSync = Boolean(transaction.getMeta('y-sync$'));
+        const isHydrationSetContent = transaction.getMeta('addToHistory') === false;
+        const isUserEdit = !isRemoteYjsSync && !isHydrationSetContent;
+        onUpdateRef.current(editor.getHTML(), editor.getJSON(), isUserEdit);
       }
     },
   }, [ydoc, collabProvider]);
