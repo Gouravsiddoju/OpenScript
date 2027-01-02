@@ -7,6 +7,8 @@ import {
   isPlatformAdminRole,
   ScreenplayBlock,
   ensureSceneIds,
+  WritersRoomDataSchema,
+  createDefaultWritersRoomData,
 } from '@openscript/screenplay-schema';
 import { PatRecord, PatScope, PatService } from '../services/pat.service';
 import { ResilientStore } from '../services/store.service';
@@ -277,19 +279,69 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'insert_scene',
+    description:
+      'Insert one or more new scenes at a specific position (afterSceneId or insertAtIndex) without overwriting other scenes (requires scripts:write and expectedRevisionNumber).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentId: { type: 'string' },
+        fountainText: { type: 'string' },
+        afterSceneId: { type: 'string' },
+        insertAtIndex: { type: 'number' },
+        expectedRevisionNumber: { type: 'number' },
+      },
+      required: ['documentId', 'fountainText', 'expectedRevisionNumber'],
+    },
+  },
+  {
+    name: 'reorder_scenes',
+    description:
+      'Reorder scenes in the canonical script by providing sceneOrder (array of all sceneIds in new order) or fromIndex/toIndex (requires scripts:write and expectedRevisionNumber).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentId: { type: 'string' },
+        sceneOrder: { type: 'array', items: { type: 'string' } },
+        fromIndex: { type: 'number' },
+        toIndex: { type: 'number' },
+        expectedRevisionNumber: { type: 'number' },
+      },
+      required: ['documentId', 'expectedRevisionNumber'],
+    },
+  },
+  {
     name: 'update_script_metadata',
-    description: 'Update screenplay title-page metadata (title, credit, authors, draftLabel, contact, basedOn).',
+    description:
+      'Update any screenplay metadata a user can edit: title-page fields (title, description, credit, authors, draftLabel, draftColor, contactInfo, source, copyright, isLocked), Writers Room & Story Bible (logline, shortSynopsis, genreTags, tone, compTitles, dramaticQuestion, theme, or full writersRoom object with characters/locations/worldRules/structureBeats/treatment/scratchpad), and Beat Board (beatSummaries, beatGraphPositions, beatGraphEdges).',
     inputSchema: {
       type: 'object',
       properties: {
         documentId: { type: 'string' },
         expectedRevisionNumber: { type: 'number' },
         title: { type: 'string' },
+        description: { type: 'string' },
         credit: { type: 'string' },
         authors: { type: 'array', items: { type: 'string' } },
         draftLabel: { type: 'string' },
+        draftColor: { type: 'string' },
         contact: { type: 'string' },
+        contactInfo: { type: 'string' },
         basedOn: { type: 'string' },
+        source: { type: 'string' },
+        copyright: { type: 'string' },
+        isLocked: { type: 'boolean' },
+        logline: { type: 'string' },
+        shortSynopsis: { type: 'string' },
+        genreTags: { type: 'array', items: { type: 'string' } },
+        tone: { type: 'string' },
+        compTitles: { type: 'string' },
+        dramaticQuestion: { type: 'string' },
+        theme: { type: 'string' },
+        writersRoom: { type: 'object' },
+        beatSummaries: { type: 'object' },
+        beatGraphPositions: { type: 'object' },
+        beatGraphEdges: { type: 'array', items: { type: 'object' } },
       },
       required: ['documentId', 'expectedRevisionNumber'],
     },
@@ -301,6 +353,8 @@ const WRITE_TOOLS = new Set([
   'add_note',
   'propose_scene_take',
   'write_scene',
+  'insert_scene',
+  'reorder_scenes',
   'delete_scene',
   'update_script_metadata',
 ]);
@@ -766,6 +820,146 @@ async function executeMcpTool(
           sceneCount: resultScenes.length,
           scenes: buildCompactOutline(resultScenes),
         };
+      } else if (toolName === 'insert_scene') {
+        requireScope(pat, 'scripts:write');
+        const documentId = String(args.documentId || '');
+        const fountainText = String(args.fountainText || '');
+        if (!fountainText.trim()) throw new Error('fountainText is required');
+        if (typeof args.expectedRevisionNumber !== 'number') {
+          throw new Error('expectedRevisionNumber is required for insert_scene');
+        }
+        const { doc, resolvedProjectId, role } = await assertDocAccess(documentId, ['owner', 'co-writer']);
+        if (role !== 'owner' && (doc.collabMode || 'revisions') === 'revisions') {
+          throw new Error('Forbidden: Canonical script is in Revisions Mode; only owners can insert scenes directly.');
+        }
+        if ((doc.revisionNumber || 1) !== args.expectedRevisionNumber) {
+          throw new Error(
+            `Conflict: expectedRevisionNumber=${args.expectedRevisionNumber} is stale (serverRevisionNumber=${doc.revisionNumber})`
+          );
+        }
+        const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+        const { blocks: existingBlocks } = ensureSceneIds(rawBlocks);
+        const { preamble, scenes } = splitPreambleAndScenes(existingBlocks);
+        const parsedBlocks = ensureSceneIds(parseFountainWithMetadata(fountainText).blocks).blocks;
+
+        let insertBlockIdx = existingBlocks.length;
+        if (typeof args.afterSceneId === 'string' && args.afterSceneId.trim()) {
+          const target = scenes.find((s) => s.sceneId === args.afterSceneId.trim());
+          if (!target) throw new Error('afterSceneId not found');
+          insertBlockIdx = target.endIdx;
+        } else if (typeof args.insertAtIndex === 'number') {
+          if (args.insertAtIndex <= 0) {
+            insertBlockIdx = scenes[0] ? scenes[0].startIdx : preamble.length;
+          } else if (args.insertAtIndex < scenes.length) {
+            insertBlockIdx = scenes[args.insertAtIndex].startIdx;
+          }
+        }
+
+        const nextBlocks = ensureSceneIds([
+          ...existingBlocks.slice(0, insertBlockIdx),
+          ...parsedBlocks,
+          ...existingBlocks.slice(insertBlockIdx),
+        ]).blocks;
+
+        const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+        const nextAst = CanonicalScreenplayDocumentSchema.parse({
+          schemaVersion: 2,
+          id: doc.id,
+          projectId: resolvedProjectId,
+          revisionNumber: args.expectedRevisionNumber,
+          metadata: existingMeta,
+          content: nextBlocks,
+        });
+        const saveRes = await ResilientStore.saveDocument(
+          doc.id,
+          resolvedProjectId,
+          doc.title,
+          nextAst,
+          args.expectedRevisionNumber,
+          user.id
+        );
+        await syncCanonicalBlocksInActiveCollabRoom(doc.id, nextBlocks);
+        const resultScenes = sliceScenes(nextBlocks);
+        payload = {
+          documentId: doc.id,
+          newRevisionNumber: saveRes.doc?.revisionNumber ?? args.expectedRevisionNumber + 1,
+          sceneCount: resultScenes.length,
+          scenes: buildCompactOutline(resultScenes),
+          warnings: collectParserWarnings(parsedBlocks),
+        };
+      } else if (toolName === 'reorder_scenes') {
+        requireScope(pat, 'scripts:write');
+        const documentId = String(args.documentId || '');
+        if (typeof args.expectedRevisionNumber !== 'number') {
+          throw new Error('expectedRevisionNumber is required for reorder_scenes');
+        }
+        const { doc, resolvedProjectId, role } = await assertDocAccess(documentId, ['owner', 'co-writer']);
+        if (role !== 'owner' && (doc.collabMode || 'revisions') === 'revisions') {
+          throw new Error('Forbidden: Canonical script is in Revisions Mode; only owners can reorder scenes.');
+        }
+        if ((doc.revisionNumber || 1) !== args.expectedRevisionNumber) {
+          throw new Error(
+            `Conflict: expectedRevisionNumber=${args.expectedRevisionNumber} is stale (serverRevisionNumber=${doc.revisionNumber})`
+          );
+        }
+        const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
+        const { blocks: existingBlocks } = ensureSceneIds(rawBlocks);
+        const { preamble, scenes } = splitPreambleAndScenes(existingBlocks);
+        let reorderedScenes: SceneSlice[];
+
+        if (Array.isArray(args.sceneOrder)) {
+          const byId = new Map(scenes.map((s) => [s.sceneId, s]));
+          const orderIds = args.sceneOrder.map(String);
+          if (orderIds.length !== scenes.length || orderIds.some((id) => !byId.has(id))) {
+            throw new Error('sceneOrder must contain every existing sceneId exactly once');
+          }
+          reorderedScenes = orderIds.map((id) => byId.get(id)!);
+        } else if (typeof args.fromIndex === 'number' && typeof args.toIndex === 'number') {
+          if (
+            args.fromIndex < 0 ||
+            args.fromIndex >= scenes.length ||
+            args.toIndex < 0 ||
+            args.toIndex >= scenes.length
+          ) {
+            throw new Error('fromIndex / toIndex out of bounds');
+          }
+          reorderedScenes = [...scenes];
+          const [moved] = reorderedScenes.splice(args.fromIndex, 1);
+          reorderedScenes.splice(args.toIndex, 0, moved);
+        } else {
+          throw new Error('Provide either sceneOrder or fromIndex & toIndex');
+        }
+
+        const nextBlocks = ensureSceneIds([
+          ...preamble,
+          ...reorderedScenes.flatMap((s) => s.blocks),
+        ]).blocks;
+
+        const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+        const nextAst = CanonicalScreenplayDocumentSchema.parse({
+          schemaVersion: 2,
+          id: doc.id,
+          projectId: resolvedProjectId,
+          revisionNumber: args.expectedRevisionNumber,
+          metadata: existingMeta,
+          content: nextBlocks,
+        });
+        const saveRes = await ResilientStore.saveDocument(
+          doc.id,
+          resolvedProjectId,
+          doc.title,
+          nextAst,
+          args.expectedRevisionNumber,
+          user.id
+        );
+        await syncCanonicalBlocksInActiveCollabRoom(doc.id, nextBlocks);
+        const resultScenes = sliceScenes(nextBlocks);
+        payload = {
+          documentId: doc.id,
+          newRevisionNumber: saveRes.doc?.revisionNumber ?? args.expectedRevisionNumber + 1,
+          sceneCount: resultScenes.length,
+          scenes: buildCompactOutline(resultScenes),
+        };
       } else if (toolName === 'update_script_metadata') {
         requireScope(pat, 'scripts:write');
         const documentId = String(args.documentId || '');
@@ -784,17 +978,73 @@ async function executeMcpTool(
         const rawBlocks = Array.isArray((doc.contentJson as any)?.content) ? (doc.contentJson as any).content : [];
         const { blocks } = ensureSceneIds(rawBlocks);
         const existingMeta = (doc.contentJson as any)?.metadata || { title: doc.title };
+        const existingRoom = existingMeta.writersRoom
+          ? WritersRoomDataSchema.parse(existingMeta.writersRoom)
+          : createDefaultWritersRoomData();
+        const argRoom = args.writersRoom && typeof args.writersRoom === 'object' ? args.writersRoom : {};
+        const argRoomPitch = argRoom.pitch && typeof argRoom.pitch === 'object' ? argRoom.pitch : {};
+        const nextPitch = {
+          ...existingRoom.pitch,
+          ...argRoomPitch,
+          ...(typeof args.logline === 'string' ? { logline: args.logline } : {}),
+          ...(typeof args.shortSynopsis === 'string' ? { shortSynopsis: args.shortSynopsis } : {}),
+          ...(Array.isArray(args.genreTags) ? { genreTags: args.genreTags.map(String) } : {}),
+          ...(typeof args.tone === 'string' ? { tone: args.tone } : {}),
+          ...(typeof args.compTitles === 'string' ? { compTitles: args.compTitles } : {}),
+          ...(typeof args.dramaticQuestion === 'string' ? { dramaticQuestion: args.dramaticQuestion } : {}),
+          ...(typeof args.theme === 'string' ? { theme: args.theme } : {}),
+        };
+        const nextWritersRoom = WritersRoomDataSchema.parse({
+          ...existingRoom,
+          ...argRoom,
+          pitch: nextPitch,
+        });
+
+        const contactVal =
+          typeof args.contactInfo === 'string'
+            ? args.contactInfo
+            : typeof args.contact === 'string'
+              ? args.contact
+              : undefined;
+        const sourceVal =
+          typeof args.source === 'string'
+            ? args.source
+            : typeof args.basedOn === 'string'
+              ? args.basedOn
+              : undefined;
+
         const nextMeta = {
           ...existingMeta,
           ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
           ...(typeof args.credit === 'string' ? { credit: args.credit } : {}),
           ...(Array.isArray(args.authors) ? { authors: args.authors.map(String) } : {}),
           ...(typeof args.draftLabel === 'string' ? { draftLabel: args.draftLabel } : {}),
-          ...(typeof args.contact === 'string' ? { contact: args.contact } : {}),
-          ...(typeof args.basedOn === 'string' ? { basedOn: args.basedOn } : {}),
+          ...(typeof args.draftColor === 'string' ? { draftColor: args.draftColor } : {}),
+          ...(contactVal !== undefined ? { contactInfo: contactVal } : {}),
+          ...(sourceVal !== undefined ? { source: sourceVal } : {}),
+          ...(typeof args.copyright === 'string' ? { copyright: args.copyright } : {}),
+          ...(typeof args.isLocked === 'boolean' ? { isLocked: args.isLocked } : {}),
+          ...(args.beatSummaries && typeof args.beatSummaries === 'object'
+            ? { beatSummaries: { ...(existingMeta.beatSummaries || {}), ...args.beatSummaries } }
+            : {}),
+          ...(args.beatGraphPositions && typeof args.beatGraphPositions === 'object'
+            ? { beatGraphPositions: { ...(existingMeta.beatGraphPositions || {}), ...args.beatGraphPositions } }
+            : {}),
+          ...(Array.isArray(args.beatGraphEdges) ? { beatGraphEdges: args.beatGraphEdges } : {}),
+          writersRoom: nextWritersRoom,
           updatedAt: new Date().toISOString(),
         };
         const nextTitle = nextMeta.title || doc.title;
+        if (
+          (typeof args.title === 'string' && args.title.trim()) ||
+          typeof args.description === 'string'
+        ) {
+          await ResilientStore.updateProject(
+            resolvedProjectId,
+            typeof args.title === 'string' && args.title.trim() ? args.title.trim() : nextTitle,
+            typeof args.description === 'string' ? args.description : undefined
+          );
+        }
         const nextAst = CanonicalScreenplayDocumentSchema.parse({
           schemaVersion: 2,
           id: doc.id,
