@@ -1253,9 +1253,9 @@ export default function App() {
     let currentFountain = proj.fountainText;
     let serverRevision: number | null = null;
 
-    // If local project record has empty content (e.g. pulled from server list), fetch document from server
-    // BEFORE switching documentId so React never renders an intermediate frame with old titleMetadata under new documentId
-    if (!currentHtml && !currentFountain) {
+    // Always fetch authoritative document from server when authenticated (or when local content is empty)
+    // BEFORE switching documentId so stale localStorage cache never overrides the database.
+    if (authToken || (!currentHtml && !currentFountain)) {
       try {
         const res = await fetch(`/api/v1/documents/${proj.id}`, { headers: authHeaders() });
         if (res.ok) {
@@ -2936,9 +2936,9 @@ export default function App() {
               } catch (e) {
                 console.warn('Failed to save project to local list:', e);
               }
-            } else if (serverRev > revisionNumber) {
+            } else if (serverRev >= revisionNumber) {
               if (isSaved && !isDirtyRef.current) {
-                // User has not modified anything locally - seamlessly absorb server update
+                // Database is the source of truth when there are no unsaved local edits
                 const newHtml = fountainToHtml(sFountain);
                 setFountainText(sFountain);
                 setScriptHtml(newHtml);
