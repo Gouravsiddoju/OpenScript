@@ -440,16 +440,45 @@ describe('OpenScript MCP Server & PAT Security E2E', () => {
       documentId: created.documentId,
       expectedRevisionNumber: full.revisionNumber,
       draftLabel: 'Blue Revision',
+      logline: 'A writer discovers his script edits reality in real time.',
+      genreTags: ['Drama', 'Thriller'],
+      beatSummaries: { '1': 'Opening cafe beat' },
+      writersRoom: {
+        characters: [{ id: 'char-abhi', name: 'ABHI', roleType: 'protagonist' }],
+      },
     });
     expect(updatedMeta.metadata.draftLabel).toBe('Blue Revision');
+    expect(updatedMeta.metadata.writersRoom.pitch.logline).toBe(
+      'A writer discovers his script edits reality in real time.'
+    );
+    expect(updatedMeta.metadata.writersRoom.pitch.genreTags).toEqual(['Drama', 'Thriller']);
+    expect(updatedMeta.metadata.writersRoom.characters[0].name).toBe('ABHI');
+    expect(updatedMeta.metadata.beatSummaries['1']).toBe('Opening cafe beat');
+
+    const inserted = await callTool('insert_scene', {
+      documentId: created.documentId,
+      afterSceneId: full.scenes[0].sceneId,
+      fountainText: 'INT. BOOKSTORE - DAY\n\nDust motes float in sunlight.',
+      expectedRevisionNumber: updatedMeta.newRevisionNumber,
+    });
+    expect(inserted.sceneCount).toBe(3);
+    expect(inserted.scenes[1].heading).toBe('INT. BOOKSTORE - DAY');
+
+    const reordered = await callTool('reorder_scenes', {
+      documentId: created.documentId,
+      fromIndex: 1,
+      toIndex: 2,
+      expectedRevisionNumber: inserted.newRevisionNumber,
+    });
+    expect(reordered.scenes[2].heading).toBe('INT. BOOKSTORE - DAY');
 
     const merged = await callTool('delete_scene', {
       documentId: created.documentId,
-      sceneId: full.scenes[1].sceneId,
+      sceneId: reordered.scenes[1].sceneId,
       mergeIntoPrevious: true,
-      expectedRevisionNumber: updatedMeta.newRevisionNumber,
+      expectedRevisionNumber: reordered.newRevisionNumber,
     });
-    expect(merged.sceneCount).toBe(1);
+    expect(merged.sceneCount).toBe(2);
 
     const afterMerge = await callTool('get_full_script', { documentId: created.documentId });
     expect(afterMerge.fountainText).toContain('Rain pours down.');
